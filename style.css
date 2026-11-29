@@ -895,7 +895,10 @@ html[data-theme="dark"] #pk-confirm-b { color: #fbbf24; }
 #sidebar-view-history .timer-history-header { padding-left: calc(5px + var(--timer-history-side)); padding-right: calc(5px + var(--timer-history-side)); }
 #timer-history-list .timer-history-item { height: var(--timer-history-row-height); box-sizing: border-box; }
 #timer-history-list .timer-history-item > span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-#timer-history-list .timer-history-spacer { flex-shrink: 0; pointer-events: none; }
+#timer-history-list .timer-history-chunk {
+    block-size: calc(var(--timer-history-rows) * var(--timer-history-row-height));
+    content-visibility: auto;
+}
 #timer-history-scrollbar { position: absolute; top: 0; right: 0; bottom: 0; width: calc(var(--timer-history-side) * 2); z-index: 2; cursor: pointer; border-radius: 7px; touch-action: none !important; }
 #timer-history-scrollbar[hidden] { display: none !important; }
 #timer-history-scrollbar .timer-history-scroll-thumb { position: absolute; top: 0; left: 50%; margin-left: -2px; width: 4px; border-radius: 4px; background: #94a3b8; touch-action: none !important; }
@@ -1486,7 +1489,7 @@ html[data-theme="dark"] #pk-confirm-b { color: #fbbf24; }
 /* 数字字形取自 NB Challenge 比分的七段矩形。 */
 @font-face {
     font-family: 'NB Seven Segment';
-    src: url('fonts/nb-seven-segment.woff2?v=3') format('woff2');
+    src: url('fonts/nb-seven-segment.woff2?v=1.81.0') format('woff2');
     font-weight: 700;
     font-display: swap;
     unicode-range: U+002E, U+0030-003A;
@@ -1911,7 +1914,8 @@ html[data-theme="dark"] #pk-confirm-b { color: #fbbf24; }
 .challenge-timer.ready { color: #10b981; }
 .challenge-timer-wrap { position: relative; width: max-content; max-width: 100%; }
 .challenge-scramble-navigation { display: none; }
-.chal-scramble-button-mode:not(.challenge-smart) .challenge-scramble-navigation {
+#challenge-page:not(.challenge-smart) .challenge-half { touch-action: none !important; }
+#challenge-page:not(.challenge-smart) .challenge-scramble-navigation {
     display: flex;
     justify-content: center;
     gap: 12px;
@@ -1927,8 +1931,6 @@ html[data-theme="dark"] #pk-confirm-b { color: #fbbf24; }
 .chal-handicap-choices { display: grid; gap: 8px; margin-bottom: 18px; }
 .chal-handicap-choices label { display: flex; align-items: center; gap: 9px; padding: 10px 12px; border: 1px solid var(--border-color); border-radius: 10px; cursor: pointer; }
 .chal-handicap-choices input { accent-color: var(--primary-color); }
-#chal-settings-body:has(.chal-scramble-choices) { margin-bottom: 8px !important; }
-.chal-handicap-choices.chal-scramble-choices { margin-bottom: 0; }
 .chal-handicap-amount { display: flex; align-items: center; justify-content: center; gap: 8px; }
 .chal-score-inputs { display: flex; justify-content: center; align-items: end; gap: 12px; }
 .chal-score-inputs label { display: grid; justify-items: center; gap: 8px; min-width: 0; }
@@ -7015,7 +7017,7 @@ h3 + div { font-size: 12px !important; }
         letter-spacing: .3px;
     }
     #home-page.home-modern .modern-feature .modern-kicker { font-size: 23px; }
-    #home-page.home-modern .modern-timer-art { font-size: clamp(40px, 11vw, 64px); bottom: 9px; }
+    #home-page.home-modern .modern-timer-art { font-size: clamp(36px, 9.5vw, 56px); bottom: 9px; }
     #home-page.home-modern .modern-swords {
         width: clamp(99px, 27vw, 134px);
         height: clamp(77px, 20.5vw, 93px);
@@ -7056,7 +7058,7 @@ h3 + div { font-size: 12px !important; }
     #home-page.home-modern .home-content-wrapper { grid-template-rows: repeat(3, 190px) auto auto; }
 }
 @media (pointer: coarse) and (min-width: 768px) and (max-width: 1180px) {
-    #home-page.home-modern .modern-timer-art { font-size: 59px; bottom: 11px; }
+    #home-page.home-modern .modern-timer-art { font-size: 53px; bottom: 11px; }
     #home-page.home-modern .modern-swords { width: 132px; height: 110px; }
     #home-page.home-modern .modern-space > .modern-space-stage { width: min(64%, 175px); }
     #home-page.home-modern .modern-monthly-art { transform: scale(1.04); }

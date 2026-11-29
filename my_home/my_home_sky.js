@@ -71,7 +71,7 @@
             discBrightness: { value: 0 }
         };
         const material = new THREE.ShaderMaterial({
-            uniforms, depthTest: false, depthWrite: false, fog: false,
+            uniforms, depthTest: true, depthWrite: false, fog: false,
             vertexShader: `
                 varying vec2 frame;
                 void main() { frame = position.xy; gl_Position = vec4(position.xy, 1., 1.); }
@@ -153,7 +153,8 @@
             `
         });
         const dome = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), material);
-        dome.renderOrder = -1000;
+        // Draw the background after opaque scenery so covered pixels skip the sky shader.
+        dome.renderOrder = 1000;
         dome.frustumCulled = false;
         scene.add(dome);
         return {

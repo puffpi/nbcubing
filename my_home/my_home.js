@@ -5,7 +5,7 @@
     const ui = (selector) => page.querySelector(selector);
     const assetVersion = '1.75.38';
     const directory = new URL('.', document.currentScript.src);
-    const assetUrl = file => new URL(`${file}?v=${assetVersion}`, directory).href;
+    const assetUrl = (file, version = assetVersion) => new URL(`${file}?v=${version}`, directory).href;
     const overviewPose = { x: -.25, y: .15, z: -.3, angle: .51, tilt: .49 };
     const palette = {
         grass: ['#93a273', '#9da879', '#819568', '#8d9d70'],
@@ -188,6 +188,7 @@
             this.meshCursor = new THREE.Object3D();
             this.color = new THREE.Color();
             this.frame = 0;
+            this.gpuFrames = [];
             this.lastFrame = 0;
             this.sceneTime = 0;
             this.reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
@@ -213,7 +214,7 @@
             const sun = new THREE.DirectionalLight('#fff1da', 0.91);
             sun.position.set(-22, 48, 21);
             sun.castShadow = true;
-            const shadowSize = this.coarsePointer.matches ? 1280 : 2048;
+            const shadowSize = 1024;
             sun.shadow.mapSize.set(shadowSize, shadowSize);
             Object.assign(sun.shadow.camera, { left: -56, right: 65, top: 54, bottom: -46, near: 1, far: 138 });
             sun.shadow.normalBias = 0.023;
@@ -246,7 +247,8 @@
             this.ranch = window.createMyHomeRanch(THREE, scene, this.terrain.ranch);
             this.ranch.animate(0);
             this.management = window.createMyHomeManagement(page, (action, id, quantity) => this.manage(action, id, quantity));
-            const renderer = this.renderer = new THREE.WebGLRenderer({ alpha: true, antialias: true, powerPreference: 'high-performance' });
+            const renderer = this.renderer = new THREE.WebGLRenderer({ alpha: true, antialias: false, powerPreference: 'default' });
+            this.gl = renderer.getContext();
             renderer.outputEncoding = THREE.sRGBEncoding;
             renderer.setClearColor(0x000000, 0);
             renderer.shadowMap.enabled = true;
@@ -700,25 +702,41 @@
             this.aspect = clientWidth / clientHeight;
             const freeLimit = this.coarsePointer.matches ? 1.15 : 1.45;
             const walkLimit = this.coarsePointer.matches ? 1.12 : 1.35;
-            this.renderRatio = Math.min(window.devicePixelRatio || 1, this.view === 'walk' ? walkLimit : freeLimit);
-            this.renderer.setPixelRatio(this.renderRatio * (this.renderScale || 1));
-            this.renderer.setSize(clientWidth, clientHeight, false);
+            const pixels = this.coarsePointer.matches ? 960000 : 1250000;
+            const pixelBudget = Math.sqrt(pixels / (clientWidth * clientHeight));
+            this.renderRatio = Math.min(window.devicePixelRatio || 1, this.view === 'walk' ? walkLimit : freeLimit, pixelBudget);
+            this.viewportWidth = clientWidth;
             this.walkCamera.aspect = this.aspect;
             this.walkCamera.updateProjectionMatrix();
         }
 
-        updateRenderBudget(time, elapsed) {
-            if (!elapsed || elapsed > 490) return;
+        updateRenderBudget(time, elapsed, touchCameraMoving) {
+            if (!elapsed || this.safeGraphics) return;
             const sample = Math.min(elapsed, 90);
-            this.averageFrame = (this.averageFrame || sample) * .91 + sample * .09;
+            const weight = touchCameraMoving ? .22 : .09;
+            this.averageFrame = (this.averageFrame || sample) * (1 - weight) + sample * weight;
             if (time < (this.nextRenderBudget || 0)) return;
             const scale = this.renderScale || 1;
-            const next = this.averageFrame > 23 ? Math.max(.68, scale - .12) :
-                this.averageFrame < 17.8 ? Math.min(1, scale + .08) : scale;
-            this.nextRenderBudget = time + (next > scale ? 2400 : 1200);
+            const minimum = touchCameraMoving ? .58 : .68;
+            const next = this.averageFrame > 23 && scale > minimum ? Math.max(minimum, scale - .12) :
+                !touchCameraMoving && this.averageFrame < 17.8 ? Math.min(1, scale + .08) : scale;
             if (scale === next) return;
+            this.nextRenderBudget = time + (next > scale ? 2400 : touchCameraMoving ? 550 : 1200);
             this.renderScale = next;
-            this.renderer.setPixelRatio(this.renderRatio * next);
+        }
+
+        updateDrawingBuffer() {
+            const width = this.viewportWidth, height = this.viewportHeight;
+            const ratio = this.renderRatio * (this.safeGraphics ? .6 : this.renderScale || 1);
+            if (!width || !height) return false;
+            if (width !== this.bufferWidth || height !== this.bufferHeight || ratio !== this.bufferRatio) {
+                if (this.gpuFrames.length && this.bufferRatio !== undefined) return true;
+                this.renderer.setDrawingBufferSize(width, height, ratio);
+                this.bufferWidth = width;
+                this.bufferHeight = height;
+                this.bufferRatio = ratio;
+            }
+            return true;
         }
 
         updateLampPositions(time) {
@@ -752,32 +770,32 @@
             this.resize();
             if (view === 'walk' && this.canvas.requestPointerLock) page.dataset.lockAvailable = 'true';
             this.clearInputs();
-            for (const button of page.querySelectorAll('[data-view-choice]')) {
-                button.setAttribute('aria-pressed', String(button.dataset.viewChoice === view));
-            }
+            const toggle = ui('.my-home-view-toggle');
+            toggle.setAttribute('aria-pressed', String(view === 'walk'));
+            toggle.title = view === 'walk' ? '切换到自由视角' : '切换到探索视角';
         }
 
-        captureMouse(restoring = false) {
+        captureMouse() {
+            if (this.view !== 'walk' || !page.classList.contains('active') || document.hidden || hasDialog() ||
+                this.contextLost || this.renderStopped || !this.canvas.requestPointerLock) return false;
             if (document.pointerLockElement === this.canvas || this.mouseLockPending) return true;
-            if (page.dataset.lockAvailable !== 'true') return false;
-            this.mouseLockPending = true;
-            this.restoringMouse = restoring;
+            const attempt = {};
+            this.mouseLockPending = attempt;
+            attempt.timeout = setTimeout(() => this.cancelMouseLock(attempt), 750);
             try {
                 const request = this.canvas.requestPointerLock();
-                request?.catch(() => this.mouseLockFailed());
+                request?.catch(() => this.cancelMouseLock(attempt));
                 return true;
             } catch {
-                this.mouseLockFailed();
+                this.cancelMouseLock(attempt);
                 return false;
             }
         }
 
-        mouseLockFailed() {
-            if (!this.mouseLockPending) return;
-            if (!this.restoringMouse) delete page.dataset.lockAvailable;
-            this.mouseLockPending = false;
-            this.restoringMouse = false;
-            this.stopMouseLook();
+        cancelMouseLock(attempt = this.mouseLockPending) {
+            if (!attempt || attempt !== this.mouseLockPending) return;
+            clearTimeout(attempt.timeout);
+            this.mouseLockPending = null;
         }
 
         stopMouseLook() {
@@ -787,8 +805,10 @@
         }
 
         releaseMouse() {
+            this.cancelMouseLock();
             this.stopMouseLook();
             this.keys.clear();
+            page.removeAttribute('data-pointer-locked');
             if (document.pointerLockElement === this.canvas) document.exitPointerLock();
         }
 
@@ -842,14 +862,70 @@
             ui('.my-home-stick span').style.transform = '';
         }
 
+        requestFrame() {
+            this.frame = requestAnimationFrame(time => {
+                try {
+                    this.animate(time);
+                } catch (error) {
+                    console.warn('家园渲染已暂停', error);
+                    this.stopRendering();
+                }
+            });
+        }
+
+        // Allow one overlapping frame without letting pending GPU work grow unbounded.
+        gpuReady() {
+            const gl = this.gl;
+            while (this.gpuFrames.length) {
+                const { fence, submittedAt } = this.gpuFrames[0];
+                const result = gl.clientWaitSync(fence, 0, 0);
+                if (result === gl.TIMEOUT_EXPIRED) {
+                    if (performance.now() - submittedAt > 2000) {
+                        this.stopRendering();
+                        return false;
+                    }
+                    return this.gpuFrames.length < (this.safeGraphics ? 1 : 2);
+                }
+                gl.deleteSync(fence);
+                this.gpuFrames.shift();
+                if (result === gl.WAIT_FAILED) {
+                    this.stopRendering();
+                    return false;
+                }
+            }
+            return true;
+        }
+
+        stopRendering() {
+            this.pause();
+            this.safeGraphics = true;
+            this.renderStopped = true;
+            if (page.classList.contains('active')) showLoading('3D 渲染已暂停', true);
+        }
+
         animate(time) {
-            if (document.hidden || !page.classList.contains('active')) {
+            if (document.hidden || !page.classList.contains('active') || this.contextLost || this.renderStopped) {
                 this.pause();
                 return;
             }
+            if (hasDialog()) {
+                this.lastFrame = 0;
+                this.requestFrame();
+                return;
+            }
             const elapsed = this.lastFrame ? time - this.lastFrame : 0;
+            const limitFrameRate = this.safeGraphics || !this.renderer.capabilities.isWebGL2;
+            if ((limitFrameRate && this.lastFrame && elapsed + 1 < 1000 / 30) || !this.gpuReady()) {
+                if (!this.renderStopped) this.requestFrame();
+                return;
+            }
             const dt = Math.min(elapsed / 1000, .042);
-            this.updateRenderBudget(time, elapsed);
+            const touchCameraMoving = [...this.pointers.values()].some(pointer => pointer.touch && pointer.dragged);
+            this.updateRenderBudget(time, elapsed, touchCameraMoving);
+            if (!this.updateDrawingBuffer()) {
+                this.requestFrame();
+                return;
+            }
             this.lastFrame = time;
             this.updatePinch();
             if (this.mouseLooking && document.pointerLockElement === this.canvas) {
@@ -893,20 +969,29 @@
                 }
             }
             this.water.update(this.renderer, camera, this.tileFrustum, time, this.sceneTime,
-                camera === this.travelCamera ? camera.userData.skyOverview : Number(this.view === 'free'));
+                camera === this.travelCamera ? camera.userData.skyOverview : Number(this.view === 'free'), touchCameraMoving || this.safeGraphics);
             this.renderer.render(this.scene, camera);
+            if (this.renderer.capabilities.isWebGL2) {
+                const fence = this.gl.fenceSync(this.gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+                if (!fence) {
+                    this.stopRendering();
+                    return;
+                }
+                this.gpuFrames.push({ fence, submittedAt: performance.now() });
+                this.gl.flush();
+            }
             if (!page.hasAttribute('data-scene-ready')) {
                 page.setAttribute('data-scene-ready', '');
                 ui('.my-home-load-cover').inert = true;
             }
-            this.frame = requestAnimationFrame(next => this.animate(next));
+            this.requestFrame();
         }
 
         resume() {
-            if (this.frame || document.hidden || !page.classList.contains('active')) return;
+            if (this.frame || document.hidden || !page.classList.contains('active') || this.contextLost || this.renderStopped) return;
             this.resize();
             void this.syncFeed();
-            this.frame = requestAnimationFrame(time => this.animate(time));
+            this.requestFrame();
         }
 
         pause() {
@@ -995,7 +1080,7 @@
             if (this.pointers.size === 1 && (Math.hypot(x - pointer.startX, y - pointer.startY) > 5 || pointer.dragged)) {
                 pointer.dragged = true;
                 if (this.view === 'walk') {
-                    this.look(dx * 1.5, dy * 1.4);
+                    this.look(dx * 1.9, dy * 1.75);
                 } else if (pointer.pan || event.shiftKey) {
                     this.pan(dx, dy);
                 } else {
@@ -1017,10 +1102,12 @@
             const siteDialogs = { ranch: farm, shop };
             const stick = ui('.my-home-stick');
             const knob = stick.querySelector('span');
+            const jumpButton = ui('.my-home-jump');
             const movement = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowLeft', 'ArrowDown', 'ArrowRight']);
             let aimDialog = null;
-            const show = (dialog, fromAim = false) => {
-                if (fromAim && document.pointerLockElement === canvas) aimDialog = dialog;
+            const show = dialog => {
+                const desktopWalk = this.view === 'walk' && (!this.coarsePointer.matches || document.pointerLockElement === canvas);
+                aimDialog = desktopWalk ? dialog : null;
                 this.releaseMouse();
                 this.clearInputs();
                 const status = dialog.querySelector('[data-management-status]');
@@ -1030,20 +1117,18 @@
             };
             const interact = (x, y) => {
                 const target = this.siteAt(x, y);
-                if (target) show(siteDialogs[target], this.view === 'walk');
+                if (target) show(siteDialogs[target]);
             };
-            for (const dialog of Object.values(siteDialogs)) {
-                const closeAndRestoreAim = event => {
+            for (const dialog of [settings, funds, farm, shop]) {
+                dialog.querySelector('.my-home-help-heading form').addEventListener('submit', event => {
                     if (aimDialog !== dialog) return;
                     event.preventDefault();
                     aimDialog = null;
                     dialog.close();
                     if (this.view !== 'walk' || !page.classList.contains('active')) return;
                     canvas.focus({ preventScroll: true });
-                    this.captureMouse(true);
-                };
-                dialog.querySelector('.my-home-help-heading form').addEventListener('submit', closeAndRestoreAim);
-                dialog.addEventListener('cancel', closeAndRestoreAim);
+                    this.captureMouse();
+                });
                 dialog.addEventListener('close', () => {
                     if (aimDialog === dialog && !dialog.open) aimDialog = null;
                 });
@@ -1056,37 +1141,36 @@
             };
             tabs.forEach(tab => tab.addEventListener('click', () => chooseSettingsTab(tab.dataset.myHomeSettingsTab)));
             const actions = {
-                home: () => this.home(),
-                settings: () => {
-                    this.releaseMouse();
-                    this.clearInputs();
-                    chooseSettingsTab('lighting');
-                    settings.showModal();
+                home: () => {
+                    this.home();
+                    if (this.view === 'walk' && !this.coarsePointer.matches) {
+                        canvas.focus({ preventScroll: true });
+                        this.captureMouse();
+                    }
                 },
-                farm: () => show(farm),
-                shop: () => show(shop),
-                funds: () => show(funds),
-                jump: () => this.jump()
+                settings: () => {
+                    chooseSettingsTab('lighting');
+                    show(settings);
+                },
+                funds: () => show(funds)
             };
             for (const button of page.querySelectorAll('[data-my-home-action]')) {
                 button.addEventListener('click', actions[button.dataset.myHomeAction]);
             }
-            for (const button of page.querySelectorAll('[data-view-choice]')) {
-                button.addEventListener('click', event => {
-                    this.setView(button.dataset.viewChoice);
-                    if (event.detail > 0 && this.view === 'walk' &&
-                        (event.pointerType === 'mouse' || !event.pointerType && !this.coarsePointer.matches)) {
-                        canvas.focus({ preventScroll: true });
-                        this.captureMouse();
-                    }
-                });
-            }
+            ui('.my-home-view-toggle').addEventListener('click', event => {
+                this.setView(this.view === 'free' ? 'walk' : 'free');
+                if (event.detail > 0 && this.view === 'walk' &&
+                    (event.pointerType === 'mouse' || !event.pointerType && !this.coarsePointer.matches)) {
+                    canvas.focus({ preventScroll: true });
+                    this.captureMouse();
+                }
+            });
             if (canvas.requestPointerLock) page.dataset.lockAvailable = 'true';
             document.addEventListener('pointerlockchange', () => {
-                this.mouseLockPending = false;
-                this.restoringMouse = false;
                 const locked = document.pointerLockElement === canvas;
-                if (locked && (this.view !== 'walk' || !page.classList.contains('active') || hasDialog())) {
+                if (locked) this.cancelMouseLock();
+                if (locked && (this.view !== 'walk' || !page.classList.contains('active') || document.hidden ||
+                    hasDialog() || this.contextLost || this.renderStopped)) {
                     this.releaseMouse();
                     return;
                 }
@@ -1098,7 +1182,7 @@
                     this.pointers.clear();
                 } else this.clearInputs();
             });
-            document.addEventListener('pointerlockerror', () => this.mouseLockFailed());
+            document.addEventListener('pointerlockerror', () => this.cancelMouseLock());
             document.addEventListener('mousemove', event => {
                 if (!this.mouseLooking || document.pointerLockElement !== canvas || this.view !== 'walk') return;
                 // Opening pointer lock or restoring the cursor can produce an OS warp event.
@@ -1110,20 +1194,22 @@
             });
             canvas.addEventListener('contextmenu', event => event.preventDefault());
             canvas.addEventListener('pointerdown', event => {
-                if (event.button > 2 || this.pointers.size >= 2 || this.cameraMove) return;
+                if (event.button > 2) return;
                 canvas.focus({ preventScroll: true });
                 if (this.view === 'walk' && event.pointerType === 'mouse') {
                     if (document.pointerLockElement === canvas) {
-                        if (event.button === 0) interact();
+                        if (event.button === 0 && !this.cameraMove && this.mouseLooking) interact();
                         return;
                     }
                     if (event.button === 0 && this.captureMouse()) return;
                 }
+                if (this.pointers.size >= 2 || this.cameraMove) return;
                 const { x, y } = this.gesturePoint(event.clientX, event.clientY);
                 canvas.removeAttribute('data-manage-site');
                 for (const existing of this.pointers.values()) existing.clickable = false;
                 this.pointers.set(event.pointerId, {
                     x, y, startX: x, startY: y, dragged: this.pointers.size > 0,
+                    touch: event.pointerType === 'touch',
                     pan: event.button === 1 || event.button === 2,
                     clickable: !this.pointers.size && event.button === 0 && !event.shiftKey
                 });
@@ -1163,12 +1249,15 @@
                 const point = this.gesturePoint(event.clientX - rect.left - rect.width / 2,
                     event.clientY - rect.top - rect.height / 2);
                 const x = point.x, z = point.y;
-                const distance = Math.max(Math.hypot(x, z), 28);
-                this.walkInput = { x: x / distance, z: z / distance };
-                knob.style.transform = `translate(${28 * this.walkInput.x}px, ${28 * this.walkInput.z}px)`;
+                const distance = Math.hypot(x, z);
+                const inputDistance = Math.max(distance, 28);
+                this.walkInput = { x: x / inputDistance, z: z / inputDistance };
+                const travel = (rect.width + knob.offsetWidth) / 2;
+                const scale = travel / Math.max(travel, distance);
+                knob.style.transform = `translate(${x * scale}px, ${z * scale}px)`;
             };
             stick.addEventListener('pointerdown', event => {
-                if (this.stickPointer != null || this.cameraMove) return;
+                if (event.button !== 0 || this.stickPointer != null || this.cameraMove) return;
                 this.stickPointer = event.pointerId;
                 stick.setPointerCapture(event.pointerId);
                 dragStick(event);
@@ -1182,6 +1271,15 @@
                     knob.style.transform = '';
                 });
             }
+            jumpButton.addEventListener('pointerdown', event => {
+                // A second touch can produce pointer events without a click while the stick is held.
+                if (event.button !== 0) return;
+                event.preventDefault();
+                this.jump();
+            });
+            jumpButton.addEventListener('click', event => {
+                if (event.detail === 0) this.jump();
+            });
 
             window.addEventListener('keydown', event => {
                 if (!page.classList.contains('active') || hasDialog() || event.altKey || event.ctrlKey || event.metaKey) return;
@@ -1221,12 +1319,26 @@
             });
             canvas.addEventListener('webglcontextlost', event => {
                 event.preventDefault();
+                this.contextLost = true;
+                this.contextLosses = (this.contextLosses || 0) + 1;
+                this.gpuFrames.length = 0;
                 this.pause();
-                showLoading();
+                if (page.classList.contains('active')) showLoading('正在恢复 3D 场景…');
+                clearTimeout(this.contextRestoreTimer);
+                this.contextRestoreTimer = setTimeout(() => {
+                    this.contextRestoreTimedOut = true;
+                    if (page.classList.contains('active')) showLoading('3D 场景暂时无法恢复，请退出家园');
+                }, 5000);
             });
             canvas.addEventListener('webglcontextrestored', () => {
-                this.renderer.shadowMap.needsUpdate = true;
-                this.resume();
+                clearTimeout(this.contextRestoreTimer);
+                this.contextLost = false;
+                this.contextRestoreTimedOut = false;
+                this.safeGraphics = true;
+                this.renderer.shadowMap.enabled = false;
+                this.bufferRatio = undefined;
+                if (this.renderStopped || this.contextLosses > 1) this.stopRendering();
+                else this.resume();
             });
         }
     }
@@ -1252,7 +1364,9 @@
     async function enter() {
         rotateLandscape();
         if (game) {
-            game.resume();
+            if (game.contextLost) showLoading(game.contextRestoreTimedOut ? '3D 场景暂时无法恢复，请退出家园' : '正在恢复 3D 场景…');
+            else if (game.renderStopped) showLoading('3D 渲染已暂停', true);
+            else game.resume();
             return;
         }
         if (loading) return;
@@ -1264,8 +1378,8 @@
             loadOptionalScript(assetUrl('my_home_management.js'), () => !!window.createMyHomeManagement),
             loadOptionalScript(assetUrl('my_home_landmarks.js'), () => !!window.createMyHomeLandmarks),
             loadOptionalScript(assetUrl('my_home_daylight.js'), () => !!window.createMyHomeDaylight),
-            loadOptionalScript(assetUrl('my_home_sky.js'), () => !!window.createMyHomeSky),
-            loadOptionalScript(assetUrl('my_home_water.js'), () => !!window.createMyHomeWater),
+            loadOptionalScript(assetUrl('my_home_sky.js', '1.81.0'), () => !!window.createMyHomeSky),
+            loadOptionalScript(assetUrl('my_home_water.js', '1.81.0'), () => !!window.createMyHomeWater),
             loadOptionalScript(assetUrl('my_home_celestial.js'), () => !!window.createMyHomeCelestial),
             loadOptionalScript(assetUrl('my_home_clouds.js'), () => !!window.createMyHomeClouds),
             loadAsset(assetUrl('assets/my_home_house.bin')),
@@ -1284,7 +1398,16 @@
         }
     }
 
-    ui('.my-home-loading button').addEventListener('click', enter);
+    ui('.my-home-loading button').addEventListener('click', () => {
+        if (game?.renderStopped && !game.contextLost) {
+            game.renderStopped = false;
+            game.renderer.shadowMap.enabled = false;
+            const retryTime = performance.now();
+            for (const frame of game.gpuFrames) frame.submittedAt = retryTime;
+            showLoading();
+        }
+        void enter();
+    });
     new MutationObserver(() => {
         document.body.classList.toggle('my-home-open', isOpen());
         if (isOpen()) void enter();

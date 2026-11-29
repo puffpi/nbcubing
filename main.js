@@ -260,7 +260,6 @@ let uiSettings = {
     optionalEmail: '',
     promptAction: true,
     showPb: false,
-    chalScrambleMode: 'button',
     inspection: false,
     inspectionVoice: false,
     nbDisplayMode: 'realtime',
@@ -3351,6 +3350,7 @@ function switchSidebarTab(tab) {
     document.querySelectorAll('.desktop-sidebar-btn').forEach(el => el.classList.remove('active'));
     document.getElementById(`sidebar-view-${tab}`).classList.add('active');
     document.getElementById(`btn-sidebar-${tab}`).classList.add('active');
+    if (tab === 'history') timerHistoryList.refresh();
 }
 
 let timerStatRefreshTask=0;
@@ -3459,7 +3459,7 @@ function recalculateSessionStats(reuse=false) {
     currentSessionBestStat2Ms = best.stat2;
     document.getElementById('header-stat1').textContent = `${stat1.type}${stat1.count}`;
     document.getElementById('header-stat2').textContent = `${stat2.type}${stat2.count}`;
-    renderTimerHistory();
+    renderTimerHistory(prepended ? previous : null);
 }
 
 // ================= 新增：完赛结算专属全局变量 =================
@@ -3567,108 +3567,12 @@ function confirmPostSolve() {
     generateScramble();
 }
 
-const TIMER_HISTORY_ROW_HEIGHT = parseFloat(getComputedStyle(document.getElementById('sidebar-view-history'))
-    .getPropertyValue('--timer-history-row-height')) || 40;
-let timerHistoryViewport = null;
-function updateTimerHistoryScrollbar() {
-    const list = document.getElementById('timer-history-list'), track = document.getElementById('timer-history-scrollbar');
-    if (!list || !track) return;
-    const height = list.clientHeight, maximum = Math.max(0, list.scrollHeight - height);
-    track.hidden = height <= 0 || maximum <= 1;
-    track.setAttribute('aria-valuemax', String(Math.round(maximum)));
-    track.setAttribute('aria-valuenow', String(Math.round(list.scrollTop)));
-    if (track.hidden) return;
-    const thumb = track.firstElementChild, thumbHeight = Math.min(height, Math.max(30, height * height / list.scrollHeight));
-    thumb.style.height = `${thumbHeight}px`;
-    thumb.style.transform = `translateY(${list.scrollTop / maximum * (height - thumbHeight)}px)`;
-}
-function bindTimerHistoryScrollbar(list) {
-    const track = document.getElementById('timer-history-scrollbar');
-    if (!track) return;
-    let drag = null;
-    track.addEventListener('pointerdown', event => {
-        if (event.isPrimary === false || event.button > 0) return;
-        event.preventDefault(); event.stopPropagation();
-        const rect = track.getBoundingClientRect(), thumbHeight = track.firstElementChild.getBoundingClientRect().height;
-        const maximum = Math.max(0, list.scrollHeight - list.clientHeight), travel = rect.height - thumbHeight;
-        if (maximum <= 0 || travel <= 0) return;
-        if (event.target !== track.firstElementChild) list.scrollTop = (event.clientY - rect.top - thumbHeight / 2) / travel * maximum;
-        drag = { id: event.pointerId, y: event.clientY, scrollTop: list.scrollTop, maximum, travel };
-        track.setPointerCapture(event.pointerId); track.classList.add('is-dragging');
-        updateTimerHistoryScrollbar();
-    });
-    track.addEventListener('pointermove', event => {
-        if (!drag || event.pointerId !== drag.id) return;
-        event.preventDefault(); event.stopPropagation();
-        list.scrollTop = drag.scrollTop + (event.clientY - drag.y) / drag.travel * drag.maximum;
-        updateTimerHistoryScrollbar();
-    });
-    const finish = event => {
-        if (!drag || event.pointerId !== drag.id) return;
-        event.stopPropagation(); drag = null; track.classList.remove('is-dragging');
-    };
-    track.addEventListener('pointerup', finish); track.addEventListener('pointercancel', finish); track.addEventListener('lostpointercapture', finish);
-    track.addEventListener('click', event => event.stopPropagation());
-    track.addEventListener('wheel', event => {
-        event.preventDefault(); event.stopPropagation();
-        list.scrollTop += event.deltaY * (event.deltaMode === 1 ? TIMER_HISTORY_ROW_HEIGHT : event.deltaMode === 2 ? list.clientHeight : 1);
-    }, { passive: false });
-    track.addEventListener('keydown', event => {
-        const delta = { ArrowDown: TIMER_HISTORY_ROW_HEIGHT, ArrowUp: -TIMER_HISTORY_ROW_HEIGHT, PageDown: list.clientHeight, PageUp: -list.clientHeight, ' ': (event.shiftKey ? -1 : 1) * list.clientHeight }[event.key];
-        if (delta === undefined && !['Home', 'End'].includes(event.key)) return;
-        event.preventDefault(); event.stopPropagation();
-        list.scrollTop = event.key === 'Home' ? 0 : event.key === 'End' ? list.scrollHeight : list.scrollTop + delta;
-        updateTimerHistoryScrollbar();
-    });
-}
-function paintTimerHistoryWindow(force = false) {
-    const state = timerHistoryViewport;
-    if (!state) return;
-    const { list, records } = state;
-    const visibleCount = Math.ceil((list.clientHeight || 440) / TIMER_HISTORY_ROW_HEIGHT);
-    const start = Math.max(0, Math.min(records.length - 1, Math.floor(list.scrollTop / TIMER_HISTORY_ROW_HEIGHT)) - 8);
-    const end = Math.min(records.length, start + visibleCount + 16);
-    if (!force && state.start === start && state.end === end) return;
-    const previousStart = state.start, previousEnd = state.end;
-    const spacer = () => {
-        const node = document.createElement('div'); node.className = 'timer-history-spacer';
-        node.setAttribute('aria-hidden', 'true'); return node;
-    };
-    const createRow = index => {
-        const record = records[index], row = document.createElement('div');
-        row.className = 'timer-history-item'; row.dataset.index = String(index);
-        for (const [column, text, highlight, clickable, number] of [
-            ['col-id', records.length - index, false, false, 0],
-            ['col-time', record.displayTime, record.isPb, true, 0],
-            ['col-stat', record.stat1Str, record.isStat1Pb, record.stat1Str !== '-', 1],
-            ['col-stat', record.stat2Str, record.isStat2Pb, record.stat2Str !== '-', 2]
-        ]) {
-            const cell = document.createElement('span'); cell.className = column;
-            cell.textContent = String(text ?? '-'); cell.title = cell.textContent;
-            if (clickable) { cell.classList.add('clickable-time'); cell.dataset.stat = String(number); }
-            if (highlight) cell.classList.add(column === 'col-time' ? 'timer-pb-single' : 'timer-pb-avg');
-            row.append(cell);
-        }
-        return row;
-    };
-    if (force || start >= previousEnd || end <= previousStart) {
-        state.top = spacer();
-        state.bottom = spacer();
-        const fragment = document.createDocumentFragment();
-        fragment.append(state.top);
-        for (let index = start; index < end; index++) fragment.append(createRow(index));
-        fragment.append(state.bottom);
-        list.replaceChildren(fragment);
-    } else {
-        for (let index = previousStart; index < start; index++) state.top.nextElementSibling.remove();
-        for (let index = previousEnd; index > end; index--) state.bottom.previousElementSibling.remove();
-        for (let index = previousStart - 1; index >= start; index--) state.top.after(createRow(index));
-        for (let index = previousEnd; index < end; index++) state.bottom.before(createRow(index));
-    }
-    state.top.style.height = `${start * TIMER_HISTORY_ROW_HEIGHT}px`;
-    state.bottom.style.height = `${(records.length - end) * TIMER_HISTORY_ROW_HEIGHT}px`;
-    state.start = start; state.end = end;
-}
+const timerHistoryList = window.createTimerHistoryList(
+    document.getElementById('timer-history-list'),
+    document.getElementById('timer-history-scrollbar'),
+    openTimerHistoryRecord
+);
+
 function openTimerHistoryRecord(index, stat) {
     const record = timerHistoryData[getTimerHistoryKey()]?.[index];
     if (!record) return;
@@ -3686,10 +3590,11 @@ function openTimerPbRecord(key) {
     if (record) openTimerHistoryRecord(records.indexOf(record), key === 'single' ? 0 : Number(key.slice(4)));
 }
 
-function renderTimerHistory() {
-    const list = document.getElementById('timer-history-list');
-    const records = timerHistoryData[getTimerHistoryKey()] || [];
-    const best = timerSessionStatsCache.get(records)?.best;
+function renderTimerHistory(previousRevision) {
+    const key = getTimerHistoryKey();
+    const records = timerHistoryData[key] || [];
+    const revision = timerSessionStatsCache.get(records);
+    const best = revision?.best;
     for (const [id, value, highlight] of [
         ['single', best?.singleDisplay, 'timer-pb-single'],
         ['stat1', formatTimerGroupTime(best?.stat1), 'timer-pb-avg'],
@@ -3700,33 +3605,7 @@ function renderTimerHistory() {
         cell.disabled = !best?.[`${id}Record`];
         cell.classList.toggle(highlight, !cell.disabled);
     }
-    if (!list.dataset.virtualHistory) {
-        list.dataset.virtualHistory = 'true'; list.tabIndex = 0;
-        list.setAttribute('aria-label', '成绩列表，可上下滚动');
-        let frame = null;
-        const resize = () => {
-            if (!list.clientHeight) return;
-            paintTimerHistoryWindow();
-            updateTimerHistoryScrollbar();
-        };
-        bindTimerHistoryScrollbar(list);
-        list.addEventListener('scroll', () => {
-            if (frame !== null || !list.clientHeight) return;
-            frame = requestAnimationFrame(() => { frame = null; resize(); });
-        }, { passive: true });
-        list.addEventListener('click', event => {
-            const cell = event.target.closest('.clickable-time[data-stat]');
-            if (!cell || !list.contains(cell)) return;
-            const index = Number(cell.closest('.timer-history-item').dataset.index);
-            openTimerHistoryRecord(index, Number(cell.dataset.stat));
-        });
-        if (typeof ResizeObserver === 'function') new ResizeObserver(resize).observe(list);
-        else window.addEventListener('resize', resize);
-    }
-    if (timerHistoryViewport?.key !== getTimerHistoryKey()) list.scrollTop = 0;
-    timerHistoryViewport = { list, records, key: getTimerHistoryKey(), start: -1, end: -1 };
-    paintTimerHistoryWindow(true);
-    updateTimerHistoryScrollbar();
+    timerHistoryList.setRecords(key, records, revision, previousRevision);
     if (records.length > 0) {
         // 👇 核心新增：实时计算有效成绩次数并更新显示 👇
         let validCount = timerSessionStatsCache.get(records)?.validCount ?? records.filter(r => r.penalty !== 'DNF').length;
@@ -4727,15 +4606,31 @@ function buildFtoPracticeScrambles() {
 }
 
 let ftoPracticeScrambles;
-const lastFtoPracticeScramble = {};
+const ftoPracticeDecks = new Map();
+const ftoPracticeRepeatGap = 3;
+
 function getFtoPracticeScramble(mode) {
     ftoPracticeScrambles ??= buildFtoPracticeScrambles();
-    const cases = ftoPracticeScrambles[mode];
-    const previous = lastFtoPracticeScramble[mode];
-    let index = Math.floor(Math.random() * (cases.length - (previous === undefined ? 0 : 1)));
-    if (index >= previous) index++;
-    lastFtoPracticeScramble[mode] = index;
-    return cases[index];
+    if (!ftoPracticeDecks.has(mode)) ftoPracticeDecks.set(mode, { remaining: [], recent: [] });
+    const { remaining, recent } = ftoPracticeDecks.get(mode);
+    if (!remaining.length) {
+        remaining.push(...ftoPracticeScrambles[mode]);
+        for (let index = remaining.length - 1; index > 0; index--) {
+            const other = Math.floor(Math.random() * (index + 1));
+            [remaining[index], remaining[other]] = [remaining[other], remaining[index]];
+        }
+        // Keep the last three cases out of the first three draws of the new cycle.
+        const boundary = remaining.length - recent.length;
+        for (let index = boundary; index < remaining.length; index++) {
+            if (!recent.includes(remaining[index])) continue;
+            const other = remaining.findIndex((scramble, position) => position < boundary && !recent.includes(scramble));
+            [remaining[index], remaining[other]] = [remaining[other], remaining[index]];
+        }
+    }
+    const scramble = remaining.pop();
+    recent.push(scramble);
+    if (recent.length > ftoPracticeRepeatGap) recent.shift();
+    return scramble;
 }
 
 async function generateScramble() {
@@ -5549,10 +5444,6 @@ function applyChallengeFontSizes() {
     }
 }
 
-function applyChallengeScrambleMode() {
-    document.getElementById('challenge-page').classList.toggle('chal-scramble-button-mode', uiSettings.chalScrambleMode === 'button');
-    requestAnimationFrame(updateChallengeScrambleBounds);
-}
 
 function configureChallengeFontPreview(modal, body, confirm) {
     const page = document.getElementById('challenge-page');
@@ -5644,20 +5535,6 @@ function openChalSettingsModal(type) {
             uiSettings.chalHandicapSide = selected;
             uiSettings.chalHandicapSeconds = selected === 'none' ? 0 : Math.round(value * 100) / 100;
             saveTimerData();
-            closeChalSettings();
-        };
-    } else if (type === 'scrambleMode') {
-        titleEl.innerText = '切换打乱方式';
-        const buttonMode = uiSettings.chalScrambleMode === 'button';
-        bodyEl.innerHTML = `
-            <div class="chal-handicap-choices chal-scramble-choices" role="radiogroup" aria-label="切换打乱方式">
-                <label><input type="radio" name="chal-scramble-mode" value="swipe" ${buttonMode ? '' : 'checked'}>右滑</label>
-                <label><input type="radio" name="chal-scramble-mode" value="button" ${buttonMode ? 'checked' : ''}>实体按钮</label>
-            </div>`;
-        confirmBtn.onclick = () => {
-            uiSettings.chalScrambleMode = bodyEl.querySelector('input:checked').value;
-            applyChallengeScrambleMode();
-            queueTimerOptionSave();
             closeChalSettings();
         };
     } else if (type === 'adjust') {
@@ -6008,9 +5885,7 @@ function switchChallengeScramble(direction = 1) {
 }
 
 challengeWrapper.addEventListener('contextmenu', e => {
-    if (!challengeSide(e.target)) return;
-    e.preventDefault();
-    if (e.button === 2 && e.pointerType !== 'touch') switchChallengeScramble();
+    if (challengeSide(e.target)) e.preventDefault();
 });
 
 challengeWrapper.addEventListener('touchstart', e => {
@@ -6022,56 +5897,28 @@ challengeWrapper.addEventListener('touchstart', e => {
     for (const touch of e.changedTouches) {
         if ([...challengeTouches.values()].some(start => start.side === side)) continue;
         challengeTouches.set(touch.identifier, {
-            side, x: touch.clientX, y: touch.clientY, moved: false, canSwipe: chalState !== 'RUNNING'
+            side, x: touch.clientX, y: touch.clientY, canCancelPreparation: chalState !== 'RUNNING'
         });
         handleChalPress(side);
     }
 }, { passive: false });
 
-function trackChallengeSwipe(touch, start) {
-    const dx = touch.clientX - start.x, dy = touch.clientY - start.y;
-    if (chalCategory === 'smart') {
-        return dy * (start.side === 'bottom' ? -1 : 1) >= 45 && Math.abs(dy) > Math.abs(dx) * 1.4;
-    }
-    if (uiSettings.chalScrambleMode === 'button') return false;
-    if (start.canSwipe && !start.moved && Math.hypot(dx, dy) >= 14) {
-        start.moved = true;
-        cancelChallengePreparation();
-    }
-    return start.moved && dx * (start.side === 'bottom' ? 1 : -1) >= 45
-        && Math.abs(dx) > Math.abs(dy) * 1.4;
-}
-
-challengeWrapper.addEventListener('touchmove', e => {
-    for (const touch of e.changedTouches) {
-        const start = challengeTouches.get(touch.identifier);
-        if (start) trackChallengeSwipe(touch, start);
-    }
-}, { passive: true });
-
 function endChallengeTouch(e) {
-    const swipes = new Map();
-    if (e.type === 'touchend') {
-        for (const touch of e.changedTouches) {
-            const start = challengeTouches.get(touch.identifier);
-            if (start && trackChallengeSwipe(touch, start)) swipes.set(touch.identifier, start.side);
-        }
-    }
+    let startSmartRound = false;
     for (const touch of e.changedTouches) {
         const start = challengeTouches.get(touch.identifier);
         if (!start) continue;
         challengeTouches.delete(touch.identifier);
         if (e.type === 'touchcancel') {
-            if (start.canSwipe) cancelChallengePreparation();
-        } else if (!start.moved) {
+            if (start.canCancelPreparation) cancelChallengePreparation();
+        } else if (chalCategory === 'smart') {
+            const dx = touch.clientX - start.x, dy = touch.clientY - start.y;
+            startSmartRound ||= dy * (start.side === 'bottom' ? -1 : 1) >= 45 && Math.abs(dy) > Math.abs(dx) * 1.4;
+        } else {
             handleChalRelease(start.side);
         }
     }
-    if (chalCategory === 'smart') {
-        if (swipes.size) void ChallengeSmart.startFromSwipe();
-    } else if (swipes.size) {
-        switchChallengeScramble();
-    }
+    if (startSmartRound) void ChallengeSmart.startFromSwipe();
 }
 challengeWrapper.addEventListener('touchend', endChallengeTouch);
 challengeWrapper.addEventListener('touchcancel', endChallengeTouch);
@@ -6096,11 +5943,6 @@ document.addEventListener('keydown', (e) => {
     if (!isChalActive() || e.ctrlKey || e.altKey || e.metaKey ||
         e.target.closest?.('input, textarea, select, [contenteditable], #chal-event-popup, #chal-settings-modal, #chal-alert-modal')) return;
     const key = e.key.toLowerCase();
-    if (key === 'd' || key === 'arrowright') {
-        e.preventDefault();
-        if (!e.repeat && document.getElementById('chal-more-dropdown').style.display !== 'block') switchChallengeScramble();
-        return;
-    }
     if (e.repeat) return;
     if (topKeys.includes(key)) { e.preventDefault(); handleChalPress('top'); }
     if (bottomKeys.includes(key)) { e.preventDefault(); handleChalPress('bottom'); }
@@ -6227,7 +6069,6 @@ function applyUiSettings() {
     if (precisionLabel) precisionLabel.innerText = uiSettings.nbPrecision === 3 ? '0.001 秒' : '0.01 秒';
 
     applyChallengeFontSizes();
-    applyChallengeScrambleMode();
 
     let fontObj = fontOptions.find(f => f.id === uiSettings.font) || fontOptions[0];
     const isSevenSegment = fontObj.id === 'sevenSegment';

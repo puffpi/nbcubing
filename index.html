@@ -18,11 +18,11 @@
     <link rel="dns-prefetch" href="//aizchgrmejdqwpvpxxui.supabase.co">
     <title>CUBE SPACE</title>
     <link rel="stylesheet" href="https://cdn.cubing.net/v0/css/@cubing/icons/css" media="print" onload="this.media='all'">
-    <link rel="stylesheet" href="style.css?v=1.75.39">
+    <link rel="stylesheet" href="style.css?v=1.81.0">
     <link rel="stylesheet" href="cube_explorer.css?v=1.60.0">
     <link rel="stylesheet" href="formulas/formula_pages.css?v=1.56.16">
     <link rel="stylesheet" href="analysis.css?v=1.60.0">
-    <link rel="stylesheet" href="my_home/my_home.css?v=1.75.35">
+    <link rel="stylesheet" href="my_home/my_home.css?v=1.81.0">
 </head>
 <body>
 
@@ -515,7 +515,7 @@
             </div>
             <div class="ios-setting-group custom-ui-group">
                 <span>版本号</span>
-                <span style="font-size: 14px; color: var(--text-muted); font-weight: 600;">1.80.0</span>
+                <span style="font-size: 14px; color: var(--text-muted); font-weight: 600;">1.81.0</span>
             </div>
             <div class="ios-setting-group custom-ui-group" style="margin-bottom:0"><span>作者</span><span style="font-size:14px;color:var(--text-muted);font-weight:600">b站@泡芙老师k3</span></div>
         </div>
@@ -1857,7 +1857,6 @@
                     <div class="timer-more-item" style="color: var(--text-main);" onclick="openChalSettingsModal('handicap')">公平让秒</div>
                     <!-- 👇 新增：调整字体大小入口 👇 -->
                     <div class="timer-more-item" style="color: var(--text-main);" onclick="openChalSettingsModal('font')">调整字体大小</div>
-                    <div class="timer-more-item" style="color: var(--text-main);" onclick="openChalSettingsModal('scrambleMode')">切换打乱方式</div>
                 </div>
                 </div>
             </div>
@@ -1926,19 +1925,22 @@
         <div class="my-home-shade" aria-hidden="true"></div>
         <header class="my-home-top">
             <div class="my-home-left-actions">
-                <button type="button" class="my-home-back" onclick="goBack()">离开家园</button>
+                <button type="button" class="my-home-back" onclick="goBack()">退出</button>
                 <button type="button" data-my-home-action="settings" aria-label="家园设置" aria-haspopup="dialog">
                     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 3h4l.5 2.4 2 .9 2.1-.9 2.2 3.8-1.7 1.6v2.4l1.7 1.6-2.2 3.8-2.1-.9-2 .9L14 21h-4l-.5-2.4-2-.9-2.1.9-2.2-3.8 1.7-1.6v-2.4L3.2 9.2l2.2-3.8 2.1.9 2-.9Z"/><circle cx="12" cy="12" r="3"/></svg>
                 </button>
                 <button type="button" class="my-home-music" aria-label="家园音乐" aria-pressed="false">
                     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 17V5l11-2v12M9 8l11-2"/><ellipse cx="6" cy="17" rx="3" ry="2"/><ellipse cx="17" cy="15" rx="3" ry="2"/><path class="my-home-music-off" d="m3 3 18 18"/></svg>
                 </button>
+                <button type="button" class="my-home-view-toggle" aria-label="探索视角" aria-pressed="false" title="切换到探索视角">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 8.5h16l-4-4m5 11h-16l4 4"/></svg>
+                </button>
             </div>
             <div class="my-home-heading" aria-hidden="true"><span>西</span><span class="my-home-heading-line"></span><strong data-bearing>北</strong><span class="my-home-heading-line"></span><span>东</span></div>
             <div class="my-home-top-actions">
-                <button type="button" data-my-home-action="home" title="回到家门口"><span aria-hidden="true">⌂</span><span>回家</span></button>
-                <button type="button" data-my-home-action="farm">养殖场</button>
-                <button type="button" data-my-home-action="shop">商店</button>
+                <button type="button" data-my-home-action="home" aria-label="回家" title="回到家门口">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 10 9-7 9 7M5 9v11h14V9M10 20v-6h4v6"/></svg>
+                </button>
                 <button type="button" class="my-home-funds-button" data-my-home-action="funds" aria-haspopup="dialog" aria-label="查看资金和计算规则"><span data-my-home-cash>¥—</span></button>
             </div>
         </header>
@@ -1955,17 +1957,12 @@
                 <span class="my-home-walk-hint"><kbd>鼠标</kbd> 转向　<kbd>Esc</kbd> 释放</span>
                 <span class="my-home-touch-free-hint">单指旋转 · 双指缩放和平移</span>
             </div>
-            <div class="my-home-view" role="group" aria-label="视角">
-                <span class="my-home-view-thumb" aria-hidden="true"></span>
-                <button type="button" data-view-choice="free" aria-pressed="true">自由</button>
-                <button type="button" data-view-choice="walk" aria-pressed="false">探索</button>
-            </div>
         </div>
         <div class="my-home-touch" aria-label="触屏探索控制">
             <div class="my-home-stick" aria-label="拖动移动"><span></span></div>
-            <div class="my-home-touch-actions">
-                <button type="button" data-my-home-action="jump">跳跃</button>
-            </div>
+            <button type="button" class="my-home-jump" aria-label="跳跃">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4.6" y="4.6" width="14.8" height="14.8" rx="2.4" transform="rotate(45 12 12)"/></svg>
+            </button>
         </div>
         <div class="my-home-load-cover">
             <div class="my-home-loading">
@@ -1978,7 +1975,10 @@
             <div class="my-home-settings-layout">
                 <nav aria-label="家园设置分类">
                     <button type="button" data-my-home-settings-tab="lighting" aria-pressed="true">设置</button>
-                    <button type="button" data-my-home-settings-tab="help" aria-pressed="false">说明</button>
+                    <div class="my-home-help-nav" role="group" aria-label="说明栏目">
+                        <button type="button" data-my-home-settings-tab="help" aria-pressed="false">说明</button>
+                        <button type="button" data-my-home-settings-tab="controls" aria-pressed="false">操作</button>
+                    </div>
                 </nav>
                 <div data-my-home-settings-panel="lighting">
                     <div class="my-home-settings-row">
@@ -2018,11 +2018,22 @@
                     </div>
                 </div>
                 <dl data-my-home-settings-panel="help" hidden>
-                <div><dt>自由</dt><dd>左键拖动旋转，右键或 Shift + 左键拖动平移，滚轮缩放。触屏用 1 根手指旋转，用 2 根手指缩放和平移。点击商店或圈舍可打开对应卡片。</dd></div>
-                <div><dt>探索</dt><dd>点击场景锁定鼠标，移动鼠标转向，按 Esc 释放。用 WASD 或方向键移动，按空格跳跃，空中保留起跳时的方向，落地后可改变移动方向。走近柜台或自动饲料机后，用准心瞄准，再点击或按 E 打开。触屏用摇杆移动、拖动转向，靠近后直接点柜台或饲料机。</dd></div>
-                <div><dt>昼夜</dt><dd>日地月模式可选择跟随现实时间、模拟昼夜或固定时间。跟随现实时间时，家园在 6 点日出、18 点日落，模拟时间每 24 分钟循环 1 次。黑洞和三体模式使用固定天象。</dd></div>
-                <div><dt>家园资金</dt><dd>NB Timer 有效还原会增加资金。动物当天吃饱后，按购买原价的 20% 发放收入。</dd></div>
-                <div><dt>养殖场</dt><dd>每天自动投喂 1 次。每只羊和猪吃 2 袋，鸡吃 0.5 袋。连续 3 个自然日没吃饱的动物会死亡。每个圈最多显示 5 只。清理死亡动物可按购买原价的 10% 回收资金。</dd></div>
+                    <div><dt>昼夜</dt><dd>日地月模式可选择跟随现实时间、模拟昼夜或固定时间。跟随现实时间时，家园在 6 点日出、18 点日落，模拟时间每 24 分钟循环 1 次。黑洞和三体模式使用固定天象。</dd></div>
+                    <div><dt>家园资金</dt><dd>NB Timer 有效还原会增加资金。动物当天吃饱后，按购买原价的 20% 发放收入。</dd></div>
+                    <div><dt>养殖场</dt><dd>每天自动投喂 1 次。每只羊和猪吃 2 袋，鸡吃 0.5 袋。连续 3 个自然日没吃饱的动物会死亡。每个圈最多显示 5 只。</dd></div>
+                </dl>
+                <dl data-my-home-settings-panel="controls" hidden>
+                    <div><dt>退出</dt><dd>点击左上角的「退出」返回上一页。</dd></div>
+                    <div><dt>设置</dt><dd>点击齿轮打开家园设置，可调整昼夜和天体，也可查看说明。</dd></div>
+                    <div><dt>音乐</dt><dd>点击音符开启或关闭家园音乐。音乐开启时，退出家园后会继续播放。</dd></div>
+                    <div><dt>切换视角</dt><dd>点击音符右侧的双箭头，在自由和探索之间切换。电脑端也可按 V。</dd></div>
+                    <div><dt>回家</dt><dd>点击右上角的房屋图标，回到家门口。</dd></div>
+                    <div><dt>资金</dt><dd>点击右上角的金额查看余额和收入计算规则。</dd></div>
+                    <div><dt>自由视角</dt><dd>触屏单指拖动旋转，双指捏合缩放，双指同向拖动平移。电脑用左键拖动旋转，右键或 Shift + 左键拖动平移，滚轮缩放。</dd></div>
+                    <div><dt>探索视角 · 触屏</dt><dd>推动左侧摇杆移动，在场景中拖动转向。点右侧菱形按钮跳跃，可在推住摇杆的同时按跳跃。空中保持起跳方向，落地后可改变移动方向。</dd></div>
+                    <div><dt>探索视角 · 电脑</dt><dd>点击场景锁定鼠标，移动鼠标转向，按 Esc 释放。用 WASD 或方向键移动，按空格跳跃。</dd></div>
+                    <div><dt>商店</dt><dd>自由视角下，点击商店所在的区域。探索视角下，先走近商店柜台，再用手指点柜台，或在电脑上用准心对准柜台后点击或按 E。</dd></div>
+                    <div><dt>养殖场</dt><dd>自由视角下，点击圈舍所在的区域。探索视角下，先走近自动饲料机，再用手指点按，或在电脑上用准心对准后点击或按 E。「清理」可处理死亡动物，按购买原价的 10% 回收资金。</dd></div>
                 </dl>
             </div>
         </dialog>
@@ -2055,7 +2066,8 @@
     <script src="vendor/lz-string-1.5.0.min.js"></script>
     <script src="dc_timer_import.js?v=1.48.2"></script>
     <script src="my_home/my_home_feed.js?v=1.75.35"></script>
-    <script src="main.js?v=1.75.35-challenge-touch"></script>
+    <script src="timer_history_list.js?v=1.81.0"></script>
+    <script src="main.js?v=1.81.0"></script>
     <script src="forum.js?v=1.48.6"></script>
     <script src="account.js?v=1.75.40"></script>
     <script src="account_security_question.js?v=1.75.38"></script>
@@ -2080,7 +2092,7 @@
     <script src="timer_smart.js?v=shape-mod-projects&amp;feed=1.75.2"></script>
     <script src="timer_bluetooth.js?v=1.70.0"></script>
     <script src="challenge_smart.js?v=1.69.0-gan-timing"></script>
-    <script src="my_home/my_home.js?v=1.75.38" defer></script>
+    <script src="my_home/my_home.js?v=1.81.0" defer></script>
     <script src="formula_favorites.js?v=1.56.16"></script>
 </body>
 </html>

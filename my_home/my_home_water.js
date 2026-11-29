@@ -203,11 +203,12 @@
                 uniforms.darkness.value = darkness;
                 materials.glow.color.set('#fbc779').multiplyScalar(.56 + darkness * .72);
             },
-            update(renderer, camera, frustum, time, waves, overhead) {
+            update(renderer, camera, frustum, time, waves, overhead, touchCameraMoving) {
                 uniforms.rippleTime.value = waves;
                 uniforms.overview.value = overhead;
                 camera.getWorldDirection(uniforms.eyeDirection.value);
-                if (time < nextReflection || !frustum.intersectsBox(streamBounds) || camera.position.y <= level) return;
+                // Reuse the last projected reflection during touch drags while ripples keep moving.
+                if (touchCameraMoving || time < nextReflection || !frustum.intersectsBox(streamBounds) || camera.position.y <= level) return;
                 nextView.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
                 if (uniforms.reflected.value && nextView.equals(uniforms.reflectFrom.value) &&
                     Math.abs(uniforms.darkness.value - reflectedDarkness) < .04) return;
