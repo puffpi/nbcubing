@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="zh-CN">
+<html lang="zh-CN" data-theme="light">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -13,20 +13,16 @@
 #global-loading .startup-signature{position:absolute;bottom:max(28px,env(safe-area-inset-bottom));left:0;right:0;width:100%;margin:0;padding:0;box-sizing:border-box;text-align:center;font-size:12px;font-weight:500;letter-spacing:2.5px;line-height:1.6;color:var(--text-muted,#94a3b8);opacity:.65;}
 @media(max-height:500px){#global-loading{gap:16px!important;}#global-loading .startup-signature{bottom:14px;}}
 
-/* Dark launch tiles share the home logo palette; animation and geometry stay shared. */
-html[data-theme="dark"] #global-loading .startup-mosaic i{background:#9fbfdd!important;}
-html[data-theme="dark"] #global-loading .startup-mosaic i:nth-child(2),html[data-theme="dark"] #global-loading .startup-mosaic i:nth-child(4){background:#4d7fae!important;}
-html[data-theme="dark"] #global-loading .startup-mosaic i:nth-child(5){background:#3976a5!important;}
-html[data-theme="dark"] #global-loading .startup-mosaic i:nth-child(9){background:#dfaf66!important;}
 </style>
     <link rel="preconnect" href="https://aizchgrmejdqwpvpxxui.supabase.co" crossorigin>
     <link rel="dns-prefetch" href="//aizchgrmejdqwpvpxxui.supabase.co">
-    <title>宁波 WCA 魔方数据库</title>
+    <title>CUBE SPACE</title>
     <link rel="stylesheet" href="https://cdn.cubing.net/v0/css/@cubing/icons/css" media="print" onload="this.media='all'">
-    <link rel="stylesheet" href="style.css?v=challenge-picker-confirm">
+    <link rel="stylesheet" href="style.css?v=1.75.39">
     <link rel="stylesheet" href="cube_explorer.css?v=1.60.0">
     <link rel="stylesheet" href="formulas/formula_pages.css?v=1.56.16">
     <link rel="stylesheet" href="analysis.css?v=1.60.0">
+    <link rel="stylesheet" href="my_home/my_home.css?v=1.75.35">
 </head>
 <body>
 
@@ -35,13 +31,13 @@ html[data-theme="dark"] #global-loading .startup-mosaic i:nth-child(9){backgroun
         <button class="btn btn-outline" style="border-color:white; color:white; padding:6px 14px; font-size:13px; border-radius: 20px;" onclick="cancelInlinePK()">取消 PK</button>
     </div>
 
-    <div id="pk-confirm-modal" style="display:none; position:fixed; top:0; left:0; width:100%; height:100%; background:rgba(0,0,0,0.6); z-index:1100; justify-content:center; align-items:center;">
-        <div class="card pk-confirm-card" style="width: 320px; max-width: 90%; margin: 0; text-align: center;">
-            <h3 style="margin-top:0;">确认战局</h3>
-            <p style="margin: 20px 0; font-size: 16px;">是否将<br><span id="pk-confirm-a" style="font-weight:bold; color:var(--primary-color); display:inline-block; margin-top:10px;"></span><br>与<br><span id="pk-confirm-b" style="font-weight:bold; color:#d97706; display:inline-block; margin-bottom:10px;"></span><br>进行 PK？</p>
-            <div style="display:flex; justify-content:center; gap:15px; margin-top:20px;">
-                <button class="btn btn-outline" style="flex:1;" onclick="abortInlinePK()">取消</button>
-                <button class="btn" style="background-color: #d97706; color: white; flex:1;" onclick="executeInlinePK()">确认 PK</button>
+    <div id="pk-confirm-modal" style="display:none;" role="dialog" aria-modal="true" aria-labelledby="pk-confirm-title">
+        <div class="card pk-confirm-card">
+            <h3 id="pk-confirm-title">确认战局</h3>
+            <p>是否将<br><strong id="pk-confirm-a"></strong><br>与<br><strong id="pk-confirm-b"></strong><br>进行 PK？</p>
+            <div class="pk-confirm-actions">
+                <button type="button" class="btn btn-outline" onclick="abortInlinePK()">取消</button>
+                <button type="button" class="btn" onclick="executeInlinePK()">确定</button>
             </div>
         </div>
     </div>
@@ -101,7 +97,7 @@ html[data-theme="dark"] #global-loading .startup-mosaic i:nth-child(9){backgroun
                 <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="margin-left: 4px;"><polyline points="6 9 12 15 18 9"></polyline></svg>
                 <div class="dropdown-content">
                     <a onclick="navigateTo('ranking-page')">成绩排行榜</a>
-                    <a onclick="navigateTo('records-page'); generateRecords();">宁波纪录</a>
+                    <a onclick="navigateTo('records-page')">宁波纪录</a>
                     <a onclick="openSearchPage()">成绩查询 · PK</a>
                 </div>
             </div>
@@ -117,7 +113,6 @@ html[data-theme="dark"] #global-loading .startup-mosaic i:nth-child(9){backgroun
             <div class="nav-menu-item has-dropdown">其他
                 <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="margin-left: 4px;"><polyline points="6 9 12 15 18 9"></polyline></svg>
                 <div class="dropdown-content">
-                    <a onclick="openCubeSpace()">魔方空间</a>
                     <a onclick="openDiscovery('insight')">成绩分析</a>
                     <a onclick="openFormulaLibrary()">公式 · 方法</a>
                     <a onclick="openForum()">论坛</a>
@@ -126,6 +121,7 @@ html[data-theme="dark"] #global-loading .startup-mosaic i:nth-child(9){backgroun
             <div class="nav-menu-item has-dropdown">系统
                 <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="margin-left: 4px;"><polyline points="6 9 12 15 18 9"></polyline></svg>
                 <div class="dropdown-content">
+                    <a href="#my-home-page" onclick="event.preventDefault(); openMyHome()">我的家园</a>
                     <a onclick="openAccountPage()" id="account-nav-entry">登录</a>
                     <a onclick="navigateTo('settings-page', true)">设置</a>
                 </div>
@@ -134,7 +130,7 @@ html[data-theme="dark"] #global-loading .startup-mosaic i:nth-child(9){backgroun
     </header>
 
     <!-- 宁波魔方首页 -->
-    <div id="home-page" class="page-container" style="padding: 0; max-width: 100%; min-height: calc(100vh - 64px); overflow-y: auto; overflow-x: hidden;">
+    <div id="home-page" class="page-container home-modern" style="padding: 0; max-width: 100%; min-height: calc(100vh - 64px); overflow-y: auto; overflow-x: hidden;">
 
         <div class="home-content-wrapper">
             <section class="home-intro" aria-labelledby="home-heading">
@@ -149,16 +145,63 @@ html[data-theme="dark"] #global-loading .startup-mosaic i:nth-child(9){backgroun
                 <div class="home-shortcuts" aria-label="常用入口">
                     <button type="button" onclick="navigateTo('timer-page'); initTimer();"><span>01</span><strong>开始计时</strong><small>NB Timer</small><b aria-hidden="true">↗</b></button>
                     <button type="button" onclick="initMonthly()"><span>02</span><strong>参加月赛</strong><small>每月挑战</small><b aria-hidden="true">↗</b></button>
-                    <button type="button" onclick="navigateTo('records-page'); generateRecords();"><span>03</span><strong>查看纪录</strong><small>宁波纪录</small><b aria-hidden="true">↗</b></button>
+                    <button type="button" onclick="navigateTo('records-page')"><span>03</span><strong>查看纪录</strong><small>宁波纪录</small><b aria-hidden="true">↗</b></button>
                 </div>
                 <div class="modern-event-strip" role="img" aria-label="WCA 现行比赛项目与 FTO"><div class="modern-event-icons" aria-hidden="true"><i class="cubing-icon event-333"></i><i class="cubing-icon event-222"></i><i class="cubing-icon event-444"></i><i class="cubing-icon event-555"></i><i class="cubing-icon event-666"></i><i class="cubing-icon event-777"></i><i class="cubing-icon event-333bf"></i><i class="cubing-icon event-333fm"></i><i class="cubing-icon event-333oh"></i><i class="cubing-icon event-clock"></i><i class="cubing-icon event-minx"></i><i class="cubing-icon event-pyram"></i><i class="cubing-icon event-skewb"></i><i class="cubing-icon event-sq1"></i><i class="cubing-icon event-fto"></i><i class="cubing-icon event-444bf"></i><i class="cubing-icon event-555bf"></i><i class="cubing-icon event-333mbf"></i></div></div>
             </section>
             <section class="modern-home-features" aria-label="探索宁波魔方">
                 <div class="modern-timer-shell"><button class="modern-feature modern-timer" type="button" onclick="openModernTimer('wca')"><span class="modern-eyebrow">NB TIMER</span><span class="modern-kicker">计时器 · 智能魔方</span><span class="modern-timer-art" aria-hidden="true">0.00</span></button></div>
-                <button class="modern-feature modern-challenge" type="button" onclick="initChallenge(); navigateTo('challenge-page');"><span class="modern-eyebrow">NB CHALLENGE</span><span class="modern-kicker">面对面 · PK</span><svg class="modern-swords" viewBox="0 0 120 100" aria-hidden="true"><g transform="translate(60 50) rotate(40)"><g class="modern-sword modern-sword-a"><path d="M0-47 5-39V17H-5V-39Z" /><path class="sword-facet" d="M0-47 5-39V17H0Z" /><path class="sword-guard" d="M-15 16 0 18 15 16 16 20 0 22-16 20Z M-4 40H4L5 44 0 47-5 44Z" /><path class="sword-grip" d="M-3 22H3L2.5 40H-2.5Z" /><path class="sword-binding" d="m-2.8 26 5.6 2m-5.4 3 5.2 2m-5 3 4.8 2" /></g></g><g transform="translate(60 50) rotate(-40)"><g class="modern-sword modern-sword-b"><path d="M0-47 5-39V17H-5V-39Z" /><path class="sword-facet" d="M0-47 5-39V17H0Z" /><path class="sword-guard" d="M-15 16 0 18 15 16 16 20 0 22-16 20Z M-4 40H4L5 44 0 47-5 44Z" /><path class="sword-grip" d="M-3 22H3L2.5 40H-2.5Z" /><path class="sword-binding" d="m-2.8 26 5.6 2m-5.4 3 5.2 2m-5 3 4.8 2" /></g></g></svg></button>
+                <button class="modern-feature modern-challenge" type="button" onclick="initChallenge(); navigateTo('challenge-page');"><span class="modern-eyebrow">NB CHALLENGE</span><span class="modern-kicker">面对面 · PK</span><svg class="modern-swords" viewBox="16.5 2.7 87 94.6" preserveAspectRatio="xMaxYMax meet" aria-hidden="true"><g transform="translate(60 50) rotate(40)"><g class="modern-sword modern-sword-a"><path d="M0-47 5-39V17H-5V-39Z" /><path class="sword-facet" d="M0-47 5-39V17H0Z" /><path class="sword-guard" d="M-15 16 0 18 15 16 16 20 0 22-16 20Z M-4 40H4L5 44 0 47-5 44Z" /><path class="sword-grip" d="M-3 22H3L2.5 40H-2.5Z" /><path class="sword-binding" d="m-2.8 26 5.6 2m-5.4 3 5.2 2m-5 3 4.8 2" /></g></g><g transform="translate(60 50) rotate(-40)"><g class="modern-sword modern-sword-b"><path d="M0-47 5-39V17H-5V-39Z" /><path class="sword-facet" d="M0-47 5-39V17H0Z" /><path class="sword-guard" d="M-15 16 0 18 15 16 16 20 0 22-16 20Z M-4 40H4L5 44 0 47-5 44Z" /><path class="sword-grip" d="M-3 22H3L2.5 40H-2.5Z" /><path class="sword-binding" d="m-2.8 26 5.6 2m-5.4 3 5.2 2m-5 3 4.8 2" /></g></g></svg></button>
                 
                 <button class="modern-feature modern-monthly" type="button" onclick="initMonthly()"><span class="modern-eyebrow">MONTHLY CHALLENGE</span><span class="modern-kicker">巅峰月赛</span><span class="modern-month-period" id="modern-month-period" aria-hidden="true"></span><span class="modern-monthly-art" aria-hidden="true"><span class="monthly-orbit"><svg viewBox="0 0 120 80"><path class="monthly-link monthly-link-a" d="M49 28 29 54"/><path class="monthly-link monthly-link-b" d="M38 68 H82"/><path class="monthly-link monthly-link-c" d="M91 54 71 28"/></svg><i class="cubing-icon event-333"></i><i class="cubing-icon event-pyram"></i><i class="cubing-icon event-333bf"></i></span></span></button>
-                <button class="modern-feature modern-space" type="button" onclick="openCubeSpace()"><span class="modern-eyebrow">CUBE SPACE</span><span class="modern-kicker">魔方空间</span><span class="modern-space-stage" aria-hidden="true"><svg class="modern-space-plane" viewBox="0 0 120 88"><path class="space-cube-top" d="m60 14 24 14-24 14-24-14Z" /><path class="space-cube-outline" d="m60 14 24 14v28L60 70 36 56V28Z M36 28l24 14 24-14 M60 42v28" /><path class="space-cube-hidden" d="M60 14v28 M36 56l24-14 24 14" /><g class="space-cube-axes"><path class="space-axis-z" d="M60 8V2"/><path class="space-axis-x" d="M30 59l-9 5"/><path class="space-axis-y" d="M90 59l9 5"/></g></svg></span></button>
+                <button class="modern-feature modern-space" type="button" onclick="openMyHome()">
+                    <span class="modern-eyebrow">MY HOME</span>
+                    <span class="modern-kicker">我的家园</span>
+                    <span class="modern-space-stage" aria-hidden="true">
+                        <svg class="modern-home-islands" viewBox="6 10 141 89" preserveAspectRatio="xMaxYMax meet" focusable="false">
+                            <defs>
+                                <g id="home-voxel">
+                                    <path fill="var(--island-grass)" d="M0 0l12-6 12 6-12 6Z"/>
+                                    <path fill="var(--island-rock)" d="M0 0l12 6v13L0 13Z"/>
+                                    <path fill="var(--island-face)" d="M12 6l12-6v13l-12 6Z"/>
+                                    <path class="home-island-detail" d="M0 7l12 6 12-6"/>
+                                </g>
+                                <g id="home-voxel-tree">
+                                    <path fill="var(--island-cabin)" d="M-1-5h2v7h-2Z"/>
+                                    <path fill="var(--island-tree)" d="M-6-12l6-3 6 3v7L0-2l-6-3Z"/>
+                                    <path class="home-island-detail" d="M-6-12l6 3 6-3M0-9v7"/>
+                                </g>
+                            </defs>
+                            <g class="home-island home-island-north">
+                                <use href="#home-voxel" x="88" y="34"/><use href="#home-voxel" x="100" y="28"/>
+                                <use href="#home-voxel" x="112" y="34"/><use href="#home-voxel" x="100" y="40"/>
+                                <use href="#home-voxel-tree" x="109" y="32"/>
+                            </g>
+                            <g class="home-island home-island-west">
+                                <use href="#home-voxel" x="20" y="43"/><use href="#home-voxel" x="8" y="49"/>
+                                <use href="#home-voxel" x="32" y="49"/><use href="#home-voxel" x="20" y="55"/>
+                                <use href="#home-voxel-tree" x="21" y="51"/><use href="#home-voxel-tree" x="33" y="43"/>
+                            </g>
+                            <g class="home-island home-island-east">
+                                <use href="#home-voxel" x="109" y="65"/><use href="#home-voxel" x="121" y="71"/>
+                                <use href="#home-voxel" x="97" y="71"/><use href="#home-voxel" x="109" y="77"/>
+                                <use href="#home-voxel-tree" x="133" y="72"/>
+                            </g>
+                            <g class="home-island home-island-main">
+                                <use href="#home-voxel" x="63" y="52"/><use href="#home-voxel" x="51" y="58"/>
+                                <use href="#home-voxel" x="75" y="58"/><use href="#home-voxel" x="63" y="64"/>
+                                <use href="#home-voxel" x="51" y="70"/><use href="#home-voxel" x="63" y="76"/>
+                                <path class="home-island-cabin" d="M56 50 65 42 74 59 74 70 56 61Z"/>
+                                <path class="home-island-cabin-side" d="M74 59 90 51 90 62 74 70Z"/>
+                                <path class="home-island-roof-light" d="M53 50 71 41 81.5 30 63.5 39Z"/>
+                                <path class="home-island-roof" d="M63.5 39 81.5 30 92 51 74 60Z"/>
+                                <path class="home-island-cabin-window" d="M59 52 64 54.5 64 59 59 56.5Z M80 59 85.5 56.3 85.5 61.3 80 64Z"/>
+                                <path class="home-island-cabin-door" d="M66.5 58 71 60.25 71 68.5 66.5 66.25Z"/>
+                                <path class="home-island-water" d="m75 76 5-2v20l-5 3Z"/>
+                            </g>
+                        </svg>
+                    </span>
+                </button>
                 
             </section>
 
@@ -185,7 +228,7 @@ html[data-theme="dark"] #global-loading .startup-mosaic i:nth-child(9){backgroun
                 </div><section class="home-section records-section">
                     <div class="section-header">
                         <h3 class="section-title">宁波纪录</h3>
-                        <button class="more-link" type="button" onclick="navigateTo('records-page'); generateRecords();">全部项目<span class="home-more-arrow"> ↗</span></button>
+                        <button class="more-link" type="button" onclick="navigateTo('records-page')">全部项目<span class="home-more-arrow"> ↗</span></button>
                     </div>
                     <div id="mini-records-list" class="mini-records-list card">
                     </div>
@@ -217,11 +260,7 @@ html[data-theme="dark"] #global-loading .startup-mosaic i:nth-child(9){backgroun
                 </div>
             </section>
             <div class="competition-table-scroll"><table class="competition-list-table"><thead><tr><th>日期</th><th>比赛</th><th>状态</th><th>省份</th><th>城市</th><th>地点</th></tr></thead><tbody id="all-comps-grid"></tbody></table></div>
-            <div class="pagination-controls">
-                <button class="page-btn" id="comps-prev-btn" onclick="changeCompsPage(-1)">上一页</button>
-                <span class="page-info" id="comps-page-info">第 1 页</span>
-                <button class="page-btn" id="comps-next-btn" onclick="changeCompsPage(1)">下一页</button>
-            </div>
+            <div class="pagination-controls"></div>
         </div>
     </div>
 
@@ -443,21 +482,11 @@ html[data-theme="dark"] #global-loading .startup-mosaic i:nth-child(9){backgroun
             </div>
             <div class="ios-setting-group custom-ui-group">
                 <span>邮箱</span>
-                <span id="setting-email" style="font-weight:600; min-width:0; max-width:75%; overflow-wrap:anywhere; text-align:right;">未登录</span>
+                <input type="text" id="setting-email" class="ios-input" maxlength="254" aria-label="邮箱" autocomplete="off" onchange="saveOptionalEmail(this.value)">
             </div>
 
             <hr class="settings-divider">
             <div class="sidebar-settings-title">个性化</div>
-            <div class="ios-setting-group custom-ui-group">
-                <span>显示模式</span>
-                <button type="button" class="cube-appearance-picker" onclick="openDisplayModeModal()"><span id="display-mode-label">浅色</span><span class="setting-chevron-wrap" aria-hidden="true"><svg class="setting-chevron" viewBox="0 0 20 20" width="16" height="16" aria-hidden="true"><path d="m8 5 5 5-5 5"/></svg></span></button>
-            </div>
-
-            <div class="ios-setting-group custom-ui-group">
-                <span>首页排版</span>
-                <button type="button" class="cube-appearance-picker" onclick="openHomeLayoutModal()"><span id="home-layout-label">现代</span><span class="setting-chevron-wrap" aria-hidden="true"><svg class="setting-chevron" viewBox="0 0 20 20" width="16" height="16" aria-hidden="true"><path d="m8 5 5 5-5 5"/></svg></span></button>
-            </div>
-
             <div class="ios-setting-group custom-ui-group">
                 <span>个人主页排版</span>
                 <button type="button" class="cube-appearance-picker" onclick="openPersonLayoutModal()"><span id="person-layout-label">密集</span><span class="setting-chevron-wrap" aria-hidden="true"><svg class="setting-chevron" viewBox="0 0 20 20" width="16" height="16" aria-hidden="true"><path d="m8 5 5 5-5 5"/></svg></span></button>
@@ -486,7 +515,7 @@ html[data-theme="dark"] #global-loading .startup-mosaic i:nth-child(9){backgroun
             </div>
             <div class="ios-setting-group custom-ui-group">
                 <span>版本号</span>
-                <span style="font-size: 14px; color: var(--text-muted); font-weight: 600;">1.71.1</span>
+                <span style="font-size: 14px; color: var(--text-muted); font-weight: 600;">1.75.40</span>
             </div>
             <div class="ios-setting-group custom-ui-group" style="margin-bottom:0"><span>作者</span><span style="font-size:14px;color:var(--text-muted);font-weight:600">b站@泡芙老师k3</span></div>
         </div>
@@ -516,28 +545,26 @@ html[data-theme="dark"] #global-loading .startup-mosaic i:nth-child(9){backgroun
 
     <div id="account-page" class="page-container">
         <div class="page-header"><h2>账号登录</h2></div>
-        <p id="account-loading" role="status" aria-live="polite">载入中...</p>
+        <p id="account-loading" role="status" aria-live="polite"><span class="spinner" aria-hidden="true"></span>载入中...</p>
         <section class="card account-card">
             <div id="account-signed-in" hidden><h3 id="account-profile-title"></h3><p>论坛与月赛数据已绑定此账号。</p><div class="account-actions"><button class="btn" onclick="goHome()">返回首页</button><button class="btn btn-outline" onclick="accountSignOut()">退出登录</button></div></div>
-            <form id="account-login-form" onsubmit="submitAccountForm(event)">
-                <label>账号<input name="wcaId" minlength="8" maxlength="32" required autocomplete="username" placeholder="2009ZEMD01" autocapitalize="characters" spellcheck="false"></label>
-                <label>密码<input name="password" type="password" required maxlength="128" autocomplete="current-password"></label>
-                <div class="account-actions"><button type="submit" name="action" value="login" class="btn">登录</button></div>
-                <div class="account-auth-links"><button type="button" class="account-text-link" onclick="openAccountRegistration()">注册账号</button></div>
-            </form><p id="account-status" role="status" aria-live="polite"></p>
-        </section>
-    </div>
-    <div id="account-register-page" class="page-container">
-        <div class="page-header"><h2>注册账号</h2></div>
-        <section class="card account-card">
-            <form id="account-register-form" data-account-mode="register" onsubmit="submitAccountForm(event)">
-                <label>用户名（选填，不填则系统生成随机用户名）<input name="nickname" maxlength="24" autocomplete="nickname"></label>
-                <label>账号（至少 8 位，推荐使用WCA ID）<input name="wcaId" minlength="8" maxlength="32" required autocomplete="username" placeholder="2009ZEMD01" autocapitalize="characters" spellcheck="false"></label>
-                <label>密码（至少 6 位）<input name="password" type="password" required minlength="6" maxlength="128" autocomplete="new-password"></label>
-                <label>邮箱（必填）<input name="email" type="email" required maxlength="254" autocomplete="email"></label>
-                <div class="account-actions"><button type="submit" name="action" value="register" class="btn">注册</button></div>
-                <div class="account-auth-links"><button type="button" class="account-text-link" onclick="openAccountPage()">返回登录</button></div>
-            </form><p id="account-register-status" role="status" aria-live="polite"></p>
+            <form id="account-login-form" class="account-auth-form" onsubmit="submitAccountForm(event)">
+                <label>姓名<input name="name" maxlength="120" required autocomplete="name"></label>
+                <label>WCA ID<input name="wcaId" minlength="10" maxlength="10" required placeholder="2009ZEMD01" autocapitalize="characters" spellcheck="false"></label>
+                <div class="account-actions"><button type="submit" class="btn">继续</button></div>
+            </form>
+            <form id="account-question-recovery-form" class="account-auth-form" onsubmit="continueAccountQuestionRecovery(event)" hidden>
+                <label>迁移码<input name="code" maxlength="32" required autocomplete="one-time-code" autocapitalize="characters" spellcheck="false" aria-describedby="account-question-recovery-help"></label>
+                <p id="account-question-recovery-help">请联系站点管理员核实账号归属，领取一次性迁移码。</p>
+                <div class="account-actions"><button type="button" class="btn btn-outline" onclick="closeAccountQuestion()">返回</button><button type="submit" class="btn">继续</button></div>
+            </form>
+            <form id="account-question-form" class="account-auth-form" onsubmit="submitAccountQuestion(event)" hidden>
+                <label><span id="account-question-label">输入问题</span><input name="question" maxlength="120" required></label>
+                <label><span id="account-answer-label">设置答案</span><input name="answer" type="password" maxlength="128" required aria-describedby="account-question-help"></label>
+                <p id="account-question-help" hidden>答案至少 8 个字符，请使用只有你知道的内容。</p>
+                <div class="account-actions"><button type="button" class="btn btn-outline" onclick="closeAccountQuestion()">返回</button><button type="submit" class="btn">保存并登录</button></div>
+            </form>
+            <p id="account-status" role="status" aria-live="polite"></p>
         </section>
     </div>
     <div id="forum-page" class="page-container">
@@ -607,11 +634,21 @@ html[data-theme="dark"] #global-loading .startup-mosaic i:nth-child(9){backgroun
                 <p class="monthly-entry-status" role="status">载入中...</p>
                 <button type="button" class="monthly-entry-dismiss" aria-label="关闭" onclick="closeMonthlyEntry()" hidden>×</button>
             </div>
-            <h3 style="margin-top:0;">参赛确认</h3>
-            <p style="margin: 20px 0; font-size: 15px; color: var(--text-main); font-weight: 500;">成绩逐次保存。已同步的进度可换设备继续。确认退出会将剩余尝试记为 DNS。是否参加？</p>
-            <div class="monthly-entry-actions">
-                <button class="btn btn-outline" onclick="closeMonthlyEntry()">取消</button>
-                <button class="btn" onclick="confirmMonthlyEntry()">确定</button>
+            <div class="monthly-entry-confirm">
+                <h3 style="margin-top:0;">参赛确认</h3>
+                <p style="margin: 20px 0; font-size: 15px; color: var(--text-main); font-weight: 500;">成绩逐次保存。已同步的进度可换设备继续。确认退出会将剩余尝试记为 DNS。是否参加？</p>
+                <div class="monthly-entry-actions">
+                    <button class="btn btn-outline" onclick="closeMonthlyEntry()">取消</button>
+                    <button class="btn" onclick="confirmMonthlyEntry()">确定</button>
+                </div>
+            </div>
+            <div id="monthly-entry-offline" hidden>
+                <h3>离线月赛</h3>
+                <p id="monthly-entry-offline-text" class="monthly-entry-status"></p>
+                <div class="monthly-entry-actions">
+                    <button type="button" class="btn btn-outline" onclick="closeMonthlyEntry()">关闭</button>
+                    <button type="button" class="btn monthly-entry-offline-continue" onclick="continueOfflineMonthlyEntry()" hidden>继续比赛</button>
+                </div>
             </div>
         </div>
     </div>
@@ -1874,7 +1911,7 @@ html[data-theme="dark"] #global-loading .startup-mosaic i:nth-child(9){backgroun
 
             <!-- 赛点/胜利动画卡片 -->
             <div id="chal-alert-modal" class="edit-score-popup" style="z-index: 2500;" onclick="closeChalAlert()">
-                <div class="edit-score-content" onclick="event.stopPropagation()" style="text-align: center; max-width: 280px; background: rgba(255,255,255,0.92); border:none;">
+                <div class="edit-score-content" onclick="event.stopPropagation()" style="text-align: center; max-width: 280px;">
                     <div id="chal-alert-icon" style="font-size: 55px; margin-bottom: 10px; line-height: 1;">✨</div>
                     <!-- 核心修改：将 color 从红色换为原站的主题沉稳蓝色 -->
                     <h2 id="chal-alert-title" style="margin: 0 0 10px 0; color: var(--primary-color); font-weight: 900;">赛 点</h2>
@@ -1884,234 +1921,144 @@ html[data-theme="dark"] #global-loading .startup-mosaic i:nth-child(9){backgroun
         </div>
     </div>
 
-    <!-- =========================================
-         全新功能：魔方空间 (3D 物理沙盒引擎)
-    ========================================= -->
-    <div id="cube-space-page" class="page-container" style="padding: 0 !important; margin: 0 !important; width: 100vw; height: 100vh; overflow: hidden; position: fixed; top: 0; left: 0; z-index: 2000; background: #f8fafc; display: none;">
-
-        <div id="cube-space-canvas" style="width: 100%; height: 100%; position: absolute; top: 0; left: 0; outline: none;"></div>
-        <div id="cs-crosshair" aria-hidden="true"></div>
-        <div id="cs-player-pad" aria-label="玩家移动控制">
-            <button class="cs-feedback-btn" data-key="KeyW" aria-label="前进">▲</button>
-            <button class="cs-feedback-btn" data-key="KeyA" aria-label="向左">◀</button>
-            <button class="cs-feedback-btn" data-key="Space" aria-label="跳跃"><span class="cs-jump-symbol" aria-hidden="true"></span></button>
-            <button class="cs-feedback-btn" data-key="KeyD" aria-label="向右">▶</button>
-            <button class="cs-feedback-btn" data-key="KeyS" aria-label="后退">▼</button>
-        </div>
-
-        <button id="cs-exit-space" onclick="exitCubeSpace()" class="cs-feedback-btn btn btn-outline" style="position: absolute; top: 20px; left: 20px; z-index: 10; background: rgba(255,255,255,0.8); backdrop-filter: blur(8px); border-color: var(--border-color); color: var(--text-main); border-radius: 12px; padding: 8px 16px; font-size: 14px; box-shadow: 0 4px 12px rgba(0,0,0,0.05);">退出空间</button>
-
-        <div id="cube-space-hint" style="position: absolute; top: 25px; left: 50%; transform: translateX(-50%); z-index: 10; background: rgba(255,255,255,0.7); backdrop-filter: blur(10px); padding: 6px 16px; border-radius: 20px; font-size: 13px; color: var(--text-muted); font-weight: 600; pointer-events: none; box-shadow: 0 4px 12px rgba(0,0,0,0.05);">
-            观察者模式：左键旋转 / 右键平移 / 滚轮缩放
-        </div>
-
-        <div class="cs-toolbar" style="position: absolute; right: 20px; top: 50%; transform: translateY(-50%); z-index: 10; display: flex; flex-direction: column; align-items: center; gap: 12px; background: rgba(241, 245, 249, 0.85); backdrop-filter: blur(16px); padding: 16px 8px; border-radius: 30px; box-shadow: 0 8px 24px rgba(0,0,0,0.08); border: 1px solid rgba(255,255,255,0.6);">
-            <div id="cs-action-time" class="cs-mode-btn" onclick="cycleCsTime()" title="切换昼夜"><span id="cs-time-icon" style="font-size: 20px;">☀️</span></div>
-            <div style="width: 26px; height: 1px; background: rgba(0,0,0,0.15); margin: 2px 0;"></div>
-
-            <div id="cs-mode-observe" class="cs-mode-btn active" onclick="setCubeSpaceMode('observe')" title="观察者模式">
-                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
-            </div>
-            <div id="cs-mode-edit" class="cs-mode-btn" onclick="setCubeSpaceMode('edit')" title="编辑模式">
-                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"></path><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"></path></svg>
-            </div>
-            <button id="cs-mode-player" class="cs-feedback-btn cs-mode-btn" onclick="setCubeSpaceMode('player')" title="玩家模式" aria-label="玩家模式">
-                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="4" r="2.5"/><path d="M8 21l2-7V9m6 12l-2-7V9M5 13l5-5h4l5 5M10 14h4"/></svg>
-            </button>
-            <div id="cs-action-undo" class="cs-mode-btn disabled" onclick="undoCsAction()" title="撤回操作">
-                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7v6h6"></path><path d="M21 17a9 9 0 0 0-9-9 9 9 0 0 0-6 2.3l-3 2.7"></path></svg>
-            </div>
-            <div id="cs-action-clear" class="cs-mode-btn" onclick="clearCubeSpace()" title="清空全部"><span style="font-size: 20px;">🗑️</span></div>
-
-            <button id="cs-action-settings" class="cs-feedback-btn cs-mode-btn" onclick="csOpenSettings()" title="魔方空间设置" aria-label="魔方空间设置" style="border:0;background:transparent;padding:0;flex-shrink:0">
-                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 6h16M4 12h16M4 18h16"/><circle cx="8" cy="6" r="2" fill="#f1f5f9"/><circle cx="16" cy="12" r="2" fill="#f1f5f9"/><circle cx="10" cy="18" r="2" fill="#f1f5f9"/></svg>
-            </button>
-            <div id="cs-action-manual" class="cs-mode-btn" onclick="document.getElementById('cs-manual-modal').style.display='flex'" title="说明书">
-                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"></path><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"></path></svg>
-            </div>
-        </div>
-
-        <div id="cs-info-card" style="display: none; position: absolute; z-index: 15; background: rgba(255,255,255,0.92); backdrop-filter: blur(12px); padding: 16px; border-radius: 14px; box-shadow: 0 10px 30px rgba(0,0,0,0.12); border: 1px solid rgba(255,255,255,0.8); width: 240px;">
-            <div id="cs-transform-segment" class="cs-transform-segment" role="group" aria-label="物件操作方式">
-                <span class="cs-transform-thumb" aria-hidden="true"></span>
-                <button type="button" id="cs-btn-translate" aria-pressed="true" onclick="setCsTransformMode('translate')">平移</button>
-                <button type="button" id="cs-btn-rotate" aria-pressed="false" onclick="setCsTransformMode('rotate')">旋转</button>
-            </div>
-
-            <div style="display: grid; grid-template-columns: 35px 1fr 1fr 1fr; gap: 8px; align-items: center; margin-bottom: 10px;">
-                <span style="font-size: 13px; color: var(--text-muted); font-weight: 600;">坐标</span>
-                <input type="number" id="cs-pos-x" step="0.5" class="cs-input" style="width: 100%; box-sizing: border-box;">
-                <input type="number" id="cs-pos-y" step="0.5" class="cs-input" style="width: 100%; box-sizing: border-box;">
-                <input type="number" id="cs-pos-z" step="0.5" class="cs-input" style="width: 100%; box-sizing: border-box;">
-            </div>
-            <div style="display: grid; grid-template-columns: 35px 1fr 1fr 1fr; gap: 8px; align-items: center; margin-bottom: 12px;">
-                <span style="font-size: 13px; color: var(--text-muted); font-weight: 600;">角度</span>
-                <input type="number" id="cs-rot-x" step="15" class="cs-input" style="width: 100%; box-sizing: border-box;">
-                <input type="number" id="cs-rot-y" step="15" class="cs-input" style="width: 100%; box-sizing: border-box;">
-                <input type="number" id="cs-rot-z" step="15" class="cs-input" style="width: 100%; box-sizing: border-box;">
-            </div>
-
-            <div style="border-top: 1px dashed var(--border-color); margin: 12px 0; padding-top: 12px; display: grid; grid-template-columns: 35px 1fr 1fr 1fr; gap: 8px; align-items: center;">
-                <span style="font-size: 13px; color: var(--text-muted); font-weight: 600;">缩放</span>
-                <input type="number" id="cs-scale-val" step="0.2" class="cs-input" style="width: 100%; box-sizing: border-box; grid-column: 2 / 3;">
-
-                <span id="cs-lamp-label" style="display: none; font-size: 13px; color: var(--text-muted); font-weight: 600; text-align: right;">亮度</span>
-                <input type="number" id="cs-lamp-val" step="0.2" class="cs-input" style="display: none; width: 100%; box-sizing: border-box; grid-column: 4 / 5;">
-            </div>
-
-            <!-- 核心升级：一键无缝删除（直接调用删除函数，抛弃确认弹窗） -->
-            <button class="cs-feedback-btn" onclick="executeDeleteCsObject()" style="width: 100%; padding: 8px; background: #f8fafc; color: var(--text-main); border: 1px solid var(--border-color); border-radius: 8px; font-size: 13px; font-weight: 600; cursor: pointer; transition: 0.2s;">删除该物件</button>
-        </div>
-
-        <!-- 各种系统弹窗 -->
-        <div id="cs-alert-modal" style="display:none; position: fixed; top:0; left:0; width:100vw; height:100vh; background: rgba(0,0,0,0.4); z-index: 3000; justify-content: center; align-items: center;">
-            <div style="background: #ffffff; padding: 24px; border-radius: 16px; text-align: center; width: 280px; box-shadow: 0 10px 40px rgba(0,0,0,0.2);">
-                <h3 id="cs-alert-text" style="margin-top:0; font-size:16px; color: var(--text-main); line-height: 1.5;">提示内容</h3>
-                <button onclick="document.getElementById('cs-alert-modal').style.display='none'" class="cs-feedback-btn cs-action-primary btn" style="width: 100%; margin-top: 20px; padding: 10px;">我知道了</button>
-            </div>
-        </div>
-
-        <!-- 清空全部弹窗 -->
-        <div id="cs-delete-modal" style="display:none; position: fixed; top:0; left:0; width:100vw; height:100vh; background: rgba(0,0,0,0.4); z-index: 2500; justify-content: center; align-items: center;">
-            <div style="background: #ffffff; padding: 24px; border-radius: 16px; text-align: center; width: 280px; box-shadow: 0 10px 40px rgba(0,0,0,0.2);">
-                <h3 id="cs-delete-title" style="margin-top:0; font-size:17px; color: var(--text-main);">确定要清空空间里的所有物件吗？</h3>
-                <div style="display: flex; gap: 12px; margin-top: 24px;">
-                    <button class="cs-feedback-btn" onclick="document.getElementById('cs-delete-modal').style.display='none'" style="flex:1; padding:10px; border-radius:8px; border: 1px solid var(--border-color); background: transparent; color: var(--text-main); cursor: pointer; font-weight: 600;">取消</button>
-                    <button class="cs-feedback-btn cs-action-primary" onclick="confirmClearCubeSpace()" style="flex:1; padding:10px; border-radius:8px; border: none; background: var(--primary-color); color: white; cursor: pointer; font-weight: 600;">确认</button>
-                </div>
-            </div>
-        </div>
-
-        <!-- 恢复出厂设置确认弹窗 -->
-        <div id="cs-reset-modal" style="display:none; position: fixed; top:0; left:0; width:100vw; height:100vh; background: rgba(0,0,0,0.4); z-index: 3500; justify-content: center; align-items: center;">
-            <div style="background: #ffffff; padding: 24px; border-radius: 16px; text-align: center; width: 280px; box-shadow: 0 10px 40px rgba(0,0,0,0.2);">
-                <h3 style="margin-top:0; font-size:17px; color: var(--text-main);">是否恢复出厂设置</h3>
-                <div style="display: flex; gap: 12px; margin-top: 24px;">
-                    <button class="cs-feedback-btn" onclick="closeResetCsModal()" style="flex:1; padding:10px; border-radius:8px; border: 1px solid var(--border-color); background: transparent; color: var(--text-main); cursor: pointer; font-weight: 600;">取消</button>
-                    <button class="cs-feedback-btn cs-action-primary" onclick="confirmCsReset()" style="flex:1; padding:10px; border-radius:8px; border: none; background: var(--primary-color); color: white; cursor: pointer; font-weight: 600;">确认</button>
-                </div>
-            </div>
-        </div>
-
-        <!-- 核心美化：说明书弹窗去除了圆点与下划线 -->
-        <div id="cs-manual-modal" style="display:none; position: fixed; top:0; left:0; width:100vw; height:100vh; background: rgba(0,0,0,0.4); z-index: 3000; justify-content: center; align-items: center;">
-            <div class="cs-manual-card" style="background: #ffffff; padding: 24px 28px; border-radius: 16px; width: 260px; box-shadow: 0 10px 40px rgba(0,0,0,0.2); position: relative;">
-                <button type="button" class="cs-feedback-btn cs-manual-close" onclick="document.getElementById('cs-manual-modal').style.display='none'" aria-label="关闭说明书">
-                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+    <section id="my-home-page" class="page-container" aria-labelledby="my-home-title" data-view="free">
+        <div class="my-home-viewport"></div>
+        <div class="my-home-shade" aria-hidden="true"></div>
+        <header class="my-home-top">
+            <div class="my-home-left-actions">
+                <button type="button" class="my-home-back" onclick="goBack()">离开家园</button>
+                <button type="button" data-my-home-action="settings" aria-label="家园设置" aria-haspopup="dialog">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 3h4l.5 2.4 2 .9 2.1-.9 2.2 3.8-1.7 1.6v2.4l1.7 1.6-2.2 3.8-2.1-.9-2 .9L14 21h-4l-.5-2.4-2-.9-2.1.9-2.2-3.8 1.7-1.6v-2.4L3.2 9.2l2.2-3.8 2.1.9 2-.9Z"/><circle cx="12" cy="12" r="3"/></svg>
                 </button>
-                <div class="cs-manual-scroll">
-                <div class="cs-manual-copy">
-                    <h4>在观察模式下</h4>
-                    <p>点击音响可通过卡片播放音乐。</p>
-                    <p>点击消息盒子可通过卡片播报资讯。</p>
-                    <h4>在玩家模式下</h4>
-                    <p>电脑：WASD 移动，空格跳跃，鼠标转头，瞄准后点击互动。Esc 释放鼠标，便于切换模式。</p>
-                    <p>手机：左侧方向键移动，中间跳跃；滑动画面转头，轻点物件互动。空间自动采用横屏布局。</p>
+                <button type="button" class="my-home-music" aria-label="家园音乐" aria-pressed="false">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 17V5l11-2v12M9 8l11-2"/><ellipse cx="6" cy="17" rx="3" ry="2"/><ellipse cx="17" cy="15" rx="3" ry="2"/><path class="my-home-music-off" d="m3 3 18 18"/></svg>
+                </button>
+            </div>
+            <div class="my-home-heading" aria-hidden="true"><span>西</span><span class="my-home-heading-line"></span><strong data-bearing>北</strong><span class="my-home-heading-line"></span><span>东</span></div>
+            <div class="my-home-top-actions">
+                <button type="button" data-my-home-action="home" title="回到家门口"><span aria-hidden="true">⌂</span><span>回家</span></button>
+                <button type="button" data-my-home-action="farm">养殖场</button>
+                <button type="button" data-my-home-action="shop">商店</button>
+                <button type="button" class="my-home-funds-button" data-my-home-action="funds" aria-haspopup="dialog" aria-label="查看资金和计算规则"><span data-my-home-cash>¥—</span></button>
+            </div>
+        </header>
+        <div class="my-home-intro">
+            <div class="my-home-eyebrow" lang="en">MY HOME</div>
+            <h1 id="my-home-title">我的家园</h1>
+        </div>
+        <div class="my-home-message" role="status" aria-live="polite" hidden></div>
+        <div class="my-home-aim" aria-hidden="true"></div>
+        <div class="my-home-lock-hint">点击场景锁定鼠标</div>
+        <div class="my-home-dock">
+            <div class="my-home-instructions" aria-hidden="true">
+                <span class="my-home-free-hint"><kbd>左键</kbd> 旋转　<kbd>右键</kbd> 平移　<kbd>滚轮</kbd> 缩放</span>
+                <span class="my-home-walk-hint"><kbd>鼠标</kbd> 转向　<kbd>Esc</kbd> 释放</span>
+                <span class="my-home-touch-free-hint">单指旋转 · 双指缩放和平移</span>
+            </div>
+            <div class="my-home-view" role="group" aria-label="视角">
+                <span class="my-home-view-thumb" aria-hidden="true"></span>
+                <button type="button" data-view-choice="free" aria-pressed="true">自由</button>
+                <button type="button" data-view-choice="walk" aria-pressed="false">探索</button>
+            </div>
+        </div>
+        <div class="my-home-touch" aria-label="触屏探索控制">
+            <div class="my-home-stick" aria-label="拖动移动"><span></span></div>
+            <div class="my-home-touch-actions">
+                <button type="button" data-my-home-action="jump">跳跃</button>
+            </div>
+        </div>
+        <div class="my-home-load-cover">
+            <div class="my-home-loading">
+                <p role="status"><span class="timer-import-spinner" aria-hidden="true"></span><span data-my-home-load-status>载入中...</span></p>
+                <button type="button" hidden>重试</button>
+            </div>
+        </div>
+        <dialog class="my-home-help my-home-settings" aria-labelledby="my-home-settings-title">
+            <div class="my-home-help-heading"><h2 id="my-home-settings-title" tabindex="-1" autofocus>家园设置</h2><form method="dialog"><button type="submit" aria-label="关闭家园设置">×</button></form></div>
+            <div class="my-home-settings-layout">
+                <nav aria-label="家园设置分类">
+                    <button type="button" data-my-home-settings-tab="lighting" aria-pressed="true">设置</button>
+                    <button type="button" data-my-home-settings-tab="help" aria-pressed="false">说明</button>
+                </nav>
+                <div data-my-home-settings-panel="lighting">
+                    <div class="my-home-settings-row">
+                        <span id="my-home-cycle-label">开启昼夜更替</span>
+                        <div class="my-home-binary-segment" role="group" aria-labelledby="my-home-cycle-label" data-daylight-option="cycle">
+                            <span aria-hidden="true"></span><button type="button" data-value="false" aria-pressed="true">否</button><button type="button" data-value="true" aria-pressed="false">是</button>
+                        </div>
+                    </div>
+                    <div class="my-home-settings-row">
+                        <span class="my-home-time-status">
+                            <span id="my-home-real-time-label">跟随现实时间</span>
+                            <span class="my-home-time-loading" role="status" hidden><span class="timer-import-spinner" aria-hidden="true"></span>载入中...</span>
+                        </span>
+                        <div class="my-home-binary-segment" role="group" aria-labelledby="my-home-real-time-label" data-daylight-option="realTime">
+                            <span aria-hidden="true"></span><button type="button" data-value="false" aria-pressed="true">否</button><button type="button" data-value="true" aria-pressed="false">是</button>
+                        </div>
+                    </div>
+                    <div class="my-home-settings-row">
+                        <span id="my-home-fixed-time-label">固定时间</span>
+                        <div class="my-home-time-picker inline-picker">
+                            <button type="button" class="inline-picker-trigger" data-my-home-time aria-labelledby="my-home-fixed-time-label my-home-fixed-time-value" aria-expanded="false">
+                                <span id="my-home-fixed-time-value">正午</span>
+                                <svg class="setting-chevron" viewBox="0 0 20 20" width="16" height="16" aria-hidden="true"><path d="m8 5 5 5-5 5"/></svg>
+                            </button>
+                            <div class="inline-picker-menu" hidden></div>
+                        </div>
+                    </div>
+                    <div class="my-home-settings-row">
+                        <span id="my-home-celestial-label">天体</span>
+                        <div class="my-home-time-picker inline-picker">
+                            <button type="button" class="inline-picker-trigger" data-my-home-celestial aria-labelledby="my-home-celestial-label my-home-celestial-value" aria-expanded="false">
+                                <span id="my-home-celestial-value">日地月</span>
+                                <svg class="setting-chevron" viewBox="0 0 20 20" width="16" height="16" aria-hidden="true"><path d="m8 5 5 5-5 5"/></svg>
+                            </button>
+                            <div class="inline-picker-menu" hidden></div>
+                        </div>
+                    </div>
                 </div>
-                <div style="text-align: center; margin-top: 24px;">
-                    <button type="button" class="cs-feedback-btn cs-manual-reset btn pk-start-btn" onclick="showResetCsModal()">恢复出厂设置</button>
-                </div>
-                </div>
+                <dl data-my-home-settings-panel="help" hidden>
+                <div><dt>自由</dt><dd>左键拖动旋转，右键或 Shift + 左键拖动平移，滚轮缩放。触屏用 1 根手指旋转，用 2 根手指缩放和平移。点击商店或圈舍可打开对应卡片。</dd></div>
+                <div><dt>探索</dt><dd>点击场景锁定鼠标，移动鼠标转向，按 Esc 释放。用 WASD 或方向键移动，按空格跳跃，空中保留起跳时的方向，落地后可改变移动方向。走近柜台或自动饲料机后，用准心瞄准，再点击或按 E 打开。触屏用摇杆移动、拖动转向，靠近后直接点柜台或饲料机。</dd></div>
+                <div><dt>昼夜</dt><dd>日地月模式可选择跟随现实时间、模拟昼夜或固定时间。跟随现实时间时，家园在 6 点日出、18 点日落，模拟时间每 24 分钟循环 1 次。黑洞和三体模式使用固定天象。</dd></div>
+                <div><dt>家园资金</dt><dd>NB Timer 有效还原会增加资金。动物当天吃饱后，按购买原价的 20% 发放收入。</dd></div>
+                <div><dt>养殖场</dt><dd>每天自动投喂 1 次。每只羊和猪吃 2 袋，鸡吃 0.5 袋。连续 3 个自然日没吃饱的动物会死亡。每个圈最多显示 5 只。清理死亡动物可按购买原价的 10% 回收资金。</dd></div>
+                </dl>
             </div>
-        </div>
-
-        <!-- 台灯(路灯)控制悬浮卡片 -->
-        <div id="cs-lamp-card" style="display: none; position: absolute; z-index: 15; background: rgba(255,255,255,0.92); backdrop-filter: blur(12px); padding: 12px 16px; border-radius: 12px; box-shadow: 0 8px 24px rgba(0,0,0,0.12); border: 1px solid rgba(255,255,255,0.8); width: 160px; flex-direction: column; gap: 10px; align-items: center;">
-            <div style="font-size: 13px; font-weight: bold; color: var(--text-main); margin-bottom: 2px;">台灯控制</div>
-            <div style="display: flex; align-items: center; justify-content: space-between; width: 100%; font-size: 12px; color: var(--text-muted); font-weight: bold;">
-                <span>亮度</span>
-                <input type="range" id="cs-lamp-slider-obs" min="0" max="100" value="50" style="flex: 1; margin-left: 8px; accent-color: var(--primary-color);" oninput="updateCsLampIntensity(this.value)">
+        </dialog>
+        <dialog class="my-home-help my-home-funds" aria-labelledby="my-home-funds-title">
+            <div class="my-home-help-heading"><h2 id="my-home-funds-title" tabindex="-1" autofocus>家园资金</h2><form method="dialog"><button type="submit" aria-label="关闭资金说明">×</button></form></div>
+            <div class="my-home-feeder-balance"><span>当前资金</span><output data-my-home-cash>¥—</output></div>
+            <p>每次有效还原可获取的收入</p>
+            <dl class="my-home-money-rules" data-money-rules></dl>
+        </dialog>
+        <dialog class="my-home-help my-home-farm" aria-labelledby="my-home-farm-title">
+            <div class="my-home-help-heading"><h2 id="my-home-farm-title" tabindex="-1" autofocus>养殖场</h2><form method="dialog"><button type="submit" aria-label="关闭养殖场">×</button></form></div>
+            <div class="my-home-feeder-balance"><span>饲料余量</span><output data-feed-balance>—</output></div>
+            <div class="my-home-farm-status">
+                <span>存活 <strong data-feed-alive>—</strong> 只　死亡 <strong data-feed-dead>—</strong> 只</span>
+                <button type="button" data-my-home-cleanup title="按购买原价的 10% 清理所有已死亡动物" disabled hidden>清理</button>
             </div>
-            <div style="display: flex; align-items: center; justify-content: space-between; width: 100%; font-size: 12px; color: var(--text-muted); font-weight: bold;">
-                <span>柔光</span>
-                <input type="range" id="cs-lamp-slider-soft" min="1" max="15" value="1" style="flex: 1; margin-left: 8px; accent-color: var(--primary-color);" oninput="updateCsLampSoftness(this.value)">
-            </div>
-            <!-- 新增：恢复默认设置按钮 -->
-            <button class="cs-feedback-btn" onclick="resetCsLampDefaults()" style="width: 100%; padding: 6px; border-radius: 6px; border: 1px solid var(--border-color); background: #f8fafc; font-size: 12px; font-weight: bold; color: var(--text-main); cursor: pointer; transition: 0.2s;">恢复默认设置</button>
-        </div>
-
-        <!-- 新增：电脑屏幕控制卡片 -->
-        <div id="cs-tv-card" style="display: none; position: absolute; z-index: 15; background: rgba(255,255,255,0.92); backdrop-filter: blur(12px); padding: 12px 16px; border-radius: 12px; box-shadow: 0 8px 24px rgba(0,0,0,0.12); border: 1px solid rgba(255,255,255,0.8); width: 140px; flex-direction: column; gap: 10px; align-items: center;">
-            <div style="font-size: 13px; font-weight: bold; color: var(--text-main); margin-bottom: 2px;">使用电脑</div>
-            <div style="display: flex; align-items: center; justify-content: space-between; width: 100%; font-size: 12px; color: var(--text-muted); font-weight: bold;">
-                <span>关机</span>
-                <label class="cs-switch">
-                  <input type="checkbox" id="cs-tv-toggle" onchange="toggleCsTv(this.checked)">
-                  <span class="cs-slider"></span>
-                </label>
-                <span>开机</span>
-            </div>
-        </div>
-
-        <div id="cs-speaker-card" style="display: none; position: absolute; z-index: 15; background: rgba(255,255,255,0.92); backdrop-filter: blur(12px); padding: 12px 16px; border-radius: 12px; box-shadow: 0 8px 24px rgba(0,0,0,0.12); border: 1px solid rgba(255,255,255,0.8); width: 160px; flex-direction: column; gap: 10px; align-items: center;">
-            <div style="font-size: 13px; font-weight: bold; color: var(--text-main); margin-bottom: 2px;">音乐控制</div>
-            <div style="display: flex; align-items: center; justify-content: space-between; width: 100%; font-size: 12px; color: var(--text-muted); font-weight: bold; margin-bottom: 2px;">
-                <span>停止</span>
-                <label class="cs-switch">
-                  <input type="checkbox" id="cs-speaker-toggle" onchange="toggleCsSpeaker(this.checked)">
-                  <span class="cs-slider"></span>
-                </label>
-                <span>播放</span>
-            </div>
-            <div style="display: flex; align-items: center; justify-content: space-between; width: 100%; font-size: 12px; color: var(--text-muted); font-weight: bold;">
-                <span>音量</span>
-                <input type="range" id="cs-speaker-vol" min="0" max="100" value="60" style="flex: 1; margin: 0 8px; accent-color: var(--primary-color);" oninput="updateCsSpeakerVol(this.value)">
-            </div>
-            <div style="display: flex; justify-content: space-between; width: 100%; gap: 6px; margin-top: 4px;">
-                <button class="cs-feedback-btn" onclick="prevCsBgm()" style="flex:1; padding: 6px 0; border-radius: 6px; border: 1px solid var(--border-color); background: transparent; font-size: 11px; font-weight: bold; color: var(--text-main); cursor: pointer; transition: 0.2s;">上一首</button>
-                <button class="cs-feedback-btn" onclick="nextCsBgm()" style="flex:1; padding: 6px 0; border-radius: 6px; border: 1px solid var(--border-color); background: transparent; font-size: 11px; font-weight: bold; color: var(--text-main); cursor: pointer; transition: 0.2s;">下一首</button>
-            </div>
-            <button class="cs-feedback-btn" onclick="replayCsSpeaker()" style="width: 100%; padding: 6px; border-radius: 6px; border: 1px solid var(--border-color); background: #f8fafc; font-size: 12px; font-weight: bold; color: var(--text-main); cursor: pointer; transition: 0.2s;">重新播放</button>
-        </div>
-
-        <div id="cs-msg-card" style="display: none; position: absolute; z-index: 15; background: rgba(255,255,255,0.92); backdrop-filter: blur(12px); padding: 10px 14px; border-radius: 12px; box-shadow: 0 8px 24px rgba(0,0,0,0.12); border: 1px solid rgba(255,255,255,0.8); width: 140px; flex-direction: column; gap: 10px; align-items: center;">
-            <div style="font-size: 13px; font-weight: bold; color: var(--text-main); margin-bottom: 2px;">广播控制</div>
-            <div style="display: flex; align-items: center; justify-content: space-between; width: 100%; font-size: 12px; color: var(--text-muted); font-weight: bold;">
-                <span>停止</span>
-                <label class="cs-switch">
-                  <input type="checkbox" id="cs-msg-toggle" onchange="toggleCsMsg(this.checked)">
-                  <span class="cs-slider"></span>
-                </label>
-                <span>播报</span>
-            </div>
-        </div>
-
-        <div id="cs-msg-hologram" style="display: none; position: absolute; z-index: 12; background: rgba(15, 23, 42, 0.75); backdrop-filter: blur(8px); padding: 8px 16px; border-radius: 12px; color: #f8fafc; font-size: 13px; font-weight: bold; white-space: nowrap; pointer-events: none; border: 1px solid rgba(255,255,255,0.15); transform: translate(-50%, -100%); transition: opacity 0.3s; box-shadow: 0 4px 16px rgba(0,0,0,0.2);">
-            <span id="cs-hologram-text">这里是播报内容...</span>
-        </div>
-
-        <audio id="cs-bgm" src="https://cdn.pixabay.com/download/audio/2022/05/27/audio_1808fbf07a.mp3?filename=calm-minecraft-style-music-111111.mp3" loop preload="none"></audio>
-
-        <div id="cs-dock-wrapper" style="position: absolute; bottom: 20px; left: 50%; transform: translateX(-50%); z-index: 10; display: flex; flex-direction: column; align-items: center; gap: 10px;">
-            <div id="cs-main-dock" class="cs-dock collapsed" style="background: rgba(241, 245, 249, 0.85); backdrop-filter: blur(16px); padding: 8px 16px; border-radius: 30px; box-shadow: 0 8px 24px rgba(0,0,0,0.08); border: 1px solid rgba(255,255,255,0.6); display: flex; align-items: center; gap: 15px; transition: all 0.3s;">
-                <div id="cs-cat-cube" class="cs-dock-icon active" onclick="switchCsCategory('cube')" title="魔方物件"><span class="cubing-icon event-333" style="font-size: 26px;"></span></div>
-                <div id="cs-cat-mc" class="cs-dock-icon disabled" onclick="switchCsCategory('mc')" title="MC方块"><img id="icon-cat-mc" style="width:26px; height:26px; image-rendering:pixelated; border-radius:4px;"></div>
-                <div id="cs-cat-smart" class="cs-dock-icon disabled" onclick="switchCsCategory('smart')" title="家具"><img id="icon-cat-smart" style="width:26px; height:26px; image-rendering:pixelated; border-radius:4px;"></div>
-                <div id="cs-cat-scene" class="cs-dock-icon disabled" onclick="switchCsCategory('scene')" title="场景地砖"><img id="icon-cat-scene" style="width:26px; height:26px; image-rendering:pixelated; border-radius:4px;"></div>
-
-                <div style="width: 1px; height: 26px; background: rgba(0,0,0,0.15);"></div>
-                <div class="cs-dock-icon" id="cs-toggle-arrow" onclick="toggleCubeSpacePanel()" title="编辑/观察模式切换">
-                    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" style="color: var(--text-main); transition: transform 0.3s cubic-bezier(0.25, 0.8, 0.25, 1);">
-                        <polyline points="18 15 12 9 6 15"></polyline>
-                    </svg>
-                </div>
-            </div>
-
-            <div id="cs-dock-panel" class="cs-panel" style="background: rgba(226, 232, 240, 0.75); backdrop-filter: blur(16px); border: 1px solid rgba(255,255,255,0.4); border-radius: 16px; box-shadow: 0 10px 30px rgba(0,0,0,0.08); width: fit-content; max-width: 95vw; height: 0; opacity: 0; padding: 0; overflow: hidden; transition: all 0.3s cubic-bezier(0.25, 0.8, 0.25, 1);">
-                <div id="cs-panel-content" style="display: flex; gap: 15px; overflow-x: auto; white-space: nowrap; padding: 15px 20px; align-items: center; height: 100%; box-sizing: border-box;">
-                </div>
-            </div>
-        </div>
-    </div>
+            <div class="my-home-management-list" data-my-home-pens></div>
+            <p class="my-home-management-status" role="status" data-management-status hidden></p>
+        </dialog>
+        <dialog class="my-home-help my-home-shop" aria-labelledby="my-home-shop-title">
+            <div class="my-home-help-heading"><h2 id="my-home-shop-title" tabindex="-1" autofocus>商店</h2><form method="dialog"><button type="submit" aria-label="关闭商店">×</button></form></div>
+            <div class="my-home-feeder-balance"><span>当前资金</span><output data-my-home-cash>¥—</output></div>
+            <div class="my-home-management-list" data-my-home-shop></div>
+            <p class="my-home-management-status" role="status" data-management-status hidden></p>
+        </dialog>
+    </section>
 
     <script src="database.js?v=1.60.0"></script>
     <script src="scramble_engine.js?v=shape-mod-projects"></script>
     <script src="vendor/lz-string-1.5.0.min.js"></script>
     <script src="dc_timer_import.js?v=1.48.2"></script>
-    <script src="main.js?v=challenge-picker-layout"></script>
+    <script src="my_home/my_home_feed.js?v=1.75.35"></script>
+    <script src="main.js?v=1.75.35-challenge-touch"></script>
     <script src="forum.js?v=1.48.6"></script>
-    <script src="account.js?v=monthly-week-status"></script>
-    <script src="theme.js?v=1.48.14"></script>
+    <script src="account.js?v=1.75.40"></script>
+    <script src="account_security_question.js?v=1.75.38"></script>
 
 <div id="timer-daily-overlay" class="timer-daily-overlay" role="dialog" aria-modal="true" aria-labelledby="timer-daily-title" hidden onclick="if(event.target===this)closeTimerDailyStats()"><div class="timer-chart-card timer-daily-card"><div class="timer-daily-heading"><h3 id="timer-daily-title">日常统计</h3><button type="button" aria-label="关闭日常统计" onclick="closeTimerDailyStats()">×</button></div><div class="timer-daily-tabs"><span class="timer-daily-thumb" aria-hidden="true"></span><button type="button" data-period="day" onclick="setTimerDailyPeriod('day')">日</button><button type="button" data-period="month" onclick="setTimerDailyPeriod('month')">月</button><button type="button" data-period="year" onclick="setTimerDailyPeriod('year')">年</button></div><div class="timer-daily-date"><button id="timer-daily-prev" type="button" aria-label="上一时间段" onclick="moveTimerDailyPeriod(-1)"><span aria-hidden="true">&lt;</span></button><span id="timer-daily-range"></span><button id="timer-daily-next" type="button" aria-label="下一时间段" onclick="moveTimerDailyPeriod(1)"><span aria-hidden="true">&gt;</span></button></div><div id="timer-daily-chart" class="timer-daily-chart"></div><div class="timer-daily-metrics"><div><span>还原次数</span><strong id="timer-daily-count">0/0</strong></div><div><span>平均</span><strong id="timer-daily-mean">N/A</strong></div><div><span>最快单次</span><strong id="timer-daily-best">-</strong></div><div><span>最慢单次</span><strong id="timer-daily-worst">-</strong></div></div></div></div>
 <div id="smart-analysis-overlay" class="smart-analysis-overlay" role="dialog" aria-modal="true" aria-label="复原数据分析" hidden><div class="smart-analysis-card"><div class="smart-analysis-heading"><div><h3>数据分析</h3></div><button type="button" class="smart-result-close" onclick="closeTimerSmartAnalysis()" aria-label="关闭数据分析">×</button></div><div class="smart-analysis-tabs"><button type="button" id="smart-analysis-tab-data" class="active" onclick="setTimerSmartAnalysisTab('data')">数据</button><button type="button" id="smart-analysis-tab-solution" onclick="setTimerSmartAnalysisTab('solution')">解法</button></div><div id="smart-analysis-data" class="smart-analysis-content"></div><div id="smart-analysis-solution" class="smart-analysis-content" hidden></div><div id="smart-analysis-scramble" class="smart-analysis-footer"></div></div></div>
@@ -2130,10 +2077,10 @@ html[data-theme="dark"] #global-loading .startup-mosaic i:nth-child(9){backgroun
         <p class="challenge-bluetooth-feedback" role="status" hidden></p>
     </div>
 </div>
-    <script src="timer_smart.js?v=shape-mod-projects"></script>
+    <script src="timer_smart.js?v=shape-mod-projects&amp;feed=1.75.2"></script>
     <script src="timer_bluetooth.js?v=1.70.0"></script>
     <script src="challenge_smart.js?v=1.69.0-gan-timing"></script>
-    <script src="cube_space_player.js?v=1.56.16"></script>
+    <script src="my_home/my_home.js?v=1.75.38" defer></script>
     <script src="formula_favorites.js?v=1.56.16"></script>
 </body>
 </html>

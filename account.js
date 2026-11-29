@@ -1,9 +1,36 @@
 /* Shared Supabase identity for forum and monthly competition. */
-let accountProfile = null, accountMonthly = new Map(), accountActiveEntry = null;
+const accountDeviceStorage = 'nbAccountDeviceProfile';
+let accountProfile = readAccountDeviceProfile(), accountMonthly = new Map(), accountActiveEntry = null;
 let accountAuthClient = null, accountRefreshSequence = 0, accountSaveBusy = false;
 let accountRefreshTask = null, accountIdentityRevision = 0;
 let accountNicknameTimer = null;
+const wcaLoginStorage = 'nbWcaAuthorization';
+let accountPageDestination = {page:'account'};
 const accountEl = id => document.getElementById(id);
+function readAccountDeviceProfile() {
+    try {
+        const profile = JSON.parse(localStorage.getItem(accountDeviceStorage));
+        return profile?.user_id && profile.wca_id && typeof profile.nickname === 'string' ? profile : null;
+    } catch { return null; }
+}
+function saveAccountDeviceProfile(profile) {
+    try {
+        if (profile) localStorage.setItem(accountDeviceStorage, JSON.stringify(profile));
+        else localStorage.removeItem(accountDeviceStorage);
+    } catch { /* The current session still works when local storage is unavailable. */ }
+}
+function showAccountIdentity() {
+    const profile = accountProfile;
+    accountEl('account-nav-entry').textContent = profile ? '我的主页' : '登录';
+    accountEl('account-signed-in').hidden = !profile;
+    accountEl('account-login-form').hidden = Boolean(profile);
+    if (typeof syncAccountQuestionView === 'function') syncAccountQuestionView();
+    if (profile) accountEl('account-profile-title').textContent = accountWelcome();
+    const wca = accountEl('setting-wcaid');
+    if (wca) wca.textContent = profile?.wca_id || '未登录';
+    if (typeof loadAccountDashboard === 'function' && accountEl('account-page').classList.contains('active')) loadAccountDashboard();
+    window.dispatchEvent(new Event('account-identity-changed'));
+}
 async function accountClient() {
     const client = await ensureForumClient();
     if (accountAuthClient !== client) {
@@ -45,16 +72,42 @@ async function refreshAccount() {
 }
 async function refreshAccountOnce(revision) {
     const sequence=++accountRefreshSequence,client=await accountClient();
-    const session=await accountSession(client);if(session.error)throw session.error;
+    const session=await accountSession(client);
+    if (session.error) {
+        if (revision === accountIdentityRevision && ['refresh_token_not_found','refresh_token_already_used','session_not_found','user_not_found'].includes(session.error.code)) {
+            clearAccountDevice();
+        }
+        throw session.error;
+    }
     const user=session.data.session?.user;
+    if (!user && accountProfile) throw new Error('暂时无法恢复云端账号会话。');
     let profile=null,records=[];
     if(user && !user.is_anonymous) {
-        const result=await client.from('account_profiles').select('user_id,wca_id,nickname,email').eq('user_id',user.id).maybeSingle();if(result.error)throw result.error;
+        const result=await client.from('account_profiles').select('user_id,wca_id,nickname').eq('user_id',user.id).maybeSingle();if(result.error)throw result.error;
         profile=result.data;
-        if(profile){const range=getMonthlyLeaderboardRange(getCurrentMonthKey());const result=await client.from('account_monthly_entries').select('*').gte('created_at',range.start).lt('created_at',range.end).order('created_at',{ascending:false});if(result.error)throw result.error;records=result.data || [];}
     }
     if(sequence!==accountRefreshSequence || revision!==accountIdentityRevision)return accountProfile;
     accountProfile=profile;
+    saveAccountDeviceProfile(profile);
+    if (profile?.user_id !== readMonthlyOffline().owner) {
+        accountMonthly.clear();
+        accountActiveEntry = null;
+        try {
+            const store = readMonthlyOffline();
+            store.owner = profile?.user_id || null;
+            saveMonthlyOffline(store);
+        } catch (error) { console.warn('月赛离线身份保存失败',error); }
+    }
+    forumUser=user || null;
+    forumAdmin=false;
+    showAccountIdentity();
+    if (profile) {
+        const range = getMonthlyLeaderboardRange(getCurrentMonthKey());
+        const result = await client.from('account_monthly_entries').select('*').gte('created_at',range.start).lt('created_at',range.end).order('created_at',{ascending:false});
+        if (result.error) throw result.error;
+        if (sequence !== accountRefreshSequence || revision !== accountIdentityRevision) return accountProfile;
+        records = result.data || [];
+    }
     accountMonthly=new Map(records.map(row=>[row.event_id + ':' + monthlyEntryWeek(row),row]));
     try {
         const store=readMonthlyOffline();
@@ -75,30 +128,20 @@ async function refreshAccountOnce(revision) {
         localStorage.removeItem('forumGuestName');
     }
     renderMonthlyRankingEntry();
-    accountEl('account-nav-entry').textContent=profile?'我的账号':'登录';
-    accountEl('account-signed-in').hidden=!profile;accountEl('account-login-form').hidden=!!profile;
-    
-    forumUser=user || null;
-    forumAdmin=false;
     if(user)void client.rpc('is_forum_admin').then(admin=>{
         if(sequence!==accountRefreshSequence)return;forumAdmin=admin.data===true;
         if(accountProfile)accountEl('account-profile-title').textContent=accountWelcome();
     }).catch(error=>console.warn('账号权限检查暂不可用',error));
-    if(profile)accountEl('account-profile-title').textContent=accountWelcome();
-    const wca=accountEl('setting-wcaid');if(wca)wca.textContent=profile?.wca_id || '未登录';
-    const email=accountEl('setting-email');if(email)email.textContent=profile ? (profile.email || '未填写') : '未登录';
-    if(typeof loadAccountDashboard==='function' && accountEl('account-page').classList.contains('active')) loadAccountDashboard();
-    window.dispatchEvent(new Event('account-identity-changed'));
     return profile;
 }
-async function accountRequest(action,fields) {
-    if(!['register','login'].includes(action))throw new Error('无效操作。');
+async function accountRequest(action,fields,{proofToken, deferSession = false} = {}) {
+    if(!['wca_start','wca_finish','question_start','question_setup','question_login'].includes(action))throw new Error('无效操作。');
     const client=await accountClient();
-    let accessToken;
-    if (action === 'register') {
+    let accessToken = proofToken;
+    if (!accessToken && ['wca_finish','question_start','question_setup'].includes(action)) {
         const session = await accountSession(client);
-        if (session.error) throw session.error;
-        accessToken = session.data.session?.access_token;
+        if (session.error && action === 'wca_finish') throw session.error;
+        accessToken = session.data?.session?.access_token;
     }
     // Supabase display-name edits do not change the deployed function's slug.
     const response=await accountServiceFetch(`${SUPABASE_URL}/functions/v1/swift-processor`,{
@@ -110,35 +153,106 @@ async function accountRequest(action,fields) {
     catch { throw new Error(`账号服务暂不可用（HTTP ${response.status}），请稍后重试。`); }
     if (!response.ok) {
         if (response.status === 429) throw new Error(result?.error || '尝试次数过多，请稍后重试。');
-        throw new Error(result?.error || `账号操作失败（HTTP ${response.status}）。`);
+        if (action.startsWith('wca_') && response.status === 400 && result?.error === '无效操作。') {
+            throw new Error('网站的账号服务尚未更新到 WCA 授权版本。');
+        }
+        const error = new Error(result?.error || `账号操作失败（HTTP ${response.status}）。`);
+        error.accountCode = result?.code;
+        throw error;
     }
-    if(result.session){const signed=await client.auth.setSession({access_token:result.session.access_token,refresh_token:result.session.refresh_token});if(signed.error)throw signed.error;await refreshAccount();}
+    if (result.session && !deferSession) await applyAccountSession(result.session);
     return result;
 }
+async function applyAccountSession(session) {
+    const client = await accountClient();
+    const signed = await client.auth.setSession({access_token:session.access_token,refresh_token:session.refresh_token});
+    if (signed.error) throw signed.error;
+    try { await refreshAccount(); }
+    catch (error) {
+        if (accountProfile?.user_id !== signed.data?.session?.user?.id || !accountProfile) throw error;
+    }
+}
+function navigateToAccountPage(destination) {
+    const page = accountEl('account-page');
+    accountPageDestination = destination;
+    if (!page.classList.contains('active') && typeof closeAccountQuestion === 'function') closeAccountQuestion();
+    page.classList.remove('account-resolving');
+    navigateTo('account-page',true);
+}
 async function openAccountPage() {
-    accountEl('account-page').classList.add('account-resolving');navigateTo('account-page',true);accountEl('account-status').textContent='正在检查登录状态…';
-    try{await refreshAccount();accountEl('account-status').textContent='';}catch(error){accountEl('account-page').classList.remove('account-resolving');accountEl('account-status').textContent=accountError(error);}
+    const destination = {page:'account'};
+    navigateToAccountPage(destination);
+    accountEl('account-page').classList.add('account-resolving');
+    accountEl('account-status').textContent='正在检查登录状态…';
+    if (accountProfile) {
+        accountEl('account-status').textContent = '';
+        accountEl('account-page').classList.remove('account-resolving');
+        showAccountIdentity();
+        void refreshAccount().catch(error => console.warn('账号自动恢复暂不可用', error));
+        return;
+    }
+    try {
+        await refreshAccount();
+        if (accountPageDestination !== destination) return;
+        accountEl('account-status').textContent = '';
+    } catch (error) {
+        if (accountPageDestination !== destination) return;
+        accountEl('account-page').classList.remove('account-resolving');
+        accountEl('account-status').textContent = accountError(error);
+    }
 }
-function openAccountRegistration(){
-    accountEl('account-login-form').elements.password.value='';
-    accountEl('account-register-status').textContent='';
-    navigateTo('account-register-page',true);
+function wcaBase64Url(bytes) {
+    return btoa(String.fromCharCode(...bytes)).replaceAll('+', '-').replaceAll('/', '_').replace(/=+$/, '');
 }
+
+async function beginWcaSignIn(name, wcaId, destination) {
+    name = name.trim();
+    wcaId = wcaId.trim().toUpperCase();
+    if (!name || !/^\d{4}[A-Z]{4}\d{2}$/.test(wcaId)) throw new Error('请输入姓名和有效的 WCA ID。');
+    if (!globalThis.crypto?.subtle) throw new Error('请在 HTTPS 网站上使用 WCA 授权。');
+    const verifier = wcaBase64Url(crypto.getRandomValues(new Uint8Array(32)));
+    const challenge = wcaBase64Url(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier))));
+    const result = await accountRequest('wca_start', {name,wcaId,challenge});
+    const authorize = new URL(result.authorizeUrl);
+    const state = authorize.searchParams.get('state');
+    if (authorize.origin !== 'https://www.worldcubeassociation.org' || authorize.pathname !== '/oauth/authorize' || !state) {
+        throw new Error('WCA 授权地址暂不可用。');
+    }
+    sessionStorage.setItem(wcaLoginStorage, JSON.stringify({name,wcaId,verifier,state,destination}));
+    location.assign(authorize.href);
+}
+
 async function submitAccountForm(event) {
-    event.preventDefault();const form=event.currentTarget,action=form.dataset.accountMode || 'login',status=accountEl(action==='register'?'account-register-status':'account-status');
-    const fields=Object.fromEntries(new FormData(form));fields.wcaId=fields.wcaId.trim().toUpperCase();
-    if(action==='register' && !fields.email?.trim()){status.textContent='注册时需要填写邮箱。';return;}
-    if(action==='register' && fields.password.length<6){status.textContent='密码至少 6 位。';return;}
-    const buttons=[...form.querySelectorAll('button[type=submit]')];if(buttons.some(b=>b.disabled))return;buttons.forEach(b=>b.disabled=true);status.textContent=action==='register'?'注册中...':'登录中...';
-    try{await accountRequest(action,fields);form.elements.password.value='';if(action==='register')await openAccountPage();accountEl('account-status').textContent=accountWelcome();}
-    catch(error){status.textContent=accountError(error);}finally{buttons.forEach(b=>b.disabled=false);}
+    event.preventDefault();
+    const form = event.currentTarget, status = accountEl('account-status'), button = form.querySelector('button[type="submit"]');
+    if (button.disabled) return;
+    const { name, wcaId } = form.elements;
+    button.disabled = true;
+    status.textContent = '正在核对账号…';
+    try {
+        await startAccountQuestion(name.value, wcaId.value, accountPageDestination);
+    } catch (error) {
+        status.textContent = accountError(error);
+    } finally {
+        button.disabled = false;
+    }
+}
+function clearAccountDevice() {
+    saveAccountDeviceProfile(null);
+    const store=readMonthlyOffline();store.owner=null;try{saveMonthlyOffline(store);}catch{}
+    accountProfile=null;accountMonthly.clear();accountActiveEntry=null;forumUser=null;forumAdmin=false;
+    uiSettings.username='';uiSettings.wcaId='';saveTimerData();showAccountIdentity();
 }
 async function accountSignOut(){
     if(accountSaveBusy || monthlyTimerState==='RUNNING'){alert('请先完成当前计时及成绩保存。');return;}
-    const client=await accountClient();const result=await client.auth.signOut();if(result.error){accountEl('account-status').textContent=accountError(result.error);return;}
-    const store=readMonthlyOffline();store.owner=null;try{saveMonthlyOffline(store);}catch{}
-    accountProfile=null;accountMonthly.clear();accountActiveEntry=null;forumUser=null;forumAdmin=false;
-    uiSettings.username='';uiSettings.wcaId='';saveTimerData();await refreshAccount();accountEl('account-status').textContent='已退出登录。';
+    try {
+        const client=await accountClient();
+        const result=await client.auth.signOut({scope:'local'});
+        if(result.error)throw result.error;
+        ++accountIdentityRevision;
+        clearAccountDevice();
+        accountEl('account-status').textContent='已退出登录。';
+    } catch(error) { accountEl('account-status').textContent=accountError(error); }
 }
 async function updateAccountNickname(value){
     if(!accountProfile)return;clearTimeout(accountNicknameTimer);
@@ -341,6 +455,14 @@ async function flushMonthlyOffline() {
     return monthlyOfflineSync;
 }
 window.addEventListener('online', () => void flushMonthlyOffline());
+window.addEventListener('online', () => {
+    if (accountProfile) void refreshAccount().catch(error => console.warn('账号自动恢复暂不可用',error));
+});
+window.addEventListener('storage', event => {
+    if (event.key !== accountDeviceStorage || event.newValue !== null || !accountProfile) return;
+    ++accountIdentityRevision;
+    clearAccountDevice();
+});
 document.addEventListener('visibilitychange', () => { if (!document.hidden) void flushMonthlyOffline(); });
 markMonthlyParticipated=function(){/* Completion is committed by the database RPC. */};
 syncMonthlyResultToCloud=function(){/* RPC commits the leaderboard with the last attempt. */};
@@ -375,6 +497,38 @@ function setMonthlyEntryLoading(loading, message = '') {
     dismiss.hidden = !message;
     if (message) dismiss.focus();
 }
+function showMonthlyOfflineNotice(eventId) {
+    const cached = cachedMonthlyEntry(eventId);
+    const canContinue = cached?.status === 'started' && cached.attempts.length + (cached.pending?.length || 0) < cached.attempt_count;
+    setMonthlyEntryLoading(false);
+    const modal = accountEl('monthly-entry-modal');
+    const notice = accountEl('monthly-entry-offline');
+    modal.classList.add('monthly-entry-offline-mode');
+    modal.setAttribute('aria-label','离线月赛');
+    accountEl('monthly-entry-offline-text').textContent = canContinue
+        ? '可以继续本机已缓存的月赛。成绩先保存在本机，连接恢复后会自动上传。'
+        : cached?.pending?.length
+            ? '本周成绩已保存在本机，连接恢复后会自动上传。'
+            : cached?.status === 'completed'
+                ? '本周该项目已完成。'
+                : '连接不稳定，请关闭 WIFI 或在移动流量状态下切换电话卡后再尝试。';
+    notice.hidden = false;
+    notice.querySelector('.monthly-entry-offline-continue').hidden = !canContinue;
+    notice.querySelector('button').focus();
+}
+function isMonthlyConnectionFailure(error) {
+    return navigator.onLine === false || ['AbortError','TimeoutError','AuthRetryableFetchError','NetworkError'].includes(error?.name)
+        || /^PGRST00[0-3]$/.test(error?.code || '') || [502,503,504,544].includes(error?.status)
+        || /Failed to fetch|NetworkError|Load failed|请求超时|脚本加载|脚本未初始化|暂时无法恢复云端账号会话/i.test(error?.message || '');
+}
+const closeMonthlyEntryDialog = closeMonthlyEntry;
+closeMonthlyEntry = function() {
+    closeMonthlyEntryDialog();
+    const modal = accountEl('monthly-entry-modal');
+    modal.classList.remove('monthly-entry-offline-mode');
+    modal.setAttribute('aria-label','参赛确认');
+    accountEl('monthly-entry-offline').hidden = true;
+};
 initMonthly=function(){
     navigateTo('monthly-page');
     void renderMonthlyList();
@@ -386,50 +540,64 @@ initMonthly=function(){
     }).catch(error=>console.warn('月赛账号状态暂不可用',error));
     void flushMonthlyOffline();
 };
-function openMonthlyAccountModal(after=initMonthly,allowGuest=false,mode='login'){
+function openMonthlyAccountModal(after=initMonthly,allowGuest=false,destination={page:'monthly'}){
     if(forumModalBusy)return;
-    const registering=mode==='register',form=forumNode('form','account-auth-form');
-    const nickname=registering?forumFormField(form,'用户名（选填，不填则系统生成随机用户名）','input',24,false):null;
-    if(nickname)nickname.autocomplete='nickname';
-    const wca=forumFormField(form,registering?'账号（至少 8 位，推荐使用WCA ID）':'账号','input',32);wca.autocomplete='username';wca.minLength=8;wca.placeholder='2009ZEMD01';wca.spellcheck=false;
-    const password=forumFormField(form,registering?'密码（至少 6 位）':'密码','input',128);password.type='password';password.autocomplete=registering?'new-password':'current-password';if(registering)password.minLength=6;
-    const email=registering?forumFormField(form,'邮箱（必填）','input',254):null;
-    if(email){email.type='email';email.autocomplete='email';}
+    const form=forumNode('form','account-auth-form');
+    const name=forumFormField(form,'姓名','input',120);name.autocomplete='name';
+    const wca=forumFormField(form,'WCA ID','input',10);
+    wca.minLength=10;wca.placeholder='2009ZEMD01';wca.spellcheck=false;wca.autocapitalize='characters';
     const status=forumNode('p','forum-form-status');form.append(status);
-    const actions=forumNode('div','forum-modal-actions'),submit=forumNode('button','btn btn-primary',registering?'注册':'登录');submit.type='submit';actions.append(submit);form.append(actions);
-    const links=forumNode('div','account-auth-links'),switchMode=forumNode('button','account-text-link',registering?'返回登录':'注册账号');switchMode.type='button';switchMode.onclick=()=>openMonthlyAccountModal(after,allowGuest,registering?'login':'register');links.append(switchMode);
-    form.append(links);
-    form.onsubmit=async event=>{event.preventDefault();const action=registering?'register':'login';if(forumModalBusy)return;
-        if(registering && (!email.value.trim() || password.value.length<6)){status.textContent='注册需要邮箱，密码至少 6 位。';return;}
-        forumModalBusy=true;actions.querySelectorAll('button').forEach(button=>button.disabled=true);status.textContent=registering?'注册中...':'登录中...';
-        const fields={wcaId:wca.value.trim().toUpperCase(),password:password.value};if(registering){fields.nickname=nickname.value;fields.email=email.value;}
-        try{await accountRequest(action,fields);password.value='';forumModalBusy=false;closeForumModal();await after();}
+    status.setAttribute('role','status');
+    const actions=forumNode('div','forum-modal-actions'),submit=forumNode('button','btn btn-primary','登录');submit.type='submit';actions.append(submit);form.append(actions);
+    form.onsubmit=async event=>{
+        event.preventDefault();
+        if(forumModalBusy)return;
+        forumModalBusy=true;actions.querySelectorAll('button').forEach(button=>button.disabled=true);
+        status.textContent='正在核对账号…';
+        const target=allowGuest?{page:'forum',topicId:activeForumTopic?.id,draft:accountEl('forum-comment-body')?.value}:destination;
+        try{
+            await startAccountQuestion(name.value,wca.value,target);
+            if (accountQuestionFlow) {
+                forumModalBusy=false;
+                closeForumModal();
+                accountEl('account-page').querySelector('.account-auth-form:not([hidden]) input:not([readonly])')?.focus();
+            }
+        }
         catch(error){status.textContent=accountError(error);}finally{forumModalBusy=false;actions.querySelectorAll('button').forEach(button=>button.disabled=false);}
     };
-    if(allowGuest && !registering){const guest=forumNode('button','btn btn-outline account-guest-login','游客登录');guest.type='button';guest.onclick=()=>{if(!forumModalBusy)confirmForumGuest(after);};actions.prepend(guest);}
-    showForumModal(registering?'注册账号':allowGuest?'登录后参与交流':'账号登录',form);
+    if(allowGuest){const guest=forumNode('button','btn btn-outline account-guest-login','游客登录');guest.type='button';guest.onclick=()=>{if(!forumModalBusy)confirmForumGuest(after);};actions.prepend(guest);}
+    showForumModal(allowGuest?'登录后参与交流':'账号登录',form);
 }
 openMonthlyEntry=async function(evId,cnName){
     if(monthlyEntryChecking)return;monthlyEntryChecking=true;
     const modal = accountEl('monthly-entry-modal');
-    modal.style.display = 'flex';
-    setMonthlyEntryLoading(true);
+    currentMonthlyEventTarget = evId;
+    currentMonthlyEventName = cnName;
     try {
-        if (!cachedMonthlyEntry(evId)) await monthlyCloudRequest(refreshAccount());
+        if (accountProfile || cachedMonthlyEntry(evId)) {
+            modal.style.display = 'flex';
+            if (navigator.onLine === false) {
+                showMonthlyOfflineNotice(evId);
+                return;
+            }
+            setMonthlyEntryLoading(true);
+        }
+        await monthlyCloudRequest(refreshAccount());
         if (!accountProfile && !cachedMonthlyEntry(evId)) {
             closeMonthlyEntry();
-            openMonthlyAccountModal();
+            navigateToAccountPage({page:'monthly',eventId:evId,eventName:cnName});
             return;
         }
+        modal.style.display = 'flex';
         if (getMonthlyAttempts(evId)) {
             setMonthlyEntryLoading(false, '本周该项目已参加，下周可再次参赛。');
             return;
         }
-        currentMonthlyEventTarget = evId;
-        currentMonthlyEventName = cnName;
         setMonthlyEntryLoading(false);
     } catch (error) {
-        setMonthlyEntryLoading(false, accountError(error));
+        modal.style.display = 'flex';
+        if ((accountProfile || cachedMonthlyEntry(evId)) && isMonthlyConnectionFailure(error)) showMonthlyOfflineNotice(evId);
+        else setMonthlyEntryLoading(false, accountError(error));
     } finally {
         monthlyEntryChecking = false;
     }
@@ -460,11 +628,21 @@ confirmMonthlyEntry=async function(){
         closeMonthlyEntry();
         setMonthlyEntryLoading(false);
     } catch (error) {
-        setMonthlyEntryLoading(false, accountError(error));
+        if (accountProfile && isMonthlyConnectionFailure(error)) showMonthlyOfflineNotice(currentMonthlyEventTarget);
+        else setMonthlyEntryLoading(false, accountError(error));
     } finally {
         accountSaveBusy = false;
     }
 };
+function continueOfflineMonthlyEntry() {
+    const cached = cachedMonthlyEntry(currentMonthlyEventTarget);
+    if (!cached || cached.status !== 'started' || cached.attempts.length + (cached.pending?.length || 0) >= cached.attempt_count) {
+        showMonthlyOfflineNotice(currentMonthlyEventTarget);
+        return;
+    }
+    enterMonthlyRound(cached);
+    closeMonthlyEntry();
+}
 function enterMonthlyRound(data) {
     accountActiveEntry=data;
     monthlyAttempts=[...data.attempts,...(data.pending || [])];
@@ -550,16 +728,85 @@ function discardRetiredAccountLink(){
     return true;
 }
 async function initializeAccountFromLocation(){
-    if(discardRetiredAccountLink()){
-        await openAccountPage();
-        accountEl('account-status').textContent='该链接已停用，请使用账号和密码登录。';
+    const url = new URL(location.href);
+    if (url.searchParams.get('account') === 'wca') {
+        await completeWcaSignIn(url);
         return;
     }
+    if(discardRetiredAccountLink()){
+        await openAccountPage();
+        accountEl('account-status').textContent='该链接已停用，请使用 WCA 授权登录。';
+        return;
+    }
+    if (!accountProfile) {
+        // Older versions saved the verified owner and display fields in separate stores.
+        try {
+            const { user } = JSON.parse(localStorage.getItem('nbcubing-forum-auth')) || {};
+            if (user && !user.is_anonymous && user.id === readMonthlyOffline().owner && uiSettings.wcaId && uiSettings.username) {
+                accountProfile = { user_id:user.id, wca_id:uiSettings.wcaId, nickname:uiSettings.username };
+                saveAccountDeviceProfile(accountProfile);
+            }
+        } catch { /* A fresh online session can restore the complete profile. */ }
+    }
+    if (accountProfile) showAccountIdentity();
     try{await refreshAccount();}catch(error){console.warn('账号自动恢复暂不可用',error);}
+}
+
+async function continueAccountSignIn(target) {
+    if (target?.page === 'monthly') {
+        if (!accountProfile || target !== accountPageDestination || !accountEl('account-page').classList.contains('active')) return;
+        accountPageDestination = {page:'account'};
+        await initMonthly();
+        if (target.eventId) await openMonthlyEntry(target.eventId,target.eventName);
+    } else if (target?.page === 'forum') {
+        if (target.topicId && !forumTopics.some(topic=>topic.id===target.topicId)) await loadForumTopics();
+        openForum();
+        if (target.topicId) {
+            openForumTopic(target.topicId);
+            accountEl('forum-comment-body').value = target.draft || '';
+        }
+    }
+}
+
+async function completeWcaSignIn(url) {
+    const code = url.searchParams.get('code');
+    const state = url.searchParams.get('state');
+    for (const key of ['account','code','state','error','error_description']) url.searchParams.delete(key);
+    history.replaceState(null,'',url.pathname+url.search);
+    const accountPage = accountEl('account-page'), status = accountEl('account-status');
+    accountPage.classList.add('account-resolving');
+    navigateTo('account-page');
+    let pending;
+    try {
+        pending = JSON.parse(sessionStorage.getItem(wcaLoginStorage) || 'null');
+        sessionStorage.removeItem(wcaLoginStorage);
+        if (!code || !state || state !== pending?.state) throw new Error('WCA 授权未完成，请重新登录。');
+        accountPageDestination = pending.destination || {page:'account'};
+        const enrollment = pending.destination?.setupSecurityQuestion;
+        const result = await accountRequest('wca_finish',{code,state,wcaId:pending.wcaId,verifier:pending.verifier},{deferSession:enrollment});
+        if (enrollment) {
+            if (!result.session) throw new Error('WCA 授权未返回登录凭证。');
+            await startAccountQuestion(pending.name,pending.wcaId,pending.destination,result.session);
+        } else {
+            await continueAccountSignIn(pending.destination);
+        }
+    } catch (error) {
+        accountPage.classList.remove('account-resolving');
+        if (error.accountCode === 'legacy_verification_required' && pending) {
+            try {
+                await startAccountQuestion(pending.name,pending.wcaId,pending.destination);
+                return;
+            } catch (recoveryError) {
+                status.textContent = accountError(recoveryError);
+                return;
+            }
+        }
+        status.textContent = accountError(error);
+    }
 }
 // No requests for logged-out homepage visitors; restore only saved sessions.
 const accountLocation=new URL(location.href);
-if(localStorage.getItem('nbcubing-forum-auth') || accountLocation.searchParams.get('account')==='recovery' || accountLocation.searchParams.has('token_hash') || accountLocation.searchParams.has('code') || location.hash.includes('access_token=') || location.hash.includes('type=recovery')){
+if(accountProfile || localStorage.getItem('nbcubing-forum-auth') || ['recovery','wca'].includes(accountLocation.searchParams.get('account')) || accountLocation.searchParams.has('token_hash') || accountLocation.searchParams.has('code') || location.hash.includes('access_token=') || location.hash.includes('type=recovery')){
     if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',initializeAccountFromLocation,{once:true});
     else void initializeAccountFromLocation();
 }
@@ -579,7 +826,7 @@ async function loadAccountDashboard(force=false){
  if(id===accountDashboardId&&!force&&!wasPublic){document.getElementById('account-page').classList.remove('account-resolving');return;}
  accountDashboardId=id;const sequence=++accountDashboardSequence;if(accountProgressChart){accountProgressChart.destroy();accountProgressChart=null;}root.replaceChildren();
  document.getElementById('account-page').classList.remove('account-has-athlete');
- document.getElementById('account-page').classList.toggle('account-resolving',/^\d{4}[A-Z]{4}\d{2}$/.test(id));
+ document.getElementById('account-page').classList.remove('account-resolving');
  if(!/^\d{4}[A-Z]{4}\d{2}$/.test(id))return;
  root.append(adNode('p','ad-loading','正在读取你的选手档案…'));
  const current=()=>sequence===accountDashboardSequence&&accountProfile?.wca_id===id;
@@ -719,9 +966,6 @@ async function updateAccountLegacyHistory(container) {
     let results = accountDashboardHistory[eventId];
     if (!results) return;
 
-    // 记录当前的滚动条位置，防止表格刷新时页面上下跳动
-    const currentScrollY = window.scrollY;
-
     let rollingPrSingle = Infinity;
     let rollingPrAverage = Infinity;
 
@@ -752,7 +996,9 @@ async function updateAccountLegacyHistory(container) {
         try { await ensureChartJs(); }
         catch (error) { console.warn('图表组件加载失败', error); }
     }
-    if(!container.isConnected)return;
+    if (!container.isConnected || eventId !== accountDashboardEvent || type !== accountDashboardType) return;
+    const profilePage = container.closest('.page-container');
+    const currentScrollY = window.scrollY;
     if (plotData.length > 0 && window.Chart) {
         let chartValues = plotData.map(p => eventId === '333fm' && type === 'single' ? p.y : p.y / 100);
         let labels = plotData.map(p => p.x);
@@ -933,7 +1179,9 @@ async function updateAccountLegacyHistory(container) {
         tbody.appendChild(tr);
     });
 
-    window.scrollTo(0, currentScrollY);
+    if (profilePage?.classList.contains('active')) {
+        window.scrollTo({ top: currentScrollY, behavior: 'instant' });
+    }
 }
 
 
@@ -1029,7 +1277,8 @@ async function renderUnifiedPersonPage(player,preserveScroll=false,navigate=true
  accountDashboardPlayer=player;const id=player.person.wca_id;
  accountDashboardHistory=allHistoryData[id]||remotePersonHistory.get(id)||null;
  accountDashboardEvent=navigate?'333':lastPublicProfile?.event||'333';if(!navigate)accountDashboardType=lastPublicProfile?.type||'average';lastPublicProfile={player,event:accountDashboardEvent,type:accountDashboardType};renderAccountDashboard();
- if(navigate)navigateTo('person-page',true);if(preserveScroll)requestAnimationFrame(()=>window.scrollTo(0,previousScroll));
+ if(navigate)navigateTo('person-page',true);
+ if(preserveScroll&&page.classList.contains('active'))window.scrollTo({top:previousScroll,behavior:'instant'});
  if(accountDashboardHistory)return;
  try{const historyPromise=rosterIds.includes(id)?ensureHistoryData().then(()=>allHistoryData[id]||{}):fetchRemotePersonHistory(id);const result=await Promise.allSettled([historyPromise,ensureChineseCompetitions()]);if(result[0].status==='rejected')throw result[0].reason;
  remotePersonHistory.set(id,result[0].value);if(sequence===accountDashboardSequence&&publicProfileView){accountDashboardHistory=result[0].value;renderAccountDashboard();}

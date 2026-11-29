@@ -1,4 +1,22 @@
 let allCubersData = [];
+let localPlayersPromise;
+
+function ensureLocalPlayers() {
+    if (!localPlayersPromise) {
+        const version = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Shanghai' });
+        localPlayersPromise = fetch('data/wca_data.json?v=' + version, { signal: AbortSignal.timeout(8000) })
+            .then(response => {
+                if (!response.ok) throw new Error(`选手数据请求失败：HTTP ${response.status}`);
+                return response.json();
+            })
+            .then(players => { allCubersData = players; })
+            .catch(error => {
+                localPlayersPromise = null;
+                throw error;
+            });
+    }
+    return localPlayersPromise;
+}
 let historyStack = [];
 let competitionCountdownTimer = null;
 let competitionAvailabilityTimer = null;
@@ -10,8 +28,8 @@ let searchHistoryList = [];
 let inlinePkState = 0;
 let inlinePkPlayerA = null;
 let pendingPkPlayerB = null;
-const inlinePkDirtyPages = new Set();
 let isDataReady = false;
+let playerDataLoadFailed = false;
 let allHistoryData = {};
 let historyDataPromise = null;
 let isHistoryDataReady = false;
@@ -232,7 +250,6 @@ async function accountServiceFetch(input, options = {}) {
 let timerBackgroundImage='';
 try{timerBackgroundImage=localStorage.getItem('nbTimerBackgroundImage')||'';}catch{}
 let uiSettings = {
-    homeLayout: 'modern', // 新访客默认现代首页；保留已选择的商务排版
     font: 'default',
     fontSize: 100,
     scrambleSize: 100,
@@ -240,6 +257,7 @@ let uiSettings = {
     smartCubeAppearance: 'black',
     smartCubeLogo: 'puffpi',
     virtualCubeAppearance: 'black',
+    optionalEmail: '',
     promptAction: true,
     showPb: false,
     chalScrambleMode: 'button',
@@ -452,9 +470,6 @@ document.addEventListener("DOMContentLoaded", () => {
         showPerson(wcaId);
     });
 
-    const audio = document.getElementById('cs-bgm');
-    if(audio) audio.volume = 0.6;
-
     const nameInput = document.getElementById('monthly-input-name');
     if (nameInput) {
         nameInput.addEventListener('focus', function() {
@@ -602,6 +617,8 @@ const formulaDataFor = type => isCollCategory(type) ? preloadCollData() : preloa
 async function openFormulaCategory(type) {
     const titles = { cross: 'Cross', f2l: 'F2L', oll: 'OLL', pll: 'PLL', ...collCategoryTitles };
     if (!titles[type]) return;
+    const request = ++formulaCategoryRequest;
+    resumeFormulaCategory = null;
     document.getElementById('formula-category-title').textContent = titles[type];
     const list = document.getElementById('formula-case-list');
     list.textContent = '正在加载公式…';
@@ -616,10 +633,13 @@ async function openFormulaCategory(type) {
         return;
     }
     try {
-        const [data, viewer] = await Promise.all([formulaDataFor(type), preloadFormulaViewer()]);
-        if (document.getElementById('formula-category-title').textContent !== titles[type]) return;
-        const fragment = document.createDocumentFragment();
-        data[type].forEach(item => {
+        const [data] = await Promise.all([formulaDataFor(type), preloadFormulaViewer()]);
+        if (request !== formulaCategoryRequest) return;
+        const items = data[type];
+        let index = 0;
+        let frame = 0;
+        const page = document.getElementById('formula-category-page');
+        const makeCard = item => {
             const card = document.createElement('button');
             card.type = 'button';
             card.className = 'formula-case-card';
@@ -634,13 +654,39 @@ async function openFormulaCategory(type) {
             alg.className = 'formula-case-alg';
             alg.textContent = item.alg;
             card.append(label, diagram, alg);
-            fragment.appendChild(window.FormulaFavorites ? FormulaFavorites.decorate(card, type, item.name) : card);
-        });
-        list.replaceChildren(fragment);
-        window.FormulaFavorites?.refresh();
+            return window.FormulaFavorites ? FormulaFavorites.decorate(card, type, item.name) : card;
+        };
+        const renderBatch = () => {
+            frame = 0;
+            if (request !== formulaCategoryRequest || !page.classList.contains('active')) return;
+            const fragment = document.createDocumentFragment();
+            const deadline = performance.now() + 6;
+            const limit = Math.min(index + 5, items.length);
+            try {
+                if (index === 0) list.replaceChildren();
+                while (index < limit) {
+                    fragment.append(makeCard(items[index++]));
+                    if (performance.now() >= deadline) break;
+                }
+                list.append(fragment);
+                if (index < items.length) resumeFormulaCategory();
+                else {
+                    resumeFormulaCategory = null;
+                    window.FormulaFavorites?.refresh();
+                }
+            } catch (error) {
+                resumeFormulaCategory = null;
+                console.warn('公式加载失败', error);
+                list.textContent = '公式加载失败，请稍后重试';
+            }
+        };
+        resumeFormulaCategory = () => {
+            if (!frame && page.classList.contains('active')) frame = requestAnimationFrame(renderBatch);
+        };
+        resumeFormulaCategory();
     } catch (error) {
         console.warn('公式加载失败', error);
-        list.textContent = '公式加载失败，请稍后重试';
+        if (request === formulaCategoryRequest) list.textContent = '公式加载失败，请稍后重试';
     }
 }
 
@@ -708,13 +754,24 @@ async function openFormulaCase(type, name) {
 }
 let formulaDetailCube = null;
 let formulaCaseRequest = 0;
+let formulaCategoryRequest = 0;
+let resumeFormulaCategory = null;
 
 function navigateTo(pageId, isForward = false) {
     if (pageId !== 'monthly-timer-page' && requestMonthlyExit(() => navigateTo(pageId, isForward))) return;
-    if (pageId !== 'cube-space-page' && csRequestExit(() => navigateTo(pageId, isForward))) return;
     const currentPage = document.querySelector('.page-container.active');
     if (isForward && currentPage) {
-        historyStack.push({ id: currentPage.id, scrollY: window.scrollY });
+        const entry = { id: currentPage.id, scrollY: window.scrollY };
+        if (pageId === 'person-page' && currentPage.id === 'ranking-page') {
+            const body = document.getElementById('table-body');
+            if (body.firstElementChild && !body.firstElementChild.classList.contains('table-status-row')) {
+                entry.rankingView = {
+                    firstRow: body.firstElementChild,
+                    scrollLeft: body.closest('.table-responsive').scrollLeft
+                };
+            }
+        }
+        historyStack.push(entry);
     } else if (!isForward) {
         historyStack = [];
     }
@@ -723,10 +780,6 @@ function navigateTo(pageId, isForward = false) {
 
     window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
 
-    if (isDataReady) {
-        if (pageId === 'ranking-page') updateRanking();
-        if (pageId === 'records-page') generateRecords();
-    }
 }
 
 // 统跳主页的路由函数
@@ -736,7 +789,6 @@ function goHome() {
 
 function goBack() {
     if (requestMonthlyExit(goBack)) return;
-    if (csRequestExit(() => goBack())) return;
 
     // 强制关闭完赛撒花弹窗
     const finishModal = document.getElementById('monthly-finish-modal');
@@ -746,26 +798,87 @@ function goBack() {
 
     if (document.querySelector('#challenge-page.active') && chalState === 'RUNNING') return;
 
-    if (inlinePkState !== 0) cancelInlinePK(false);
+    if (inlinePkState !== 0) cancelInlinePK();
 
     if (historyStack.length > 0) {
         const prevState = historyStack.pop();
-        showPage(prevState.id);
+        const rankingView = prevState.rankingView;
+        const rankingBody = rankingView && document.getElementById('table-body');
+        const restoreRanking = !!rankingBody && rankingBody.firstElementChild === rankingView.firstRow;
+        const tableReady = showPage(prevState.id, restoreRanking);
+        if (restoreRanking) {
+            rankingBody.closest('.table-responsive').scrollLeft = rankingView.scrollLeft;
+        }
         window.scrollTo({ top: prevState.scrollY, left: 0, behavior: 'instant' });
+        const restoredY = window.scrollY;
+        if (tableReady && restoredY < prevState.scrollY) {
+            tableReady.then(rendered => {
+                if (rendered && window.scrollY === restoredY) {
+                    window.scrollTo({ top: prevState.scrollY, left: 0, behavior: 'instant' });
+                }
+            });
+        }
     } else {
         goHome();
     }
 }
 
-function showPage(pageId) {
-    if (pageId !== 'monthly-timer-page' && requestMonthlyExit(() => showPage(pageId))) return;
+const enteringTables = new Map();
+
+function showTableStatus(body, message = '载入中...', loading = true) {
+    const row = document.createElement('tr');
+    row.className = 'table-status-row';
+    const cell = row.insertCell();
+    cell.colSpan = Array.from(body.closest('table').tHead.rows[0].cells)
+        .filter(header => header.style.display !== 'none').length;
+    const status = document.createElement('span');
+    status.className = 'table-status';
+    status.setAttribute('role', 'status');
+    if (loading) {
+        const spinner = document.createElement('span');
+        spinner.className = 'spinner';
+        spinner.setAttribute('aria-hidden', 'true');
+        status.append(spinner);
+    }
+    status.append(message);
+    cell.append(status);
+    body.classList.remove('ranking-transition-in');
+    body.replaceChildren(row);
+    return row;
+}
+
+function renderTableAfterEntry(page, tbodyId, render) {
+    showTableStatus(document.getElementById(tbodyId));
+    const animation = page.getAnimations().find(item => item.animationName === 'glassPageEnter');
+    const entry = animation?.finished ?? Promise.resolve();
+    enteringTables.set(page.id, entry);
+    const finish = () => {
+        if (enteringTables.get(page.id) !== entry) return false;
+        enteringTables.delete(page.id);
+        if (!page.classList.contains('active')) return false;
+        render();
+        return true;
+    };
+    if (!animation) return entry.then(finish);
+    return entry.then(
+        () => new Promise(resolve => {
+            // Give the final animation frame time to paint before mounting the rows.
+            requestAnimationFrame(() => requestAnimationFrame(() => resolve(finish())));
+        }),
+        finish
+    );
+}
+
+function showPage(pageId, restoreRanking = false) {
+    if (pageId !== 'monthly-timer-page' && requestMonthlyExit(() => showPage(pageId, restoreRanking))) return;
     if(pageId!=='timer-page'){const popup=document.getElementById('timer-event-popup');if(popup){popup.style.display='none';popup.classList.remove('popup-fade-out');}}
 
-    if (pageId !== 'cube-space-page' && csRequestExit(() => showPage(pageId))) return;
     if (pageId !== 'timer-page') document.getElementById('timer-group-stats-popup').style.display = 'none';
     const previousPage = document.querySelector('.page-container.active');
+    const enteringPage = previousPage?.id !== pageId;
+    if (enteringPage && previousPage?.id === 'comps-page') ++competitionListSequence;
     if (previousPage?.classList.contains('discovery-page') && previousPage.id !== pageId) window.Discovery?.leave();
-    if (previousPage && previousPage.id !== pageId && (inlinePkState || pendingPkPlayerB)) cancelInlinePK(false);
+    if (previousPage && previousPage.id !== pageId && (inlinePkState || pendingPkPlayerB)) cancelInlinePK();
     if (previousPage?.id === 'cube-explorer-page' && pageId !== previousPage.id) window.CubeExplorer?.leave();
     if (previousPage?.id === 'challenge-page' && pageId !== previousPage.id) {
         closeChalSettings();
@@ -782,17 +895,28 @@ function showPage(pageId) {
     }
     if (pageId !== 'timer-page' && typeof resetInspection === 'function') resetInspection();
     const page = document.getElementById(pageId);
-    document.querySelectorAll('.page-container').forEach(p => {
-        p.classList.remove('active');
-    });
-    void page.offsetWidth;
-    page.classList.add('active');
+    if (pageId === 'ranking-page') {
+        page.classList.toggle('ranking-restored', restoreRanking);
+        if (restoreRanking) document.getElementById('table-body').classList.remove('ranking-transition-in');
+    }
+    const hasDeferredTable = ['ranking-page', 'records-page', 'comps-page'].includes(pageId);
+    if (enteringPage || !hasDeferredTable) {
+        document.querySelectorAll('.page-container.active').forEach(activePage => activePage.classList.remove('active'));
+        void page.offsetWidth;
+        page.classList.add('active');
+    }
+    if (pageId === 'formula-category-page') resumeFormulaCategory?.();
+    if (enteringPage && pageId === 'ranking-page' && !restoreRanking) {
+        return renderTableAfterEntry(page, 'table-body', () => updateRanking(false));
+    }
+    if (enteringPage && pageId === 'records-page') return renderTableAfterEntry(page, 'records-tbody', () => generateRecords(false));
+    if (enteringPage && pageId === 'comps-page') {
+        document.getElementById('comps-list-status').textContent = '';
+        page.querySelector('.pagination-controls').replaceChildren();
+        return renderTableAfterEntry(page, 'all-comps-grid', renderCompsPage);
+    }
     if (pageId === 'timer-page') syncTimerFontSizeControls();
     if (pageId === 'challenge-page' && previousPage?.id !== pageId && chalCategory === 'smart') ChallengeSmart.enter();
-    if (isDataReady && inlinePkDirtyPages.delete(pageId)) {
-        if (pageId === 'ranking-page') updateRanking();
-        if (pageId === 'records-page') generateRecords();
-    }
     if (pageId === 'cube-explorer-page') window.CubeExplorer?.enter();
     if (page.classList.contains('discovery-page')) window.Discovery?.enter(pageId);
     if(pageId==='person-page'&&typeof restorePublicProfile==='function')restorePublicProfile();
@@ -800,21 +924,28 @@ function showPage(pageId) {
     if (pageId === 'competition-detail-page' && activeCompetitionDetail) startCompetitionAvailabilityRefresh(activeCompetitionDetail);
 }
 
-function getPkButtonHtml(wcaId, formattedName) {
-    const safeName = formattedName.replace(/'/g, "\\'");
+function syncInlinePkButton(button) {
+    const isOpponent = inlinePkState !== 0 && inlinePkPlayerA.id !== button.dataset.inlinePkId;
+    button.classList.toggle('btn-outline', !isOpponent);
+    button.classList.toggle('pk-start-btn', inlinePkState === 0);
+    button.classList.toggle('pk-cancel-btn', inlinePkState !== 0 && !isOpponent);
+    button.classList.toggle('pk-opponent-btn', isOpponent);
+    button.firstElementChild.textContent = inlinePkState === 0 ? '我要 PK' : isOpponent ? '选择对手' : '取消 PK';
+}
 
-    if (inlinePkState === 0) {
-        return `<button class="action-btn btn btn-outline pk-action-btn pk-start-btn"
-            onclick="startInlinePK('${wcaId}', '${safeName}')">我要 PK</button>`;
-    } else {
-        if (inlinePkPlayerA.id === wcaId) {
-            return `<button class="action-btn btn btn-outline pk-action-btn pk-cancel-btn"
-                onclick="cancelInlinePK()">取消 PK</button>`;
-        } else {
-            return `<button class="action-btn btn pk-action-btn pk-opponent-btn"
-                onclick="selectOpponent('${wcaId}', '${safeName}')">选择该对手</button>`;
-        }
-    }
+function createInlinePkButton(wcaId, name) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'action-btn btn pk-action-btn';
+    button.dataset.inlinePkId = wcaId;
+    button.append(document.createElement('span'));
+    button.onclick = () => {
+        if (inlinePkState === 0) startInlinePK(wcaId, name);
+        else if (inlinePkPlayerA.id === wcaId) cancelInlinePK();
+        else selectOpponent(wcaId, name);
+    };
+    syncInlinePkButton(button);
+    return button;
 }
 
 function startInlinePK(wcaId, name) {
@@ -823,11 +954,10 @@ function startInlinePK(wcaId, name) {
     document.body.classList.add('pk-mode');
     document.getElementById('pk-float-name').innerText = name;
     document.getElementById('pk-floating-bar').style.display = 'flex';
-    if (document.getElementById('ranking-page').classList.contains('active')) updateRanking();
-    if (document.getElementById('records-page').classList.contains('active')) generateRecords();
+    document.querySelectorAll('[data-inline-pk-id]').forEach(syncInlinePkButton);
 }
 
-function cancelInlinePK(refresh = true) {
+function cancelInlinePK() {
     inlinePkState = 0;
     inlinePkPlayerA = null;
     pendingPkPlayerB = null;
@@ -835,9 +965,7 @@ function cancelInlinePK(refresh = true) {
     document.getElementById('pk-floating-bar').style.display = 'none';
     document.getElementById('pk-float-name').textContent = '';
     document.getElementById('pk-confirm-modal').style.display = 'none';
-    inlinePkDirtyPages.add('ranking-page'); inlinePkDirtyPages.add('records-page');
-    if (refresh && document.getElementById('ranking-page').classList.contains('active')) updateRanking();
-    if (refresh && document.getElementById('records-page').classList.contains('active')) generateRecords();
+    document.querySelectorAll('[data-inline-pk-id]').forEach(syncInlinePkButton);
 }
 
 async function openDiscovery(kind, options = {}) {
@@ -1003,7 +1131,6 @@ async function performSearch() {
 
 // 修复：点击名字跳转个人主页的函数
 async function showPerson(wcaId) {
-    if (csRequestExit(() => showPerson(wcaId))) return;
     document.getElementById('global-loading').style.display = 'flex';
     // 利用已有的 resolvePlayerAsync 函数获取数据
     const player = await resolvePlayerAsync(wcaId, '个人主页');
@@ -1732,21 +1859,18 @@ function formatWcaResult(rawScore, eventId, type) {
     return `${totalSeconds}.${padCents}`;
 }
 
-function updateRanking() {
-    if (!isDataReady) return;
+function updateRanking(animateRows = true) {
+    if (enteringTables.has('ranking-page')) return;
+    const tbody = document.getElementById('table-body');
+    if (!isDataReady) {
+        if (playerDataLoadFailed) showTableStatus(tbody, '成绩暂时无法读取，请稍后刷新', false);
+        return;
+    }
 
     const currentEvent = document.getElementById('event-select').value;
     const currentType = currentRankingType;
     const currentGender = currentRankingGender;
-    const tbody = document.getElementById('table-body');
-
-    // 强制重置上一轮动画
-    tbody.classList.remove('ranking-transition-in', 'ranking-transition-out');
-    void tbody.offsetWidth;
-
-    // 开始旧内容淡出
-    tbody.classList.add('ranking-transition-out');
-
+    tbody.classList.toggle('ranking-transition-in', animateRows);
     tbody.innerHTML = '';
 
     let validResults = [];
@@ -1774,16 +1898,6 @@ function updateRanking() {
 
     if (validResults.length === 0) {
         tbody.innerHTML = '<tr><td colspan="8">暂无符合条件的成绩数据</td></tr>';
-
-        // 新内容淡入
-        requestAnimationFrame(() => {
-            tbody.classList.remove('ranking-transition-out');
-            tbody.classList.add('ranking-transition-in');
-
-            setTimeout(() => {
-                tbody.classList.remove('ranking-transition-in');
-            }, 400);
-        });
 
         return;
     }
@@ -1841,25 +1955,13 @@ function updateRanking() {
                 </div>
             </td>
 
-            <td style="width: 80px;">
-                ${getPkButtonHtml(result.wcaId, formattedName)}
-            </td>
+            <td style="width: 80px;"></td>
         `;
 
+        tr.lastElementChild.append(createInlinePkButton(result.wcaId, formattedName));
         tbody.appendChild(tr);
     });
 
-    // 下一帧开始显示新表格
-    requestAnimationFrame(() => {
-        tbody.classList.remove('ranking-transition-out');
-        tbody.classList.add('ranking-transition-in');
-
-        // 强制重新计算，让新内容的动画每次都从头开始
-        void tbody.offsetWidth;
-
-        tbody.classList.remove('ranking-transition-out');
-        tbody.classList.add('ranking-transition-in');
-    });
 }
 
 // =========================================
@@ -1955,29 +2057,29 @@ function setRecordHistoryType(type) {
     generateRecords();
 }
 
-// 入口分发函数 (核心修复：移除累赘延迟，1:1 完美复刻排行榜的极速动画)
-function generateRecords() {
-    if (!isDataReady) return;
+function generateRecords(animateRows = true) {
+    if (enteringTables.has('records-page')) return;
     const tbody = document.getElementById('records-tbody');
+    if (!isDataReady) {
+        if (playerDataLoadFailed) showTableStatus(tbody, '纪录暂时无法读取，请稍后刷新', false);
+        return;
+    }
     if (recordsMode !== 'current' && !isHistoryDataReady) {
-        tbody.textContent = '正在读取历史纪录…';
+        const loadingRow = showTableStatus(tbody);
         ensureHistoryData().then(() => {
-            if (document.getElementById('records-page').classList.contains('active') && recordsMode !== 'current') generateRecords();
+            if (document.getElementById('records-page').classList.contains('active') && tbody.firstElementChild === loadingRow) {
+                generateRecords(animateRows);
+            }
         }).catch(error => {
             console.warn('历史纪录加载失败', error);
-            tbody.textContent = '历史纪录暂时无法读取，请稍后重试';
+            if (tbody.firstElementChild === loadingRow) {
+                showTableStatus(tbody, '历史纪录暂时无法读取，请稍后重试', false);
+            }
         });
         return;
     }
 
-    // 强制重置上一轮动画
-    tbody.classList.remove('ranking-transition-in', 'ranking-transition-out');
-    void tbody.offsetWidth;
-
-    // 开始旧内容淡出
-    tbody.classList.add('ranking-transition-out');
-
-    // 瞬间清空数据并注入新内容
+    tbody.classList.toggle('ranking-transition-in', animateRows);
     tbody.innerHTML = '';
 
     if (recordsMode === 'current') {
@@ -1986,16 +2088,6 @@ function generateRecords() {
         generateHistoricalRecords(tbody);
     }
 
-    // 新内容淡入
-    requestAnimationFrame(() => {
-        tbody.classList.remove('ranking-transition-out');
-        tbody.classList.add('ranking-transition-in');
-
-        // 保持和 updateRanking 完全一致的收尾逻辑
-        setTimeout(() => {
-            tbody.classList.remove('ranking-transition-in');
-        }, 400);
-    });
 }
 
 // 渲染传统页面 (谁持有了当前最佳)
@@ -2159,9 +2251,7 @@ function generateHistoricalRecords(tbody) {
         let isCurrentRecord = index === 0;
 
         const tr = document.createElement('tr');
-        if (isCurrentRecord) {
-            tr.style.backgroundColor = 'rgba(16, 185, 129, 0.05)';
-        }
+        tr.classList.toggle('record-current-row', isCurrentRecord);
 
         tr.style.setProperty('--row-delay', `${Math.min(index * 0.02, 0.2)}s`);
 
@@ -2173,7 +2263,7 @@ function generateHistoricalRecords(tbody) {
             <td class="clickable-name-cell">
                 <span class="clickable-name" onclick="showPerson('${record.wcaId}')">${formattedName}</span>
             </td>
-            <td class="highlight-score" style="${isCurrentRecord ? 'color: #10b981;' : ''}">${displayTime}</td>
+            <td class="highlight-score">${displayTime}</td>
             <td class="result-competition">
                 <div style="font-size: 13px; font-weight: bold; color: var(--text-main); white-space: nowrap;">${getChineseCompetitionName(record.comp)}</div>
                 <div style="font-size: 12px; color: var(--text-muted); margin-top: 3px; white-space: nowrap;">${record.date}</div>
@@ -2194,13 +2284,10 @@ async function initData() {
 
     const loader = document.getElementById('global-loading');
     try {
-        const dailyVersion = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Shanghai' });
         await finishStartupAnimationCycle();
         if(loader)loader.style.display='none';
         if(!document.querySelector('.page-container.active'))goHome();
-        const resWca = await fetch('data/wca_data.json?v=' + dailyVersion);
-        if (!resWca.ok) throw new Error(`选手数据请求失败：HTTP ${resWca.status}`);
-        allCubersData = await resWca.json();
+        await ensureLocalPlayers();
         isDataReady = true;
         if (loader) loader.style.display = 'none';
         // Diagram resources load on entering the timer.
@@ -2213,11 +2300,16 @@ async function initData() {
             // 核心修改：仅在首次打开网页时进入主页，并触发一次动画
             goHome();
         } else {
-            if (activePage.id === 'ranking-page') updateRanking();
-            if (activePage.id === 'records-page') generateRecords();
+            if (activePage.id === 'ranking-page') updateRanking(false);
+            if (activePage.id === 'records-page') generateRecords(false);
         }
     } catch (err) {
-        if (loader) loader.innerHTML = "数据加载失败，请刷新网页重试";
+        console.warn('宁波选手数据加载失败', err);
+        playerDataLoadFailed = true;
+        const activePage = document.querySelector('.page-container.active');
+        if (activePage?.id === 'ranking-page') updateRanking(false);
+        if (activePage?.id === 'records-page') generateRecords(false);
+        if (activePage?.id === 'comps-page') renderCompsPage();
     }
 }
 
@@ -2528,6 +2620,14 @@ function getFtoPracticeProject(key) {
 function getTimerHistoryKey() {
     if (currentTimerMode === 'smart') return 'smart-' + timerSmartEvent;
     return currentTimerEvent === 'fto' && ftoPractice !== 'standard' ? 'fto-' + ftoPractice : currentTimerEvent;
+}
+
+function addNbTimerSolve(record, key = getTimerHistoryKey()) {
+    if (timerDataLoaded) {
+        window.MyHomeFeed?.record(timerHistoryData, key, record)
+            ?.catch(error => console.warn('饲料入账失败', error));
+    }
+    (timerHistoryData[key] ??= []).unshift(record);
 }
 
 function syncTimerPracticeControls() {
@@ -3386,7 +3486,7 @@ function stopTimer(stamp = performance.now(), hardwareMs = null, hardwareTimerSo
         document.getElementById('post-solve-modal').style.display = 'flex';
     } else {
         // 如果没开启，维持以前的无缝丝滑记录方式
-        timerHistoryData[getTimerHistoryKey()].unshift({
+        addNbTimerSolve({
             rawMs: elapsed,
             ...(hardwareTimerSource && { hardwareTimerSource }),
             penalty: activeSolvePenalty,
@@ -3452,7 +3552,7 @@ function confirmPostSolve() {
     if (modal.style.display === 'none') return; // 防连击保护
     modal.style.display = 'none';
 
-    timerHistoryData[getTimerHistoryKey()].unshift({
+    addNbTimerSolve({
         rawMs: pendingSolveMs,
         ...(pendingHardwareTimerSource && { hardwareTimerSource: pendingHardwareTimerSource }),
         penalty: pendingSolvePenalty,
@@ -4278,7 +4378,7 @@ function renderOtherTimerEventGrid() {
             const label = document.createElement('span');
             label.textContent = item.name;
             button.append(label);
-            button.onclick = () => selectTimerProject(item.id);
+            button.onclick = () => selectTimerProject(item.id, button);
             grid.append(button);
         }
     }
@@ -4344,7 +4444,7 @@ function renderTimerEventGrid() {
             btn.className = `chal-event-item ${isActive}`;
             btn.innerHTML = `<span class="cubing-icon event-${ev.id}" aria-hidden="true" style="font-size: 24px; display:block; margin-bottom:5px;"></span><span style="font-size:12px; font-weight:600;">${ev.name}</span>`;
 
-            btn.onclick = () => selectTimerProject(ev.id);
+            btn.onclick = () => selectTimerProject(ev.id, btn);
             grid.appendChild(btn);
         }
     });
@@ -4371,12 +4471,19 @@ function restoreTimerProjectScramble() {
     renderTimerScramble(previousScramble, currentTimerEvent);
 }
 
-function selectTimerProject(id) {
+function selectTimerProject(id, button) {
     if (timerState !== 'IDLE') return;
-    if (timerTempMode === 'smart') timerTempSmartEvent = id;
-    else timerTempEvent = id;
-    renderTimerEventGrid();
-    document.querySelector('#timer-event-grid .chal-event-item.active')?.focus({ preventScroll: true });
+    if (timerTempMode === 'smart') {
+        timerTempSmartEvent = id;
+        renderTimerEventGrid();
+        document.querySelector('#timer-event-grid .chal-event-item.active')?.focus({ preventScroll: true });
+        return;
+    }
+    timerTempEvent = id;
+    // Keep the scroll container and its tiles intact when changing the draft selection.
+    button.parentElement.querySelector('.chal-event-item.active')?.classList.remove('active');
+    button.classList.add('active');
+    renderTimerPracticePicker();
 }
 
 function confirmTimerEvent() {
@@ -4522,6 +4629,7 @@ function getSquare1Scramble() {
 
 // All practice entry points share Cube Space's own local generators.
 let timerScrambleReady = false, challengeScrambleReady = false, monthlyScrambleReady = false;
+let currentMonthlyScramble = "";
 let timerScrambleRequest = 0, challengeScrambleRequest = 0, monthlyScrambleRequest = 0;
 function getScrambleByEvent(ev, legacyFto = false) { return nbScrambleEngine.getScramble(ev, legacyFto); }
 
@@ -5925,11 +6033,12 @@ function trackChallengeSwipe(touch, start) {
     if (chalCategory === 'smart') {
         return dy * (start.side === 'bottom' ? -1 : 1) >= 45 && Math.abs(dy) > Math.abs(dx) * 1.4;
     }
+    if (uiSettings.chalScrambleMode === 'button') return false;
     if (start.canSwipe && !start.moved && Math.hypot(dx, dy) >= 14) {
         start.moved = true;
         cancelChallengePreparation();
     }
-    return uiSettings.chalScrambleMode !== 'button' && start.moved && dx * (start.side === 'bottom' ? 1 : -1) >= 45
+    return start.moved && dx * (start.side === 'bottom' ? 1 : -1) >= 45
         && Math.abs(dx) > Math.abs(dy) * 1.4;
 }
 
@@ -6009,7 +6118,6 @@ let timerDataLoaded=false;
 function loadTimerData(force=false,settingsOnly=false) {
     if(timerDataLoaded&&!force)return;
     if(!settingsOnly)timerDataLoaded=true;
-    let storedConfig = null;
     try {
         const saved = localStorage.getItem('nbTimerConfig');
         if (saved) {
@@ -6018,10 +6126,7 @@ function loadTimerData(force=false,settingsOnly=false) {
                 const historyText = LZString.decompressFromUTF16(parsed.historyCompressed);
                 if (!historyText) throw new Error('本地成绩压缩数据无法读取');
                 parsed.history = JSON.parse(historyText);
-                storedConfig = { ...parsed };
-                delete storedConfig.history;
             }
-            if (!storedConfig) storedConfig = parsed;
             if (parsed.history && !settingsOnly) timerHistoryData = parsed.history;
             if (parsed.stat1) stat1 = parsed.stat1;
             if (parsed.stat2) stat2 = parsed.stat2;
@@ -6048,15 +6153,8 @@ function loadTimerData(force=false,settingsOnly=false) {
 
     try{const options=JSON.parse(localStorage.getItem('nbTimerOptions')||'null');if(options){uiSettings={...uiSettings,...options.uiSettings};if(options.stat1)stat1=options.stat1;if(options.stat2)stat2=options.stat2;}}catch(error){console.warn('设置缓存读取失败',error);}
     for(const n of [1,2]){const stat=n===1?stat1:stat2;document.getElementById(`input-stat${n}-count`).value=stat.count;for(const type of ['ao','mo'])document.getElementById(`btn-stat${n}-${type}`).classList.toggle('active',stat.type===type);}
-    // Reset previous homepage choices once. A later manual business choice stays saved.
-    if (uiSettings.modernHomeMigration !== 1) {
-        uiSettings.homeLayout = 'modern';
-        uiSettings.modernHomeMigration = 1;
-        try { localStorage.setItem('nbTimerConfig', JSON.stringify({ ...storedConfig, uiSettings })); }
-        catch (error) { console.warn('首页排版迁移保存失败', error); }
-    }
-    if (uiSettings.homeLayout === 'simple') uiSettings.homeLayout = 'business';
-    else if (!['business','modern'].includes(uiSettings.homeLayout)) uiSettings.homeLayout = 'modern';
+    delete uiSettings.homeLayout;
+    delete uiSettings.modernHomeMigration;
 
     // 核心防御：包裹 UI 设置，就算报错也绝不中断网页启动
     try { applyUiSettings(); } catch(e) { console.warn("UI配置应用失败", e); }
@@ -6090,11 +6188,17 @@ function saveTimerDataSync() {
 }
 
 // ================= 新增：界面设置交互引擎 =================
+function saveOptionalEmail(value) {
+    uiSettings.optionalEmail = value;
+    saveTimerData();
+}
+
 function applyUiSettings() {
+    const optionalEmail = document.getElementById('setting-email');
+    if (optionalEmail) optionalEmail.value = uiSettings.optionalEmail || '';
     syncInspectionVoiceRate();
     applyTimerBackground();syncTimerFontColor();
     for(const key of ['promptAction','inspection','inspectionVoice']){const input=document.getElementById('nb-toggle-'+key);if(input)input.checked=!!uiSettings[key];}
-    document.getElementById('home-page')?.classList.toggle('home-modern',uiSettings.homeLayout==='modern');
     const profileLayoutLabel=document.getElementById('person-layout-label');if(profileLayoutLabel)profileLayoutLabel.textContent=({classic:'经典',card:'卡片',dense:'密集'})[uiSettings.personLayout||'dense'];
     const smartCube = document.getElementById('timer-virtual-cube');
     if (smartCube) smartCube.dataset.logo = uiSettings.smartCubeLogo === 'none' ? 'none' : 'puffpi';
@@ -6162,8 +6266,6 @@ function applyUiSettings() {
     if (avgHex) avgHex.value = uiSettings.colorAvg.toUpperCase();
 
     const monthPeriod=document.getElementById('modern-month-period');if(monthPeriod)monthPeriod.textContent=getCurrentMonthKey().replace('-', ' / ');
-    const homeLayoutLabel=document.getElementById('home-layout-label');
-    if(homeLayoutLabel)homeLayoutLabel.textContent=uiSettings.homeLayout==='modern'?'现代':'商务';
 
     // --- 👇直接在这里追加：读取并显示用户名和 WCA ID ---
     let userEl = document.getElementById('setting-username');
@@ -6436,25 +6538,6 @@ function applyNativeColor(hex) {
 function commitNativeColor(hex) {
     applyNativeColor(hex);
     queueTimerOptionSave();
-}
-
-// ================= 新增：3D 首页排版与交互逻辑 =================
-function setHomeLayout(layout) {
-    if (!['business','modern'].includes(layout)) return;
-    uiSettings.homeLayout = layout;
-    applyUiSettings();
-    queueTimerOptionSave();
-    // 如果当前正在主页，则瞬间切换排版
-    const activePage = document.querySelector('.page-container.active');
-    if (activePage && activePage.id === 'home-page') {
-        goHome();
-    }
-}
-
-function openHomeLayoutModal(){
-    const modal=document.getElementById('cube-appearance-modal');modal.classList.remove('timer-settings-context');
-    document.getElementById('cube-appearance-title').textContent='首页排版';const list=document.getElementById('cube-appearance-options');list.replaceChildren();
-    for(const [value,name] of [['business','商务'],['modern','现代']]){const option=document.createElement('button');option.type='button';option.className='cube-appearance-option'+(uiSettings.homeLayout===value?' active':'');option.textContent=name;option.onclick=()=>{setHomeLayout(value);closeCubeAppearanceModal();};list.append(option);}modal.hidden=false;
 }
 
 // Original interactive 3D homepage is preserved in docs/design_archive/home_3d_20261016.
@@ -7229,6 +7312,7 @@ async function renderMonthlyScramble(attemptIndex, savedScrambles = null) {
         if (!scrambles || attemptIndex >= scrambles.length) return;
 
         const scramble = scrambles[attemptIndex];
+        currentMonthlyScramble = scramble;
         monthlyScrambleReady = true;
         let textEl = document.getElementById('monthly-scramble-text');
         if(textEl) textEl.innerHTML = scramble;
@@ -7319,27 +7403,39 @@ function closeMonthlyFinishAlert() {
     setTimeout(() => { modal.style.display = 'none'; modal.classList.remove('popup-fade-out'); }, 200);
 }
 
+function finishMonthlyAttempt(rawMs, penalty) {
+    if (monthlyHasFinished || !monthlyScrambleReady) return;
+    monthlyScrambleReady = false;
+    monthlyAttempts.push({ rawMs, penalty, timestamp: getNowFormatted(), scramble: currentMonthlyScramble });
+
+    const eventId = currentMonthlyEventTarget;
+    renderMonthlyAttemptsList();
+    if (monthlyAttempts.length < getEventFormat(eventId).count) {
+        renderMonthlyScramble(monthlyAttempts.length);
+        return;
+    }
+
+    monthlyHasFinished = true;
+    markMonthlyParticipated(eventId, monthlyAttempts);
+    renderMonthlyList();
+    showMonthlyFinishAlert();
+    syncMonthlyResultToCloud();
+
+    const records = monthlyAttempts.slice();
+    setTimeout(() => syncMonthlyTimerHistory(eventId, records), 0);
+}
+
+function syncMonthlyTimerHistory(eventId, attempts) {
+    loadTimerData();
+    if (!timerDataLoaded) return;
+    const history = timerHistoryData[eventId] ??= [];
+    history.unshift(...attempts.slice().reverse());
+    saveTimerData();
+}
+
 function confirmMonthlyPenalty() {
     document.getElementById('monthly-penalty-modal').style.display = 'none';
-
-    monthlyAttempts.push({
-        rawMs: currentMonthlyRawMs,
-        penalty: currentMonthlyPen
-    });
-
-    renderMonthlyAttemptsList();
-
-    if (monthlyAttempts.length < getEventFormat(currentMonthlyEventTarget).count) {
-        renderMonthlyScramble(monthlyAttempts.length);
-    } else {
-        monthlyHasFinished = true;
-        markMonthlyParticipated(currentMonthlyEventTarget, monthlyAttempts);
-        renderMonthlyList(); // 后台预渲染，为返回上一页做准备
-        showMonthlyFinishAlert();
-
-        // 核心新增：项目完赛，立刻同步到云端
-        syncMonthlyResultToCloud();
-    }
+    finishMonthlyAttempt(currentMonthlyRawMs, currentMonthlyPen);
 }
 
 // ---------------- 手动成绩输入与解析引擎 ----------------
@@ -7433,25 +7529,7 @@ function confirmMonthlyManual() {
         rawMs = Infinity; // 输入为空但点击了 DNF 允许放行
     }
 
-    monthlyAttempts.push({
-        rawMs: rawMs,
-        penalty: currentManualPenalty
-    });
-
-    renderMonthlyAttemptsList();
-
-    if (monthlyAttempts.length < getEventFormat(currentMonthlyEventTarget).count) {
-        renderMonthlyScramble(monthlyAttempts.length);
-    } else {
-        monthlyHasFinished = true;
-        markMonthlyParticipated(currentMonthlyEventTarget, monthlyAttempts);
-        renderMonthlyList();
-        showMonthlyFinishAlert();
-
-        // 核心新增：手动输入完赛，立刻同步到云端
-        syncMonthlyResultToCloud();
-    }
-
+    finishMonthlyAttempt(rawMs, currentManualPenalty);
     closeMonthlyManualInput();
 }
 
@@ -7562,7 +7640,7 @@ function confirmNbManual() {
         rawMs = Infinity;
     }
 
-    timerHistoryData[getTimerHistoryKey()].unshift({
+    addNbTimerSolve({
         rawMs: rawMs,
         penalty: currentNbManualPenalty,
         timestamp: getNowFormatted(),
@@ -7789,6 +7867,8 @@ async function initHomeData() {
 }
 
 // ---------------- 1. 赛事引擎 ----------------
+let competitionListLoadFailed = false;
+
 async function fetchCompetitions() {
     const grid = document.getElementById('recent-comps-grid');
     try {
@@ -7818,6 +7898,7 @@ async function fetchCompetitions() {
         const pastComps = competitions.filter(c => c.end_date < todayStr)
             .sort((a, b) => b.start_date.localeCompare(a.start_date));
         window.allCompsData = [...upcomingComps, ...pastComps];
+        if (document.getElementById('comps-page').classList.contains('active')) renderCompsPage();
 
         let displayComps = [];
         let homeUpcoming = upcomingComps.slice(0, 8);
@@ -7838,6 +7919,8 @@ async function fetchCompetitions() {
 
     } catch (e) {
         grid.innerHTML = '<div style="color: #e63946; font-size: 14px;">赛事数据拉取失败，请检查网络连接</div>';
+        competitionListLoadFailed = !window.allCompsData.length;
+        if (competitionListLoadFailed) renderCompsPage();
     }
 }
 
@@ -8434,9 +8517,8 @@ function renderPaginationHTML(currentPage, totalItems, itemsPerPage, clickHandle
 }
 
 function openCompsPage() {
-    navigateTo('comps-page', true);
     window.currentCompsPage = 1;
-    initCompetitionListFilters();
+    navigateTo('comps-page', true);
     renderCompsPage();
 }
 
@@ -8519,6 +8601,14 @@ function paintCompetitionList(){
     return data;
 }
 async function renderCompsPage(){
+    if (enteringTables.has('comps-page') || !document.getElementById('comps-page').classList.contains('active')) return;
+    if (!window.allCompsData.length) {
+        if (competitionListLoadFailed || playerDataLoadFailed) {
+            showTableStatus(document.getElementById('all-comps-grid'), '赛事暂时无法读取，请稍后刷新', false);
+        }
+        return;
+    }
+    initCompetitionListFilters();
     const sequence=++competitionListSequence,status=document.getElementById('comps-list-status');
     const data=paintCompetitionList(),start=(window.currentCompsPage-1)*window.COMPS_PER_PAGE;
     const pending=(competitionListEvents.size?filteredCompetitionList(true):data.slice(start,start+window.COMPS_PER_PAGE)).filter(comp=>!Array.isArray(comp.eventIds));
@@ -8756,1626 +8846,6 @@ function renderHomeRecords() {
     list.insertAdjacentHTML('beforeend', customHtml);
 }
 
-// =========================================================================
-// 🚀 魔方空间 (Cube Space) 3D 物理沙盒引擎核心逻辑 (含高级吸附与像素画)
-// =========================================================================
-
-let csScene, csCamera, csRenderer, csOrbitCtrl, csTransformCtrl;
-let csObjects = [];
-let csFloor;
-let csHemiLight, csDirLight;
-let csCurrentMode = 'observe';
-let csCurrentCategory = 'cube';
-let isCsExpanded = false;
-let isCsInitialized = false;
-let csSelectedObject = null;
-let csPendingAction = null;
-let csTimeState = 1;
-let csCurrentFloorType = 'floor_brick';
-let csHandleSpacePointer;
-
-// ==================== 恢复出厂设置 ====================
-function showResetCsModal() { document.getElementById('cs-reset-modal').style.display = 'flex'; }
-function closeResetCsModal() { document.getElementById('cs-reset-modal').style.display = 'none'; }
-function confirmCsReset() {
-    closeResetCsModal();
-    document.getElementById('cs-manual-modal').style.display = 'none';
-
-    csObjects.forEach(obj => csScene.remove(obj));
-    csObjects = [];
-    csReconcileSpeakers();
-    if (csTransformCtrl) csTransformCtrl.detach();
-    hideInfoCard();
-    csHistory = [];
-    document.getElementById('cs-action-undo').classList.add('disabled');
-
-    csSpeakerEnabled = true;
-    generateDefaultScene();
-}
-
-// ==================== 极简纯代码像素画生成引擎 ====================
-function createPixelIcon(id) {
-    const canvas = document.createElement('canvas');
-    canvas.width = 32; canvas.height = 32;
-    const ctx = canvas.getContext('2d');
-    ctx.imageSmoothingEnabled = false;
-    const rect = (x, y, w, h, c) => { ctx.fillStyle = c; ctx.fillRect(x*2, y*2, w*2, h*2); };
-
-    if (id === 'cat_mc' || id === 'mc_grass') {
-        rect(2, 4, 12, 8, '#784A32'); rect(2, 4, 12, 3, '#5B8C51'); rect(4, 7, 2, 2, '#5B8C51');
-    } else if (id === 'cat_smart') {
-        rect(2, 5, 12, 4, '#f8fafc'); rect(3, 9, 2, 5, '#e2e8f0'); rect(11, 9, 2, 5, '#e2e8f0');
-    } else if (id === 'cat_scene' || id === 'floor_brick') {
-        rect(2, 2, 12, 12, '#64748b'); rect(2, 8, 12, 2, '#475569'); rect(8, 2, 2, 12, '#475569');
-    } else if (id === 'mc_stone') {
-        rect(2, 4, 12, 8, '#94a3b8'); rect(4, 6, 2, 2, '#64748b'); rect(10, 8, 2, 2, '#64748b');
-    } else if (id === 'mc_brick') {
-        rect(2, 4, 12, 8, '#fca5a5'); rect(2, 4, 5, 3, '#ef4444'); rect(8, 4, 6, 3, '#ef4444'); rect(2, 8, 8, 4, '#ef4444'); rect(11, 8, 3, 4, '#ef4444');
-    } else if (id === 'smart_desk') {
-        rect(1, 6, 14, 3, '#f8fafc'); rect(2, 9, 2, 5, '#cbd5e1'); rect(12, 9, 2, 5, '#cbd5e1');
-    } else if (id === 'smart_chair') {
-        rect(7, 8, 2, 5, '#334155'); rect(4, 12, 8, 2, '#111111'); rect(4, 7, 8, 2, '#111111'); rect(10, 4, 2, 4, '#111111');
-    } else if (id === 'smart_sofa') {
-        rect(1, 7, 14, 5, '#e2e8f0'); rect(1, 4, 14, 3, '#cbd5e1'); rect(0, 6, 3, 6, '#cbd5e1'); rect(13, 6, 3, 6, '#cbd5e1');
-    } else if (id === 'smart_tv') {
-        rect(2, 4, 12, 6, '#111111'); rect(3, 5, 10, 4, '#bae6fd'); rect(7, 10, 2, 2, '#333333'); rect(5, 12, 6, 1, '#222222');
-    } else if (id === 'smart_speaker') {
-        rect(4, 3, 8, 10, '#1f2937'); rect(6, 5, 4, 4, '#334155'); rect(5, 9, 6, 3, '#111111');
-    } else if (id === 'smart_lamp') {
-        rect(7, 5, 2, 9, '#334155'); rect(5, 14, 6, 2, '#1e293b'); rect(5, 1, 6, 4, '#fffbeb');
-    } else if (id === 'smart_msg') {
-        rect(3, 4, 10, 8, '#c87e4f'); rect(6, 6, 4, 4, '#6b4a31');
-    } else if (id === 'smart_kb') {
-        rect(3, 6, 10, 4, '#f8fafc'); rect(4, 7, 8, 2, '#e2e8f0');
-    } else if (id === 'smart_mouse') {
-        rect(4, 4, 8, 8, '#64748b'); rect(6, 6, 4, 5, '#ffffff'); rect(7, 7, 2, 2, '#111111');
-    } else if (id === 'floor_grass') {
-        rect(2, 2, 12, 12, '#5B8C51'); rect(4, 4, 2, 2, '#4A7A40'); rect(10, 10, 2, 2, '#669E5A');
-    } else if (id === 'floor_grid') {
-        rect(2, 2, 12, 12, '#f8fafc'); rect(2, 8, 12, 1, '#e2e8f0'); rect(8, 2, 1, 12, '#e2e8f0');
-    }
-    return canvas.toDataURL();
-}
-
-function initCategoryIcons() {
-    document.getElementById('icon-cat-mc').src = createPixelIcon('cat_mc');
-    document.getElementById('icon-cat-smart').src = createPixelIcon('cat_smart');
-    document.getElementById('icon-cat-scene').src = createPixelIcon('cat_scene');
-}
-
-// ==================== 持久化存档引擎 ====================
-let csRestoreDepth = 0;
-function saveCsConfig() {
-    csPlayer.sceneDirty = true;
-    // Restoration adds many objects; persist only the complete scene afterwards.
-    if (csRestoreDepth) return;
-    const config = {
-        timeState: csTimeState,
-        floorType: csCurrentFloorType,
-        speakerPlaying: csSpeakerEnabled,
-        objects: csObjects.map(obj => ({
-            id: obj.userData.id,
-            type: obj.userData.type,
-            pos: obj.position.toArray(),
-            rot: obj.rotation.toArray(),
-            scale: obj.scale.toArray(),
-            lampInt: obj.userData.isLamp ? obj.userData.lightObj.intensity : 1,
-            lampSoft: obj.userData.isLamp ? obj.userData.lightObj.shadow.radius : 1,
-            isTvOn: obj.userData.id === 'smart_tv' ? obj.userData.isTvOn : undefined // 新增电视机状态保存
-        }))
-    };
-    localStorage.setItem('nbCubeSpaceConfig', JSON.stringify(config));
-}
-
-function loadCsConfig() {
-    csRestoreDepth++;
-    try {
-        const saved = localStorage.getItem('nbCubeSpaceConfig');
-        if (saved) {
-            const parsed = JSON.parse(saved);
-            if (parsed.floorType) changeFloorTexture(parsed.floorType);
-            if (parsed.timeState !== undefined) {
-                csTimeState = (parsed.timeState + 3) % 4;
-                cycleCsTime();
-            }
-            if (parsed.objects && parsed.objects.length > 0) {
-                parsed.objects.forEach(o => addObjToSpace(o.id, o.type, o));
-                if (!parsed.objects.some(o => o.id === 'smart_mirror')) {
-                    const commandBlock = parsed.objects.find(o => o.id === 'smart_msg');
-                    const x = commandBlock ? commandBlock.pos[0] + 4 : 9.5;
-                    const z = commandBlock ? commandBlock.pos[2] : -2;
-                    addObjToSpace('smart_mirror', 'smart', {pos: [x, 0, z], rot: [0, 0, 0], scale: [1, 1, 1]});
-                }
-                csSpeakerEnabled = parsed.speakerPlaying !== false;
-                csReconcileSpeakers();
-                saveCsConfig();
-            } else {
-                generateDefaultScene();
-            }
-        } else {
-            generateDefaultScene();
-        }
-    } catch (e) {
-        generateDefaultScene();
-    } finally {
-        csRestoreDepth--;
-        if (!csRestoreDepth) saveCsConfig();
-    }
-}
-
-// 核心重制：修复坐标陷底，移除杂散方块，魔方空间初始设置
-function generateDefaultScene() {
-    changeFloorTexture('floor_brick');
-    csTimeState = 1; cycleCsTime(); // 设为傍晚
-
-    // 旋转参数说明：rot 参数数组为 [X轴旋转, Y轴旋转, Z轴旋转]，单位为弧度
-    // Math.PI 代表 180 度，Math.PI / 2 代表 90 度。
-
-    // 中央：宽大的现代带抽屉书桌 (靠后)
-    addObjToSpace('smart_desk', 'smart', {pos: [0, 0, -2.5], rot: [0, 0, 0], scale: [1.2, 1, 1]});
-
-    // 桌面 Y 坐标统一设定为 3.0，精确放置在桌面上方不陷进去
-    addObjToSpace('smart_tv', 'smart', {pos: [0, 3.0, -3.2], rot: [0, 0, 0], scale: [0.8, 0.8, 0.8]});
-    addObjToSpace('smart_kb', 'smart', {pos: [0, 3.0, -2.0], rot: [0, 0, 0], scale: [1, 1, 1]});
-    addObjToSpace('smart_mouse', 'smart', {pos: [2.0, 3.0, -2.0], rot: [0, 0, 0], scale: [1, 1, 1]});
-    addObjToSpace('777', 'cube', {pos: [-2.2, 3.0, -2.0], rot: [0, 0.4, 0], scale: [0.12, 0.12, 0.12]});
-
-    // 左右地面物品
-    addObjToSpace('smart_speaker', 'smart', {pos: [-5.5, 0, -2.0], rot: [0, 0.4, 0], scale: [1, 1, 1]});
-    addObjToSpace('smart_msg', 'smart', {pos: [5.5, 0, -2.0], rot: [0, -0.4, 0], scale: [1, 1, 1]});
-    addObjToSpace('smart_mirror', 'smart', {pos: [9.5, 0, -2.0], rot: [0, 0, 0], scale: [1, 1, 1]});
-
-    // 前方：带扶手人体工学椅 (Math.PI 即 180度，面向电脑)
-    addObjToSpace('smart_chair', 'smart', {pos: [0, 0, 1.5], rot: [0, Math.PI, 0], scale: [1, 1, 1]});
-
-    // 左侧：发光台灯
-    addObjToSpace('smart_lamp', 'smart', {pos: [-7, 0, 1], rot: [0, 0, 0], scale: [1, 1, 1], lampInt: 1.5, lampSoft: 3});
-
-    // 台灯左侧：新增的灰色高级沙发 (Math.PI / 2 即 90度旋转)
-    addObjToSpace('smart_sofa', 'smart', {pos: [-11, 0, 7], rot: [0, Math.PI / 2, 0], scale: [1, 1, 1]});
-
-    saveCsConfig();
-}
-
-function updateCsLighting() {
-    if (!csDirLight) return;
-    const hasLamp = csObjects.some(o => o.userData && o.userData.isLamp);
-
-    if (csTimeState === 3) {
-        if (hasLamp) {
-            csDirLight.castShadow = false;
-            csDirLight.intensity = 0;
-        } else {
-            csDirLight.castShadow = true;
-            csDirLight.intensity = 0.05;
-        }
-    } else {
-        csDirLight.castShadow = true;
-        if (csTimeState === 0) csDirLight.intensity = 0.5;
-        else if (csTimeState === 1) csDirLight.intensity = 0.65;
-        else if (csTimeState === 2) csDirLight.intensity = 0.4;
-    }
-}
-
-function cycleCsTime() {
-    csTimeState = (csTimeState + 1) % 4;
-    const iconEl = document.getElementById('cs-time-icon');
-    let bgColor, fogColor, hemiSky, hemiGround, hemiInt;
-
-    if (csTimeState === 0) {
-        iconEl.innerText = '🌅'; bgColor = 0xfff0e6; fogColor = 0xfff0e6;
-        hemiSky = 0xffe4e1; hemiGround = 0x87ceeb; hemiInt = 0.5;
-    } else if (csTimeState === 1) {
-        iconEl.innerText = '☀️'; bgColor = 0xf8fafc; fogColor = 0xf8fafc;
-        hemiSky = 0xffffff; hemiGround = 0xe2e8f0; hemiInt = 0.7;
-    } else if (csTimeState === 2) {
-        iconEl.innerText = '🌇'; bgColor = 0xfed7aa; fogColor = 0xfed7aa;
-        hemiSky = 0xfdba74; hemiGround = 0x94a3b8; hemiInt = 0.4;
-    } else if (csTimeState === 3) {
-        iconEl.innerText = '🌙'; bgColor = 0x0f172a; fogColor = 0x0f172a;
-        hemiSky = 0x1e293b; hemiGround = 0x020617; hemiInt = 0.1;
-    }
-
-    csScene.background.setHex(bgColor); csScene.fog.color.setHex(fogColor);
-    csHemiLight.color.setHex(hemiSky); csHemiLight.groundColor.setHex(hemiGround);
-    csHemiLight.intensity = hemiInt;
-
-    updateCsLighting();
-    saveCsConfig();
-}
-
-let csHistory = [];
-let csTransformStartParams = null;
-
-function pushCsHistory(action) {
-    csHistory.push(action);
-    if(csHistory.length > 30) csHistory.shift();
-    document.getElementById('cs-action-undo').classList.remove('disabled');
-}
-
-function undoCsAction() {
-    if (csCurrentMode !== 'edit') return;
-    if(csHistory.length === 0) return;
-    const action = csHistory.pop();
-
-    if(action.type === 'add') {
-        csScene.remove(action.obj);
-        csObjects = csObjects.filter(o => o !== action.obj);
-        if(csSelectedObject === action.obj) { csTransformCtrl.detach(); csSelectedObject=null; hideInfoCard(); }
-    } else if (action.type === 'delete') {
-        csScene.add(action.obj);
-        csObjects.push(action.obj);
-    } else if (action.type === 'transform') {
-        action.obj.position.copy(action.oldPos);
-        action.obj.rotation.copy(action.oldRot);
-        action.obj.scale.copy(action.oldScale);
-        if(csSelectedObject === action.obj) updateInfoCardValues();
-    }
-
-    if(csHistory.length === 0) document.getElementById('cs-action-undo').classList.add('disabled');
-
-    csReconcileSpeakers();
-    updateCsLighting();
-    saveCsConfig();
-}
-
-async function ensureCubeSpaceDependencies() {
-    await ensureThreeCore();
-    await Promise.all([
-        loadOptionalScript('vendor/Reflector.js?v=r128', () => !!THREE.Reflector),
-        loadOptionalScript('vendor/OrbitControls.js?v=r128', () => !!THREE.OrbitControls),
-        loadOptionalScript('vendor/TransformControls.js?v=r128', () => !!THREE.TransformControls)
-    ]);
-    initCsTvTexture();
-}
-
-async function openCubeSpace() {
-    window.closeNavDropdowns();
-    if (!isCsInitialized) {
-        const loader = document.getElementById('global-loading');
-        loader.style.display = 'flex';
-        try { await ensureCubeSpaceDependencies(); }
-        catch (error) {
-            loader.style.display = 'none';
-            console.warn('魔方空间组件加载失败', error);
-            alert('魔方空间组件加载失败，请重新打开后重试。若仍失败，请更新 App 或刷新网页。');
-            return;
-        }
-    }
-    document.querySelectorAll('.page-container').forEach(p => p.classList.remove('active'));
-    document.getElementById('cube-space-page').classList.add('active');
-    csEnterLandscape();
-
-    if (!isCsInitialized) {
-        try {
-            initCategoryIcons();
-            initCubeSpace3D();
-            loadCsConfig();
-            isCsInitialized = true;
-        } finally { document.getElementById('global-loading').style.display = 'none'; }
-    }
-    setCubeSpaceMode('observe');
-    isCsExpanded = false;
-    updateCsPanelState();
-
-    // 【新增】：进入空间自动播放音乐。
-    // （注：浏览器由于防打扰机制，若用户在网页刷新后没有任何点击动作就直接进了空间，可能会被浏览器静默拦截）
-    const audio = document.getElementById('cs-bgm');
-    if (audio && audio.paused && csSpeakerEnabled && csHasSpeaker()) {
-        document.getElementById('cs-speaker-toggle').checked = true;
-        audio.play().catch(e => console.warn("浏览器自动播放拦截：", e));
-    }
-}
-
-function exitCubeSpace() {
-    csRequestExit(() => goBack());
-}
-
-function toggleCubeSpacePanel() {
-    if (!isCsExpanded) {
-        setCubeSpaceMode('edit');
-        isCsExpanded = true;
-        switchCsCategory(csCurrentCategory);
-    } else {
-        setCubeSpaceMode('observe');
-        isCsExpanded = false;
-    }
-    updateCsPanelState();
-}
-
-// 核心升级：一键无缝删除逻辑
-function executeDeleteCsObject() {
-    if (csCurrentMode === 'player') return;
-    if (csSelectedObject) {
-        pushCsHistory({ type: 'delete', obj: csSelectedObject });
-        csScene.remove(csSelectedObject);
-        csObjects = csObjects.filter(o => o !== csSelectedObject);
-        csTransformCtrl.detach();
-        csSelectedObject = null;
-        hideInfoCard();
-        csReconcileSpeakers();
-        updateCsLighting();
-        saveCsConfig();
-    }
-}
-
-// 清空全部：唯一的弹窗防误触
-function clearCubeSpace() {
-    if (csCurrentMode !== 'edit') return;
-    csPendingAction = 'clear_all';
-    document.getElementById('cs-delete-title').innerText = "确定要清空空间里的所有物件吗？";
-    document.getElementById('cs-delete-modal').style.display = 'flex';
-}
-
-// 修复失效的清空按钮功能
-function confirmClearCubeSpace() {
-    csObjects.forEach(obj => csScene.remove(obj));
-    csObjects = [];
-    csReconcileSpeakers();
-    if (csTransformCtrl) csTransformCtrl.detach();
-    hideInfoCard();
-    csHistory = [];
-    document.getElementById('cs-action-undo').classList.add('disabled');
-    updateCsLighting();
-    saveCsConfig();
-    document.getElementById('cs-delete-modal').style.display = 'none';
-}
-
-function switchCsCategory(cat) {
-    // 点击任何图标自动切换到编辑模式
-    if (csCurrentMode !== 'edit') {
-        setCubeSpaceMode('edit');
-    }
-    csCurrentCategory = cat;
-    ['cube', 'mc', 'smart', 'scene'].forEach(c => {
-        document.getElementById(`cs-cat-${c}`).classList.toggle('active', cat === c);
-    });
-
-    if (!isCsExpanded) {
-        isCsExpanded = true;
-    }
-    updateCsPanelState();
-}
-
-function updateCsPanelState() {
-    const panel = document.getElementById('cs-dock-panel');
-    const arrow = document.getElementById('cs-toggle-arrow');
-    const dock = document.getElementById('cs-main-dock');
-
-    if (isCsExpanded) {
-        panel.style.height = 'var(--cs-panel-height, 82px)'; panel.style.opacity = '1'; panel.style.pointerEvents = 'auto';
-        arrow.style.transform = 'rotate(0deg)';
-        dock.classList.remove('collapsed');
-        populateCsPanel();
-    } else {
-        panel.style.height = '0'; panel.style.opacity = '0'; panel.style.pointerEvents = 'none';
-        arrow.style.transform = 'rotate(180deg)';
-        dock.classList.add('collapsed');
-
-        ['cube', 'mc', 'smart', 'scene'].forEach(c => {
-            document.getElementById(`cs-cat-${c}`).classList.remove('active');
-        });
-    }
-}
-
-function setCubeSpaceMode(mode) {
-    if (!['observe', 'edit', 'player'].includes(mode)) return;
-    if (mode === 'player' && csCurrentMode !== 'player' && !csEnterPlayer()) return;
-    if (csCurrentMode === 'player' && mode !== 'player') csLeavePlayer();
-    csCurrentMode = mode;
-    if (mode === 'observe') csPrepareObserver();
-    else if (csPlayer.avatar) csPlayer.avatar.visible = false;
-    document.getElementById('cube-space-page').classList.toggle('cs-player-mode', mode === 'player');
-    document.getElementById('cube-space-page').classList.toggle('cs-edit-mode', mode === 'edit');
-    document.getElementById('cs-mode-player').classList.toggle('active', mode === 'player');
-    document.getElementById('cs-mode-observe').classList.toggle('active', mode === 'observe');
-    document.getElementById('cs-mode-edit').classList.toggle('active', mode === 'edit');
-
-    const hint = document.getElementById('cube-space-hint');
-
-    hideInteractCards();
-
-    // 【核心修复】：彻底删除了给图标加上 disabled 类名的代码，让它们永远可以被点击！
-    ['mc', 'smart', 'scene'].forEach(c => {
-        document.getElementById(`cs-cat-${c}`).classList.remove('disabled');
-    });
-
-    if (mode === 'observe') {
-        hint.innerText = "观察者模式：左键旋转 / 右键平移 / 滚轮缩放";
-        if (csTransformCtrl) csTransformCtrl.detach();
-        hideInfoCard();
-
-        if (isCsExpanded) {
-            isCsExpanded = false;
-            updateCsPanelState();
-        }
-    } else if (mode === 'player') {
-        hint.innerText = csTouchDevice() ? '玩家模式：左侧移动 / 滑动转头 / 轻点互动' : '玩家模式：WASD 移动 / 空格跳跃 / 点击互动 / Esc 释放鼠标';
-        isCsExpanded = false;
-        updateCsPanelState();
-        csRequestPointer();
-    } else {
-        hint.innerText = "编辑模式：可添加、移动、旋转、缩放场景物件";
-    }
-}
-
-function populateCsPanel() {
-    const content = document.getElementById('cs-panel-content');
-    content.innerHTML = '';
-
-    if (csCurrentCategory === 'cube') {
-        const items = ['222', '333', '444', '555', '666', '777', 'clock'];
-        items.forEach(evId => {
-            let evObj = eventDict.find(e => e.id === evId);
-            let name = evObj ? evObj.name.split('（')[0] : evId;
-            let btn = document.createElement('div');
-            btn.className = 'cs-item-btn';
-            btn.innerHTML = `<span class="cubing-icon event-${evId}" style="font-size: 32px;"></span><span class="cs-item-label">${name}</span>`;
-            btn.onclick = () => { addObjToSpace(evId, 'cube'); };
-            content.appendChild(btn);
-        });
-    } else if (csCurrentCategory === 'mc') {
-        const mcs = [
-            { id: 'mc_grass', name: '草方块' },
-            { id: 'mc_stone', name: '原石' },
-            { id: 'mc_brick', name: '红砖块' }
-        ];
-        mcs.forEach(item => {
-            let btn = document.createElement('div');
-            btn.className = 'cs-item-btn';
-            btn.innerHTML = `<img src="${createPixelIcon(item.id)}" style="width:32px; height:32px; image-rendering:pixelated; border-radius:4px;"><span class="cs-item-label">${item.name}</span>`;
-            btn.onclick = () => { addObjToSpace(item.id, 'mc'); };
-            content.appendChild(btn);
-        });
-    } else if (csCurrentCategory === 'smart') {
-        // 全新追加键盘与鼠标分类
-        const smarts = [
-            { id: 'smart_desk', name: '现代书桌' },
-            { id: 'smart_chair', name: '工学椅' },
-            { id: 'smart_sofa', name: '沙发' },
-            { id: 'smart_tv', name: '显示器' },
-            { id: 'smart_speaker', name: '音响' },
-            { id: 'smart_lamp', name: '台灯' },
-            { id: 'smart_mirror', name: '\u5168\u8eab\u955c' },
-            { id: 'smart_msg', name: '消息盒子' },
-            { id: 'smart_kb', name: '键盘' },
-            { id: 'smart_mouse', name: '鼠标与垫' }
-        ];
-        smarts.forEach(item => {
-            let btn = document.createElement('div');
-            btn.className = 'cs-item-btn';
-            btn.innerHTML = `<img src="${createPixelIcon(item.id)}" style="width:32px; height:32px; image-rendering:pixelated; border-radius:4px;"><span class="cs-item-label">${item.name}</span>`;
-            btn.onclick = () => { addObjToSpace(item.id, 'smart'); };
-            content.appendChild(btn);
-        });
-    } else if (csCurrentCategory === 'scene') {
-        const scenes = [
-            { id: 'floor_brick', name: '青石砖块' },
-            { id: 'floor_grass', name: '自然草地' },
-            { id: 'floor_grid', name: '空白网格' }
-        ];
-        scenes.forEach(item => {
-            let btn = document.createElement('div');
-            btn.className = 'cs-item-btn';
-            btn.innerHTML = `<img src="${createPixelIcon(item.id)}" style="width:32px; height:32px; image-rendering:pixelated; border-radius:4px;"><span class="cs-item-label">${item.name}</span>`;
-            btn.onclick = () => { changeFloorTexture(item.id); };
-            content.appendChild(btn);
-        });
-    }
-}
-
-function createMCTexture(type) {
-    const canvas = document.createElement('canvas');
-    canvas.width = 64; canvas.height = 64;
-    const ctx = canvas.getContext('2d');
-
-    const addNoise = (color1, color2, prob) => {
-        for(let i=0; i<64; i+=4) {
-            for(let j=0; j<64; j+=4) {
-                ctx.fillStyle = Math.random()>prob ? color1 : color2;
-                ctx.fillRect(i, j, 4, 4);
-            }
-        }
-    };
-
-    if (type === 'grass_top') { addNoise('#5B8C51', '#4A7A40', 0.5); }
-    else if (type === 'grass_side') {
-        addNoise('#784A32', '#5A3520', 0.5);
-        ctx.fillStyle = '#5B8C51'; ctx.fillRect(0,0,64,16);
-        ctx.fillStyle = '#4A7A40'; for(let i=0;i<64;i+=8) ctx.fillRect(i, 16, 4, Math.random()*8);
-    }
-    else if (type === 'dirt') { addNoise('#784A32', '#5A3520', 0.5); }
-    else if (type === 'stone') { addNoise('#94a3b8', '#64748b', 0.5); }
-    else if (type === 'red_brick') {
-        ctx.fillStyle = '#fca5a5'; ctx.fillRect(0,0,64,64);
-        ctx.fillStyle = '#ef4444';
-        for(let y=0; y<64; y+=16) {
-            let offset = (y/16)%2===0 ? 0 : -16;
-            for(let x=offset; x<64; x+=32) ctx.fillRect(x+2, y+2, 28, 12);
-        }
-        ctx.fillStyle = 'rgba(0,0,0,0.05)';
-        for(let i=0;i<50;i++) ctx.fillRect(Math.random()*64, Math.random()*64, 4, 4);
-    }
-
-    const tex = new THREE.CanvasTexture(canvas);
-    tex.magFilter = THREE.NearestFilter;
-    return new THREE.MeshStandardMaterial({ map: tex, roughness: 0.8 });
-}
-
-function changeFloorTexture(type) {
-    csCurrentFloorType = type;
-    const canvas = document.createElement('canvas');
-    canvas.width = 512; canvas.height = 512;
-    const ctx = canvas.getContext('2d');
-
-    if (type === 'floor_grid') {
-        csFloor.material.map = null;
-        csFloor.material.color.setHex(0xf8fafc);
-        csFloor.material.needsUpdate = true;
-        saveCsConfig();
-        return;
-    }
-
-    if (type === 'floor_brick') {
-        ctx.fillStyle = '#64748b'; ctx.fillRect(0,0,512,512);
-        ctx.fillStyle = '#475569';
-        for(let i=0; i<8; i++) {
-            ctx.fillRect(0, i*64, 512, 6);
-            for(let j=0; j<8; j++) { ctx.fillRect(j*64 + (i%2===0?0:32), i*64, 6, 64); }
-        }
-    } else if (type === 'floor_grass') {
-        ctx.fillStyle = '#5B8C51'; ctx.fillRect(0,0,512,512);
-        for(let i=0; i<2000; i++) { ctx.fillStyle=Math.random()>0.5?'#4A7A40':'#669E5A'; ctx.fillRect(Math.random()*512, Math.random()*512, 6, 6); }
-    }
-
-    const tex = new THREE.CanvasTexture(canvas);
-    tex.wrapS = THREE.RepeatWrapping; tex.wrapT = THREE.RepeatWrapping;
-    tex.repeat.set(15, 15);
-    csFloor.material.color.setHex(0xffffff);
-    csFloor.material.map = tex;
-    csFloor.material.needsUpdate = true;
-    saveCsConfig();
-}
-
-// ==================== 互动配件全息与多曲目音乐引擎 ====================
-let csInteractObject = null;
-let isCsMsgActive = false;
-let csMsgSourceObj = null;
-let csMsgInterval = null;
-let csNewsIndex = 0;
-
-// 建议后期将这里的链接换成真实的本地路径，例如 "./assets/bgm1.mp3"
-const csBgmList = [
-    "https://cdn.pixabay.com/download/audio/2022/05/27/audio_1808fbf07a.mp3"
-];
-let csBgmIndex = 0;
-let csSpeakerEnabled = true;
-
-function csHasSpeaker() {
-    return csObjects.some(obj => obj.userData.id === 'smart_speaker');
-}
-
-function csReconcileSpeakers() {
-    const audio = document.getElementById('cs-bgm');
-    if (!csHasSpeaker()) {
-        csSpeakerEnabled = false;
-        audio?.pause();
-    }
-    const toggle = document.getElementById('cs-speaker-toggle');
-    if (toggle) toggle.checked = csHasSpeaker() && csSpeakerEnabled;
-}
-
-function updateCsSpeakerVol(val) {
-    const audio = document.getElementById('cs-bgm');
-    if(audio) audio.volume = val / 100;
-}
-
-function toggleCsSpeaker(isPlaying) {
-    csSpeakerEnabled = !!isPlaying && csHasSpeaker();
-    const audio = document.getElementById('cs-bgm');
-    if (csSpeakerEnabled) audio.play().catch(e => console.warn('Audio playback was blocked', e));
-    else audio.pause();
-    csReconcileSpeakers();
-    saveCsConfig();
-}
-
-function replayCsSpeaker() {
-    if (!csHasSpeaker()) return;
-    const audio = document.getElementById('cs-bgm');
-    audio.currentTime = 0;
-    csSpeakerEnabled = true;
-    csReconcileSpeakers();
-    audio.play().catch(e => console.warn("播放被拦截", e));
-}
-
-function nextCsBgm() {
-    if (!csHasSpeaker()) return;
-    csBgmIndex = (csBgmIndex + 1) % csBgmList.length;
-    let audio = document.getElementById('cs-bgm');
-    audio.src = csBgmList[csBgmIndex];
-    csSpeakerEnabled = true;
-    csReconcileSpeakers();
-    audio.play();
-}
-
-function prevCsBgm() {
-    if (!csHasSpeaker()) return;
-    csBgmIndex = (csBgmIndex - 1 + csBgmList.length) % csBgmList.length;
-    let audio = document.getElementById('cs-bgm');
-    audio.src = csBgmList[csBgmIndex];
-    csSpeakerEnabled = true;
-    csReconcileSpeakers();
-    audio.play();
-}
-
-// 台灯专属亮度控制
-function updateCsLampIntensity(val) {
-    if (csInteractObject && csInteractObject.userData.isLamp) {
-        csInteractObject.userData.lightObj.intensity = val / 100 * 2.5;
-        csInteractObject.userData.lightObj.distance = (val / 100) * 40 + 5;
-        saveCsConfig();
-    }
-}
-
-// 台灯专属柔光控制 (控制阴影模糊度)
-function updateCsLampSoftness(val) {
-    if (csInteractObject && csInteractObject.userData.isLamp) {
-        csInteractObject.userData.lightObj.shadow.radius = parseInt(val);
-        saveCsConfig();
-    }
-}
-
-// 台灯恢复默认设置
-function resetCsLampDefaults() {
-    document.getElementById('cs-lamp-slider-obs').value = 50;
-    document.getElementById('cs-lamp-slider-soft').value = 1;
-    updateCsLampIntensity(50);
-    updateCsLampSoftness(1);
-}
-
-function toggleCsMsg(isBroadcasting) {
-    const holo = document.getElementById('cs-msg-hologram');
-    isCsMsgActive = isBroadcasting;
-    csMsgSourceObj = csInteractObject;
-
-    if (isBroadcasting) {
-        holo.style.display = 'block';
-        updateCsHologramText();
-        csMsgInterval = setInterval(updateCsHologramText, 4000);
-    } else {
-        holo.style.display = 'none';
-        clearInterval(csMsgInterval);
-    }
-    hideInteractCards(true);
-}
-
-function updateCsHologramText() {
-    if (window.allNewsData && window.allNewsData.length > 0) {
-        const news = window.allNewsData[csNewsIndex];
-        let text = `📣 ${news.name} 以 ${formatWcaResult(news.score, news.evId, news.type === '单次' ? 'single' : 'average')} 刷新了 ${news.evName} ${news.type} 纪录!`;
-        document.getElementById('cs-hologram-text').innerText = text;
-        csNewsIndex = (csNewsIndex + 1) % window.allNewsData.length;
-    } else {
-        document.getElementById('cs-hologram-text').innerText = "暂无最新赛事资讯...";
-    }
-}
-
-// ==================== 卡片联动函数 ====================
-function updateInteractCardPos(type) {
-    if (!csInteractObject) return;
-    const pos = csInteractObject.position.clone().project(csCamera);
-    const viewport = csViewport();
-    const x = (pos.x * 0.5 + 0.5) * viewport.width;
-    const y = viewport.top + (pos.y * -0.5 + 0.5) * viewport.height;
-
-    // 加入了 tv 类型的卡片识别
-    let cardId = type === 'speaker' ? 'cs-speaker-card' : (type === 'msg' ? 'cs-msg-card' : (type === 'tv' ? 'cs-tv-card' : 'cs-lamp-card'));
-    const card = document.getElementById(cardId);
-    if(card) {
-        const w = card.offsetWidth || 260, h = card.offsetHeight || 240;
-        card.style.left = Math.max(12, Math.min(viewport.width - w - 80, csCurrentMode === 'player' ? (viewport.width - w) / 2 : x + 40)) + 'px';
-        card.style.top = Math.max(viewport.top + 12, Math.min(viewport.top + viewport.height - h - 12, csCurrentMode === 'player' ? viewport.top + (viewport.height - h) / 2 : y - 80)) + 'px';
-    }
-}
-
-function updateDynamicHolograms() {
-    if (isCsMsgActive && csMsgSourceObj) {
-        const pos = csMsgSourceObj.position.clone();
-        pos.y += 2.5;
-        pos.project(csCamera);
-        const viewport = csViewport();
-        const x = (pos.x * 0.5 + 0.5) * viewport.width;
-        const y = viewport.top + (pos.y * -0.5 + 0.5) * viewport.height;
-
-        const holo = document.getElementById('cs-msg-hologram');
-        holo.style.left = x + 'px';
-        holo.style.top = y + 'px';
-        holo.style.display = pos.z > 1 ? 'none' : 'block';
-    }
-
-    if (document.getElementById('cs-speaker-card') && document.getElementById('cs-speaker-card').style.display !== 'none') updateInteractCardPos('speaker');
-    if (document.getElementById('cs-msg-card') && document.getElementById('cs-msg-card').style.display !== 'none') updateInteractCardPos('msg');
-    if (document.getElementById('cs-lamp-card') && document.getElementById('cs-lamp-card').style.display !== 'none') updateInteractCardPos('lamp');
-    // 追加电脑卡片跟随
-    if (document.getElementById('cs-tv-card') && document.getElementById('cs-tv-card').style.display !== 'none') updateInteractCardPos('tv');
-}
-
-function hideInteractCards(resumePlayer = false) {
-    const wasOpen = !!csInteractObject;
-    if(document.getElementById('cs-speaker-card')) document.getElementById('cs-speaker-card').style.display = 'none';
-    if(document.getElementById('cs-msg-card')) document.getElementById('cs-msg-card').style.display = 'none';
-    if(document.getElementById('cs-lamp-card')) document.getElementById('cs-lamp-card').style.display = 'none';
-    if(document.getElementById('cs-tv-card')) document.getElementById('cs-tv-card').style.display = 'none';
-    csInteractObject = null;
-    if (resumePlayer && wasOpen) csRequestPointer();
-}
-
-const originalHideInfoCard = hideInfoCard;
-hideInfoCard = function() {
-    originalHideInfoCard();
-    hideInteractCards();
-}
-
-
-// ==================== 核心 3D 渲染引擎 ====================
-function initCubeSpace3D() {
-    const container = document.getElementById('cube-space-canvas');
-
-    // 【终极手机端修复】：彻底剥夺浏览器的默认滑动、缩放和下拉刷新权限
-    container.style.touchAction = 'none';
-    container.style.overscrollBehavior = 'none';
-
-    // =====================================================
-    // 1. 场景初始化
-    // =====================================================
-    csScene = new THREE.Scene();
-    csScene.background = new THREE.Color(0xf8fafc);
-    csScene.fog = new THREE.Fog(0xf8fafc, 20, 100);
-
-    csCamera = new THREE.PerspectiveCamera(45, container.clientWidth / container.clientHeight, 0.1, 1000);
-    csCamera.position.set(15, 12, 20);
-
-    csRenderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
-    csRenderer.setSize(container.clientWidth, container.clientHeight);
-    csRenderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
-    csRenderer.shadowMap.enabled = true;
-    csRenderer.shadowMap.type = THREE.PCFSoftShadowMap;
-
-    // 【终极断触修复】：强制禁止渲染层的所有系统级滑动、双指缩放和下拉刷新
-    csRenderer.domElement.style.touchAction = 'none';
-    csRenderer.domElement.addEventListener('touchmove', function(e) {
-        e.preventDefault(); // 直接吃掉滑动事件，不让浏览器判定为下拉刷新
-    }, { passive: false });
-
-    container.appendChild(csRenderer.domElement);
-
-    // =====================================================
-    // 2. 灯光
-    // =====================================================
-    csHemiLight = new THREE.HemisphereLight(0xffffff, 0xe2e8f0, 0.7);
-    csHemiLight.position.set(0, 20, 0);
-    csScene.add(csHemiLight);
-
-    csDirLight = new THREE.DirectionalLight(0xffffff, 0.65);
-    csDirLight.position.set(12, 25, 15);
-    csDirLight.castShadow = true;
-    csDirLight.shadow.camera.top = 25;
-    csDirLight.shadow.camera.bottom = -25;
-    csDirLight.shadow.camera.left = -25;
-    csDirLight.shadow.camera.right = 25;
-    csDirLight.shadow.mapSize.width = 2048;
-    csDirLight.shadow.mapSize.height = 2048;
-    csDirLight.shadow.bias = -0.0005;
-    csScene.add(csDirLight);
-
-    // =====================================================
-    // 3. 地面与网格
-    // =====================================================
-    const floorGeo = new THREE.PlaneGeometry(150, 150);
-    const floorMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 1 });
-    csFloor = new THREE.Mesh(floorGeo, floorMat);
-    csFloor.rotation.x = -Math.PI / 2;
-    csFloor.receiveShadow = true;
-    csScene.add(csFloor);
-
-    const gridHelper = new THREE.GridHelper(50, 50, 0x000000, 0x000000);
-    gridHelper.material.opacity = 0.12;
-    gridHelper.material.transparent = true;
-    csScene.add(gridHelper);
-
-    // =====================================================
-    // 4. 轨道控制器
-    // =====================================================
-    const controlSurface = csControlSurface(csRenderer.domElement);
-    csOrbitCtrl = new THREE.OrbitControls(csCamera, controlSurface);
-    csOrbitCtrl.enableDamping = false;
-    csOrbitCtrl.maxPolarAngle = Math.PI / 2 - 0.02;
-    csOrbitCtrl.touches = { ONE: THREE.TOUCH.ROTATE, TWO: THREE.TOUCH.DOLLY_PAN };
-
-    // =====================================================
-    // 5. 原生大轴 TransformControls 底层劫持
-    // =====================================================
-    csTransformCtrl = new THREE.TransformControls(csCamera, controlSurface);
-    csTransformCtrl.setSpace('world');
-
-    // 拦截底层渲染，强杀翻面与白线
-    const origUpdateMatrixWorld = csTransformCtrl.updateMatrixWorld;
-    csTransformCtrl.updateMatrixWorld = function () {
-        origUpdateMatrixWorld.apply(this, arguments);
-
-        if (this.mode === 'translate') {
-            // 【剿灭白线】：彻底隐藏拖拽时出现的贯穿屏幕的无限长辅助网格层 (children[2])
-            if (this.children.length > 2) {
-                this.children[2].visible = false;
-            }
-
-            this.traverse(function (child) {
-                // 隐藏引擎杂生线条
-                if (child.isLine && !['X', 'Y', 'Z'].includes(child.name)) {
-                    child.visible = false;
-                }
-
-                // 【核心修正】：囊括所有的单轴 (X,Y,Z) 和操作面 (XY,YZ,XZ)
-                if (['X', 'Y', 'Z', 'XY', 'YZ', 'XZ'].includes(child.name)) {
-                    // 1. 将缩放强转为绝对值，杜绝负向象限翻转，把面和轴死死按在正夹角！
-                    child.scale.set(
-                        Math.abs(child.scale.x),
-                        Math.abs(child.scale.y),
-                        Math.abs(child.scale.z)
-                    );
-
-                    // 2. 将旋转彻底归零，剥夺其随摄像机旋转而翻背面的能力
-                    child.quaternion.identity();
-
-                    // 重新应用矩阵计算
-                    child.updateMatrix();
-                    if (child.parent) {
-                        child.matrixWorld.multiplyMatrices(child.parent.matrixWorld, child.matrix);
-                    }
-                }
-            });
-        }
-    };
-
-    // =====================================================
-    // 6. 拖拽与吸附逻辑监听
-    // =====================================================
-    csTransformCtrl.addEventListener('dragging-changed', function (event) {
-        csOrbitCtrl.enabled = !event.value && csCurrentMode !== 'player';
-        if (event.value) {
-            hideInfoCard();
-            if (csSelectedObject) {
-                csTransformStartParams = {
-                    pos: csSelectedObject.position.clone(),
-                    rot: csSelectedObject.rotation.clone(),
-                    scale: csSelectedObject.scale.clone()
-                };
-            }
-        } else {
-            updateInfoCardValues();
-            if (csTransformStartParams && csSelectedObject) {
-                pushCsHistory({
-                    type: 'transform',
-                    obj: csSelectedObject,
-                    oldPos: csTransformStartParams.pos,
-                    oldRot: csTransformStartParams.rot,
-                    oldScale: csTransformStartParams.scale
-                });
-                saveCsConfig();
-            }
-        }
-    });
-
-    csTransformCtrl.addEventListener('change', function () {
-        if (csTransformCtrl.dragging && csTransformCtrl.mode === 'translate') {
-            let obj = csSelectedObject;
-            if (!obj) return;
-            obj.updateMatrixWorld();
-            let bbox = new THREE.Box3().setFromObject(obj);
-            let bottomY = bbox.min.y;
-            let center = new THREE.Vector3();
-            bbox.getCenter(center);
-
-            let targetY = null;
-            let minDiff = 0.6;
-
-            // 吸附地面
-            if (Math.abs(bottomY - 0) < minDiff) {
-                targetY = 0;
-                minDiff = Math.abs(bottomY - 0);
-            }
-
-            // 吸附其他物体
-            csObjects.forEach(function (other) {
-                if (other === obj) return;
-                let oBox = new THREE.Box3().setFromObject(other);
-                if (
-                    center.x >= oBox.min.x - 0.2 && center.x <= oBox.max.x + 0.2 &&
-                    center.z >= oBox.min.z - 0.2 && center.z <= oBox.max.z + 0.2
-                ) {
-                    let topY = oBox.max.y;
-                    let diff = Math.abs(bottomY - topY);
-                    if (diff < minDiff) {
-                        minDiff = diff;
-                        targetY = topY;
-                    }
-                }
-            });
-
-            if (targetY !== null) {
-                obj.position.y += targetY - bottomY;
-            }
-            updateInfoCardValues();
-        }
-
-        if (!csTransformCtrl.dragging) {
-            updateInfoCardPos();
-        }
-    });
-
-    csOrbitCtrl.addEventListener('change', updateInfoCardPos);
-    csScene.add(csTransformCtrl);
-
-    // =====================================================
-    // 7. 鼠标射线检测与点选交互 (更新卡片弹出逻辑)
-    // =====================================================
-    const raycaster = new THREE.Raycaster();
-    const mouse = new THREE.Vector2();
-
-    csHandleSpacePointer = function (e) {
-        if (csTransformCtrl.dragging) return;
-        if (e.pointerType === 'mouse' && e.button !== 0) return;
-
-        mouse.copy(csPointerNDC(e));
-        if (csCurrentMode === 'player' && e.pointerType === 'mouse') mouse.set(0, 0);
-
-        csCamera.updateMatrixWorld(true);
-        raycaster.far = csCurrentMode === 'player' ? 20 : Infinity;
-        raycaster.setFromCamera(mouse, csCamera);
-        const intersects = raycaster.intersectObjects(csObjects, true);
-
-        if (csCurrentMode === 'edit') {
-            if (intersects.length > 0) {
-                let obj = intersects[0].object;
-                while (obj.parent && obj.parent.type === 'Group' && !csObjects.includes(obj)) {
-                    obj = obj.parent;
-                }
-                csTransformCtrl.attach(obj);
-                csSelectedObject = obj;
-                updateInfoCardValues();
-            } else {
-                csTransformCtrl.detach();
-                csSelectedObject = null;
-                hideInfoCard();
-            }
-        } else if (csCurrentMode === 'observe' || csCurrentMode === 'player') {
-            if (intersects.length > 0) {
-                let obj = intersects[0].object;
-                while (obj.parent && obj.parent.type === 'Group' && !csObjects.includes(obj)) {
-                    obj = obj.parent;
-                }
-
-                if (obj.userData && obj.userData.id === 'smart_speaker') {
-                    csInteractObject = obj;
-                    csReconcileSpeakers();
-                    updateInteractCardPos('speaker');
-                    document.getElementById('cs-speaker-card').style.display = 'flex';
-                    if(document.getElementById('cs-msg-card')) document.getElementById('cs-msg-card').style.display = 'none';
-                    if(document.getElementById('cs-lamp-card')) document.getElementById('cs-lamp-card').style.display = 'none';
-                    if(document.getElementById('cs-tv-card')) document.getElementById('cs-tv-card').style.display = 'none';
-                } else if (obj.userData && obj.userData.id === 'smart_msg') {
-                    csInteractObject = obj;
-                    updateInteractCardPos('msg');
-                    document.getElementById('cs-msg-card').style.display = 'flex';
-                    if(document.getElementById('cs-speaker-card')) document.getElementById('cs-speaker-card').style.display = 'none';
-                    if(document.getElementById('cs-lamp-card')) document.getElementById('cs-lamp-card').style.display = 'none';
-                    if(document.getElementById('cs-tv-card')) document.getElementById('cs-tv-card').style.display = 'none';
-                } else if (obj.userData && obj.userData.id === 'smart_lamp') {
-                    csInteractObject = obj;
-                    updateInteractCardPos('lamp');
-                    document.getElementById('cs-lamp-card').style.display = 'flex';
-                    if(document.getElementById('cs-speaker-card')) document.getElementById('cs-speaker-card').style.display = 'none';
-                    if(document.getElementById('cs-msg-card')) document.getElementById('cs-msg-card').style.display = 'none';
-                    if(document.getElementById('cs-tv-card')) document.getElementById('cs-tv-card').style.display = 'none';
-                    document.getElementById('cs-lamp-slider-obs').value = (obj.userData.lightObj.intensity / 2.5) * 100;
-                    document.getElementById('cs-lamp-slider-soft').value = obj.userData.lightObj.shadow.radius;
-                } else if (obj.userData && obj.userData.id === 'smart_tv') {
-                    // 【新增】：点击电视唤醒电脑卡片
-                    csInteractObject = obj;
-                    updateInteractCardPos('tv');
-                    document.getElementById('cs-tv-card').style.display = 'flex';
-                    if(document.getElementById('cs-speaker-card')) document.getElementById('cs-speaker-card').style.display = 'none';
-                    if(document.getElementById('cs-msg-card')) document.getElementById('cs-msg-card').style.display = 'none';
-                    if(document.getElementById('cs-lamp-card')) document.getElementById('cs-lamp-card').style.display = 'none';
-                    // 恢复当前开关UI状态
-                    document.getElementById('cs-tv-toggle').checked = obj.userData.isTvOn || false;
-                } else {
-                    hideInteractCards();
-                }
-            } else {
-                hideInteractCards();
-            }
-        }
-        if (csCurrentMode === 'player' && csInteractObject) csReleasePointer();
-    };
-    csRenderer.domElement.addEventListener('pointerdown', e => {
-        if (csCurrentMode !== 'player') csHandleSpacePointer(e);
-    });
-    csInitPlayerInput();
-
-    // =====================================================
-    // 8. 窗口尺寸调整与动画循环
-    // =====================================================
-    window.addEventListener('resize', function () {
-        if (!document.getElementById('cube-space-page').classList.contains('active')) return;
-        csCamera.aspect = container.clientWidth / container.clientHeight;
-        csCamera.updateProjectionMatrix();
-        csRenderer.setSize(container.clientWidth, container.clientHeight);
-    });
-
-    const animate = function () {
-        requestAnimationFrame(animate);
-        if (!csSpaceActive() || document.hidden) return;
-        if (csCurrentMode === 'player') csUpdatePlayer(performance.now());
-        else { csOrbitCtrl.update(); csUpdateObserver(performance.now()); }
-
-        // ====== 音响扬声器物理震动特效 ======
-        const audio = document.getElementById('cs-bgm');
-        const isPlaying = audio && !audio.paused;
-
-        csObjects.forEach(obj => {
-            if (obj.userData && obj.userData.id === 'smart_speaker' && obj.userData.wooferMembrane) {
-                if (isPlaying) {
-                    // 利用高速正弦波模拟低频带来的抽搐震动感
-                    let pump = 1 + 0.3 * Math.sin(Date.now() * 0.05);
-                    obj.userData.wooferMembrane.scale.set(1, pump, 1);
-                } else {
-                    obj.userData.wooferMembrane.scale.set(1, 1, 1);
-                }
-            }
-        });
-
-        updateDynamicHolograms();
-        csRenderer.render(csScene, csCamera);
-        csRenderPlayerHand();
-    };
-
-    // The scene is restored immediately after initialization; avoid compiling
-    // and rendering an empty room before its actual objects are available.
-    requestAnimationFrame(animate);
-    initInfoCardListeners();
-} // <--- 就是这个关键的大括号！之前少了这个导致整个页面崩溃
-
-// ==================== 物件生成与精准贴地算法 ====================
-function addObjToSpace(id, type, restoreData = null) {
-    const group = new THREE.Group();
-    let size = 2;
-
-    group.userData = { id: id, type: type };
-
-    if (type === 'cube') {
-        let order = 3;
-        if (id === '222') { order = 2; size = 1.6; }
-        else if (id === '333') { order = 3; size = 2; }
-        else if (id === '444') { order = 4; size = 2.4; }
-        else if (id === '555') { order = 5; size = 2.8; }
-        else if (id === '666') { order = 6; size = 3.2; }
-        else if (id === '777') { order = 7; size = 3.6; }
-        else order = 0;
-
-        if (order > 0) {
-            const pSize = size / order;
-            const gapScale = 0.88;
-            const mats = [
-                new THREE.MeshStandardMaterial({ color: 0xf87171, roughness: 0.2 }),
-                new THREE.MeshStandardMaterial({ color: 0xfb923c, roughness: 0.2 }),
-                new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.2 }),
-                new THREE.MeshStandardMaterial({ color: 0xfde047, roughness: 0.2 }),
-                new THREE.MeshStandardMaterial({ color: 0x4ade80, roughness: 0.2 }),
-                new THREE.MeshStandardMaterial({ color: 0x60a5fa, roughness: 0.2 })
-            ];
-            const black = new THREE.MeshStandardMaterial({ color: 0x111111, roughness: 0.8 });
-            const offset = (size - pSize) / 2;
-            const pieceGeometry = new THREE.BoxGeometry(pSize * gapScale, pSize * gapScale, pSize * gapScale);
-            for (let x = 0; x < order; x++) {
-                for (let y = 0; y < order; y++) {
-                    for (let z = 0; z < order; z++) {
-                        const piece = new THREE.Mesh(pieceGeometry, [
-                            x === order - 1 ? mats[0] : black, x === 0 ? mats[1] : black,
-                            y === order - 1 ? mats[2] : black, y === 0 ? mats[3] : black,
-                            z === order - 1 ? mats[4] : black, z === 0 ? mats[5] : black
-                        ]);
-                        piece.position.set(x * pSize - offset, y * pSize - offset, z * pSize - offset);
-                        piece.castShadow = true; piece.receiveShadow = true;
-                        group.add(piece);
-                    }
-                }
-            }
-        } else if (id === 'clock') {
-            size = 2.4;
-            const base = new THREE.Mesh(new THREE.CylinderGeometry(size, size, 0.45, 32), new THREE.MeshStandardMaterial({ color: 0x1e3a8a, roughness: 0.4 }));
-            base.rotation.x = Math.PI / 2; base.castShadow = true; base.receiveShadow = true;
-            group.add(base);
-            const cMat = new THREE.MeshStandardMaterial({ color: 0xe0f2fe, roughness: 0.8 });
-            const hMat = new THREE.MeshStandardMaterial({ color: 0x0f172a });
-            const pinMat = new THREE.MeshStandardMaterial({ color: 0xfacc15 });
-            for(let side=0; side<2; side++) {
-                let zOffset = side === 0 ? 0.23 : -0.23;
-                for(let i=0; i<9; i++) {
-                    let cx = (i%3 - 1) * (size*0.55); let cy = (Math.floor(i/3) - 1) * (size*0.55);
-                    let c = new THREE.Mesh(new THREE.CircleGeometry(size*0.23, 32), cMat);
-                    c.position.set(cx, cy, zOffset);
-                    if(side === 1) c.rotation.y = Math.PI;
-                    group.add(c);
-                    let hand = new THREE.Mesh(new THREE.BoxGeometry(0.06, size*0.2, 0.02), hMat);
-                    hand.position.set(cx, cy, zOffset + (side===0?0.01:-0.01));
-                    hand.rotation.z = Math.random() * Math.PI * 2;
-                    group.add(hand);
-                }
-            }
-            for(let i=0; i<4; i++) {
-                let px = (i%2 - 0.5) * (size*0.55); let py = (Math.floor(i/2) - 0.5) * (size*0.55);
-                let pin = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.15, 0.7), pinMat);
-                pin.rotation.x = Math.PI/2; pin.position.set(px, py, 0);
-                group.add(pin);
-            }
-        }
-    } else if (type === 'mc') {
-        const geo = new THREE.BoxGeometry(2, 2, 2);
-        let mats;
-        if (id === 'mc_grass') mats = [createMCTexture('grass_side'), createMCTexture('grass_side'), createMCTexture('grass_top'), createMCTexture('dirt'), createMCTexture('grass_side'), createMCTexture('grass_side')];
-        else if (id === 'mc_stone') mats = createMCTexture('stone');
-        else if (id === 'mc_brick') mats = createMCTexture('red_brick');
-
-        let block = new THREE.Mesh(geo, mats);
-        block.castShadow = true; block.receiveShadow = true;
-        group.add(block);
-
-    } else if (type === 'smart') {
-        if (id === 'smart_mirror') {
-            const frame = new THREE.MeshStandardMaterial({ color: 0x111317, metalness: 0.55, roughness: 0.27 });
-            const inner = new THREE.MeshStandardMaterial({ color: 0x343a42, metalness: 0.65, roughness: 0.24 });
-            const add = (w, h, d, x, y, z, mat) => {
-                const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d, 3, 3, 2), mat);
-                mesh.position.set(x, y, z); mesh.castShadow = true; mesh.receiveShadow = true; group.add(mesh);
-            };
-            add(3.22, 7.32, 0.18, 0, 3.70, 0.10, frame);
-            add(2.94, 7.04, 0.035, 0, 3.70, -0.004, inner);
-            const mirror = new THREE.Reflector(new THREE.PlaneGeometry(2.82, 6.92, 4, 8), {
-                clipBias: 0.003, textureWidth: 512, textureHeight: 1024, color: 0xdddddd
-            });
-            mirror.position.set(0, 3.70, 0.205);
-            group.add(mirror);
-            group.userData.mirror = mirror;
-            const renderReflection = mirror.onBeforeRender;
-            mirror.onBeforeRender = function(renderer, scene, camera) {
-                const avatar = csPlayer.avatar;
-                const showAvatar = csCurrentMode === 'player' && avatar && csPlayer.position;
-                if (showAvatar) avatar.visible = true;
-                try { renderReflection.call(this, renderer, scene, camera); }
-                finally { if (showAvatar) avatar.visible = false; }
-            };
-            add(2.66, 0.07, 0.08, 0, 0.29, 0.23, inner);
-            add(3.40, 0.10, 0.48, 0, 0.08, 0.12, frame);
-        } else if (id === 'smart_desk') {
-            let top = new THREE.Mesh(new THREE.BoxGeometry(6.4, 0.3, 2.8), new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.1 }));
-            top.position.y = 2.85; top.castShadow = true; top.receiveShadow = true;
-            let legL = new THREE.Mesh(new THREE.BoxGeometry(0.4, 2.7, 2.6), new THREE.MeshStandardMaterial({ color: 0xe2e8f0 }));
-            legL.position.set(-3.0, 1.35, 0); legL.castShadow = true; legL.receiveShadow = true;
-            let legR = new THREE.Mesh(new THREE.BoxGeometry(0.4, 2.7, 2.6), new THREE.MeshStandardMaterial({ color: 0xe2e8f0 }));
-            legR.position.set(3.0, 1.35, 0); legR.castShadow = true; legR.receiveShadow = true;
-            let drawer1 = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.8, 2.4), new THREE.MeshStandardMaterial({ color: 0xf1f5f9 }));
-            drawer1.position.set(-1.2, 2.3, 0); drawer1.castShadow = true; drawer1.receiveShadow = true;
-            let drawer2 = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.8, 2.4), new THREE.MeshStandardMaterial({ color: 0xf1f5f9 }));
-            drawer2.position.set(1.2, 2.3, 0); drawer2.castShadow = true; drawer2.receiveShadow = true;
-            let knob1 = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.1, 0.1), new THREE.MeshStandardMaterial({ color: 0x94a3b8 }));
-            knob1.position.set(-1.2, 2.4, 1.25);
-            let knob2 = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.1, 0.1), new THREE.MeshStandardMaterial({ color: 0x94a3b8 }));
-            knob2.position.set(1.2, 2.4, 1.25);
-            group.add(top, legL, legR, drawer1, drawer2, knob1, knob2);
-
-        } else if (id === 'smart_chair') {
-            let seat = new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.4, 2.2), new THREE.MeshStandardMaterial({ color: 0x1e293b }));
-            seat.position.set(0, 1.8, 0); seat.castShadow = true;
-            let back = new THREE.Mesh(new THREE.BoxGeometry(2.4, 2.8, 0.3), new THREE.MeshStandardMaterial({ color: 0x1e293b }));
-            back.position.set(0, 3.2, -0.95); back.castShadow = true;
-
-            let ll1 = new THREE.Mesh(new THREE.BoxGeometry(0.2, 1.8, 0.2), new THREE.MeshStandardMaterial({ color: 0x64748b, metalness:0.5 }));
-            ll1.position.set(-1.1, 0.9, 0.9); ll1.castShadow=true;
-            let ll2 = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.2, 2.0), new THREE.MeshStandardMaterial({ color: 0x64748b, metalness:0.5 }));
-            ll2.position.set(-1.1, 0.1, 0); ll2.castShadow=true;
-            let ll3 = new THREE.Mesh(new THREE.BoxGeometry(0.2, 1.8, 0.2), new THREE.MeshStandardMaterial({ color: 0x64748b, metalness:0.5 }));
-            ll3.position.set(-1.1, 0.9, -0.9); ll3.castShadow=true;
-            let rl1 = new THREE.Mesh(new THREE.BoxGeometry(0.2, 1.8, 0.2), new THREE.MeshStandardMaterial({ color: 0x64748b, metalness:0.5 }));
-            rl1.position.set(1.1, 0.9, 0.9); rl1.castShadow=true;
-            let rl2 = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.2, 2.0), new THREE.MeshStandardMaterial({ color: 0x64748b, metalness:0.5 }));
-            rl2.position.set(1.1, 0.1, 0); rl2.castShadow=true;
-            let rl3 = new THREE.Mesh(new THREE.BoxGeometry(0.2, 1.8, 0.2), new THREE.MeshStandardMaterial({ color: 0x64748b, metalness:0.5 }));
-            rl3.position.set(1.1, 0.9, -0.9); rl3.castShadow=true;
-
-            let armL = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.2, 1.6), new THREE.MeshStandardMaterial({ color: 0x0f172a }));
-            armL.position.set(-1.1, 2.6, 0); armL.castShadow = true;
-            let armR = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.2, 1.6), new THREE.MeshStandardMaterial({ color: 0x0f172a }));
-            armR.position.set(1.1, 2.6, 0); armR.castShadow = true;
-            let armL_p = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.6, 0.2), new THREE.MeshStandardMaterial({ color: 0x64748b }));
-            armL_p.position.set(-1.1, 2.3, 0.6); armL_p.castShadow = true;
-            let armR_p = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.6, 0.2), new THREE.MeshStandardMaterial({ color: 0x64748b }));
-            armR_p.position.set(1.1, 2.3, 0.6); armR_p.castShadow = true;
-
-            group.add(seat, back, ll1, ll2, ll3, rl1, rl2, rl3, armL, armR, armL_p, armR_p);
-
-        } else if (id === 'smart_sofa') {
-            let base = new THREE.Mesh(new THREE.BoxGeometry(7.0, 0.6, 3.0, 4, 1, 2), new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.9 }));
-            base.position.y = 0.5; base.castShadow = true; base.receiveShadow = true;
-
-            let back = new THREE.Mesh(new THREE.BoxGeometry(7.0, 2.2, 0.8, 4, 2, 1), new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.9 }));
-            back.position.set(0, 1.9, -1.1); back.castShadow = true;
-
-            let armL = new THREE.Mesh(new THREE.BoxGeometry(1.0, 1.6, 3.0, 1, 2, 2), new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.9 }));
-            armL.position.set(-3.5, 1.4, 0); armL.castShadow = true;
-            let armR = new THREE.Mesh(new THREE.BoxGeometry(1.0, 1.6, 3.0, 1, 2, 2), new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.9 }));
-            armR.position.set(3.5, 1.4, 0); armR.castShadow = true;
-
-            for(let i=0; i<3; i++) {
-                let seat = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.6, 2.3, 2, 1, 2), new THREE.MeshStandardMaterial({ color: 0x64748b, roughness: 0.8 }));
-                seat.position.set(-2.3 + i*2.3, 1.1, 0.2);
-                seat.castShadow = true; seat.receiveShadow = true;
-                group.add(seat);
-
-                let backCushion = new THREE.Mesh(new THREE.BoxGeometry(2.2, 1.6, 0.4, 2, 2, 1), new THREE.MeshStandardMaterial({ color: 0x64748b, roughness: 0.8 }));
-                backCushion.position.set(-2.3 + i*2.3, 2.0, -0.5);
-                backCushion.rotation.x = 0.1;
-                backCushion.castShadow = true;
-                group.add(backCushion);
-            }
-
-            for(let i=0; i<4; i++) {
-                let leg = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.08, 0.4), new THREE.MeshStandardMaterial({ color: 0x111111, metalness: 0.8 }));
-                leg.position.set((i%2===0?-3.2:3.2), 0.2, (i<2?-1.2:1.2));
-                group.add(leg);
-            }
-            group.add(base, back, armL, armR);
-
-        } else if (id === 'smart_lamp') {
-            let pole = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.15, 4.5), new THREE.MeshStandardMaterial({ color: 0x334155 }));
-            pole.position.y = 2.25; pole.castShadow = true; pole.receiveShadow = true;
-            let bulb = new THREE.Mesh(new THREE.SphereGeometry(0.6), new THREE.MeshBasicMaterial({ color: 0xfffbeb }));
-            bulb.position.y = 4.8;
-            bulb.castShadow = false;
-
-            let light = new THREE.PointLight(0xfff5b6, 1.5, 25, 2);
-            light.position.y = 4.8;
-            light.castShadow = true;
-            light.shadow.mapSize.width = 1024; light.shadow.mapSize.height = 1024;
-            light.shadow.bias = -0.01;
-
-            light.shadow.radius = (restoreData && restoreData.lampSoft !== undefined) ? restoreData.lampSoft : 1;
-
-            group.add(pole, bulb, light);
-
-            group.userData.isLamp = true;
-            group.userData.lightObj = light;
-            if (restoreData && restoreData.lampInt !== undefined) {
-                light.intensity = restoreData.lampInt;
-                light.distance = restoreData.lampInt * 16 + 5;
-            }
-
-        } else if (id === 'smart_tv') {
-            let body = new THREE.Mesh(new THREE.BoxGeometry(6.3, 3.6, 0.15), new THREE.MeshStandardMaterial({ color: 0x111111 }));
-            body.position.y = 2.4; body.castShadow = true; body.receiveShadow = true;
-
-            // 读取存档里的开关机状态
-            let isTvOn = (restoreData && restoreData.isTvOn !== undefined) ? restoreData.isTvOn : false;
-
-            let screenMat;
-            if (isTvOn) {
-                // 【核心修复】：如果是开机状态，先立刻把全局画布涂黑，防止白屏漏底
-                tvCtx.fillStyle = '#050505';
-                tvCtx.fillRect(0, 0, tvCanvas.width, tvCanvas.height);
-                tvTexture.needsUpdate = true;
-
-                // 再次加载图片并画上去
-                const img = new Image();
-                img.src = 'image/PuffPi.jpg';
-                img.onload = () => {
-                    tvCtx.fillStyle = '#050505';
-                    tvCtx.fillRect(0, 0, tvCanvas.width, tvCanvas.height);
-                    const logoSize = 600;
-                    tvCtx.drawImage(img, (tvCanvas.width - logoSize) / 2, (tvCanvas.height - logoSize) / 2, logoSize, logoSize);
-                    tvTexture.needsUpdate = true;
-                };
-
-                screenMat = new THREE.MeshStandardMaterial({
-                    map: tvTexture,
-                    color: 0xffffff,
-                    emissive: 0x111111,
-                    roughness: 0.5,
-                    metalness: 0.1
-                });
-            } else {
-                screenMat = new THREE.MeshStandardMaterial({
-                    color: 0x050505,
-                    emissive: 0x000000,
-                    roughness: 0.05,
-                    metalness: 0.9
-                });
-            }
-
-            let screen = new THREE.Mesh(new THREE.BoxGeometry(6.1, 3.4, 0.02), screenMat);
-            screen.position.set(0, 2.4, 0.08);
-
-            let neck = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.8, 0.15), new THREE.MeshStandardMaterial({ color: 0x333333 }));
-            neck.position.set(0, 0.4, 0); neck.castShadow = true;
-            let base = new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.05, 1.2), new THREE.MeshStandardMaterial({ color: 0x222222 }));
-            base.position.set(0, 0.025, 0); base.castShadow = true;
-
-            group.add(body, screen, neck, base);
-
-            // 绑定数据供外部调用
-            group.userData.screenMesh = screen;
-            group.userData.isTvOn = isTvOn;
-
-        } else if (id === 'smart_speaker') {
-            // 【全新音响模型】：增加细节环与独立振膜
-            let box = new THREE.Mesh(new THREE.BoxGeometry(1.6, 2.4, 1.2), new THREE.MeshStandardMaterial({ color: 0x1f2937, roughness: 0.8 }));
-            box.position.y = 1.2; box.castShadow = true; box.receiveShadow = true;
-
-            // 低音炮外圈包边 (TorusGeometry 圆环)
-            let wooferRim = new THREE.Mesh(new THREE.TorusGeometry(0.45, 0.05, 16, 32), new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.5 }));
-            wooferRim.position.set(0, 0.8, 0.61);
-
-            // 低音炮振膜 (Cone 凹陷锥体)
-            let wooferMembrane = new THREE.Mesh(new THREE.ConeGeometry(0.45, 0.2, 32), new THREE.MeshStandardMaterial({ color: 0x111111, roughness: 0.6 }));
-            wooferMembrane.rotation.x = -Math.PI / 2; // 让锥尖朝向音箱内部，形成凹陷感
-            wooferMembrane.position.set(0, 0.8, 0.55);
-
-            // 振膜防尘盖 (Sphere)
-            let wooferCap = new THREE.Mesh(new THREE.SphereGeometry(0.15, 16, 16), new THREE.MeshStandardMaterial({ color: 0x222222, roughness: 0.4 }));
-            wooferCap.position.set(0, 0.1, 0);
-            wooferMembrane.add(wooferCap); // 挂载到振膜上，随振膜一起震动
-
-            // 高音单元
-            let tweeterRim = new THREE.Mesh(new THREE.TorusGeometry(0.18, 0.03, 16, 32), new THREE.MeshStandardMaterial({ color: 0x475569 }));
-            tweeterRim.position.set(0, 1.8, 0.61);
-            let tweeterMembrane = new THREE.Mesh(new THREE.SphereGeometry(0.18, 32, 32), new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.4 }));
-            tweeterMembrane.scale.z = 0.3;
-            tweeterMembrane.position.set(0, 1.8, 0.58);
-
-            group.add(box, wooferRim, wooferMembrane, tweeterRim, tweeterMembrane);
-            // 绑定振膜给震动引擎使用
-            group.userData.wooferMembrane = wooferMembrane;
-
-        } else if (id === 'smart_msg') {
-            const canvas = document.createElement('canvas');
-            canvas.width = 64; canvas.height = 64;
-            const ctx = canvas.getContext('2d');
-            ctx.fillStyle = '#c87e4f'; ctx.fillRect(0,0,64,64);
-            ctx.fillStyle = '#3a2618'; ctx.fillRect(0,0,64,4); ctx.fillRect(0,60,64,4); ctx.fillRect(0,0,4,64); ctx.fillRect(60,0,4,64);
-            ctx.fillStyle = '#6b4a31'; ctx.fillRect(20,20,24,24);
-            for(let i=0; i<30; i++) { ctx.fillStyle=Math.random()>0.5?'#e8a071':'#8c5836'; ctx.fillRect(Math.random()*60, Math.random()*60, 4, 4); }
-            const tex = new THREE.CanvasTexture(canvas);
-            tex.magFilter = THREE.NearestFilter;
-            let block = new THREE.Mesh(new THREE.BoxGeometry(1.8, 1.8, 1.8), new THREE.MeshStandardMaterial({ map: tex }));
-            block.position.y = 0.9; block.castShadow = true; block.receiveShadow = true;
-            group.add(block);
-
-        } else if (id === 'smart_kb') {
-            let board = new THREE.Mesh(new THREE.BoxGeometry(1.8, 0.1, 0.6), new THREE.MeshStandardMaterial({ color: 0xf8fafc }));
-            board.position.y = 0.05; board.castShadow = true;
-            for(let i=0; i<4; i++) {
-                for(let j=0; j<12; j++) {
-                    let key = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.05, 0.1), new THREE.MeshStandardMaterial({ color: 0xe2e8f0 }));
-                    key.position.set(-0.75 + j*0.13, 0.1, -0.2 + i*0.13);
-                    group.add(key);
-                }
-            }
-            group.add(board);
-
-        } else if (id === 'smart_mouse') {
-            const canvas = document.createElement('canvas');
-            canvas.width = 64; canvas.height = 64;
-            const ctx = canvas.getContext('2d');
-            ctx.fillStyle = '#64748b'; ctx.fillRect(0,0,64,64);
-            ctx.fillStyle = '#475569';
-            for(let i=0; i<100; i++) ctx.fillRect(Math.random()*64, Math.random()*64, 4, 4);
-            const tex = new THREE.CanvasTexture(canvas);
-
-            // 【核心修复】：在这里加上 THREE. 补全引用！
-            tex.magFilter = THREE.NearestFilter;
-
-            let pad = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.02, 1.2), new THREE.MeshStandardMaterial({ map: tex }));
-            pad.position.set(0, 0.01, 0); pad.receiveShadow = true;
-
-            let mouseBody = new THREE.Mesh(new THREE.BoxGeometry(0.25, 0.15, 0.4), new THREE.MeshStandardMaterial({ color: 0xffffff }));
-            mouseBody.position.set(0, 0.08, 0); mouseBody.castShadow = true;
-
-            let wheel = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.06, 0.06), new THREE.MeshStandardMaterial({ color: 0x111111 }));
-            wheel.position.set(0, 0.16, -0.1);
-
-            group.add(pad, mouseBody, wheel);
-        }
-    }
-
-    group.updateMatrixWorld();
-    let bbox = new THREE.Box3().setFromObject(group);
-    let bottomY = bbox.min.y;
-    let centerOffset = new THREE.Vector3();
-    bbox.getCenter(centerOffset);
-
-    group.children.forEach(c => {
-        c.position.x -= centerOffset.x;
-        c.position.z -= centerOffset.z;
-        c.position.y -= bottomY;
-    });
-
-    if (restoreData) {
-        group.position.fromArray(restoreData.pos);
-        group.rotation.fromArray(restoreData.rot);
-        group.scale.fromArray(restoreData.scale);
-    } else {
-        group.position.set(0, 0, 0);
-    }
-
-    csObjects.push(group);
-    csScene.add(group);
-    if (id === 'smart_speaker') csReconcileSpeakers();
-
-    if (!restoreData) {
-        csTransformCtrl.attach(group);
-        csSelectedObject = group;
-        pushCsHistory({ type: 'add', obj: group });
-        updateInfoCardValues();
-    }
-
-    updateCsLighting();
-    saveCsConfig();
-}
-
-// ==================== 卡片参数联动 ====================
-function setCsTransformMode(mode) {
-    csTransformCtrl.setMode(mode);
-    document.getElementById('cs-transform-segment').style.setProperty('--index', mode === 'rotate' ? 1 : 0);
-    document.getElementById('cs-btn-translate').setAttribute('aria-pressed', String(mode === 'translate'));
-    document.getElementById('cs-btn-rotate').setAttribute('aria-pressed', String(mode === 'rotate'));
-}
-
-function updateInfoCardValues() {
-    if (!csSelectedObject) return;
-
-    document.getElementById('cs-pos-x').value = csSelectedObject.position.x.toFixed(1);
-    document.getElementById('cs-pos-y').value = csSelectedObject.position.y.toFixed(1);
-    document.getElementById('cs-pos-z').value = csSelectedObject.position.z.toFixed(1);
-    document.getElementById('cs-rot-x').value = THREE.MathUtils.radToDeg(csSelectedObject.rotation.x).toFixed(0);
-    document.getElementById('cs-rot-y').value = THREE.MathUtils.radToDeg(csSelectedObject.rotation.y).toFixed(0);
-    document.getElementById('cs-rot-z').value = THREE.MathUtils.radToDeg(csSelectedObject.rotation.z).toFixed(0);
-
-    document.getElementById('cs-scale-val').value = csSelectedObject.scale.x.toFixed(1);
-
-    if (csSelectedObject.userData && csSelectedObject.userData.isLamp) {
-        document.getElementById('cs-lamp-label').style.display = 'block';
-        document.getElementById('cs-lamp-val').style.display = 'block';
-        document.getElementById('cs-lamp-val').value = csSelectedObject.userData.lightObj.intensity.toFixed(1);
-    } else {
-        document.getElementById('cs-lamp-label').style.display = 'none';
-        document.getElementById('cs-lamp-val').style.display = 'none';
-    }
-
-    updateInfoCardPos();
-    document.getElementById('cs-info-card').style.display = 'block';
-}
-
-function updateInfoCardPos() {
-    if (!csSelectedObject || !document.getElementById('cs-info-card')) return;
-    const pos = csSelectedObject.position.clone().project(csCamera);
-    const viewport = csViewport();
-    const x = (pos.x * 0.5 + 0.5) * viewport.width;
-    const y = viewport.top + (pos.y * -0.5 + 0.5) * viewport.height;
-
-    const card = document.getElementById('cs-info-card');
-    card.style.left = (x + 100) + 'px';
-    card.style.top = (y - 120) + 'px';
-}
-
-function hideInfoCard() {
-    document.getElementById('cs-info-card').style.display = 'none';
-}
-
-function initInfoCardListeners() {
-    const bindAttr = (id, callback) => {
-        document.getElementById(id).addEventListener('change', function() {
-            if (!csSelectedObject) return;
-            pushCsHistory({ type: 'transform', obj: csSelectedObject, oldPos: csSelectedObject.position.clone(), oldRot: csSelectedObject.rotation.clone(), oldScale: csSelectedObject.scale.clone() });
-            callback(parseFloat(this.value));
-            saveCsConfig();
-        });
-    };
-
-    bindAttr('cs-pos-x', val => csSelectedObject.position.x = val);
-    bindAttr('cs-pos-y', val => csSelectedObject.position.y = val);
-    bindAttr('cs-pos-z', val => csSelectedObject.position.z = val);
-    bindAttr('cs-rot-x', val => csSelectedObject.rotation.x = THREE.MathUtils.degToRad(val));
-    bindAttr('cs-rot-y', val => csSelectedObject.rotation.y = THREE.MathUtils.degToRad(val));
-    bindAttr('cs-rot-z', val => csSelectedObject.rotation.z = THREE.MathUtils.degToRad(val));
-    bindAttr('cs-scale-val', val => csSelectedObject.scale.set(val, val, val));
-
-    bindAttr('cs-lamp-val', val => {
-        if (csSelectedObject.userData && csSelectedObject.userData.isLamp) {
-            csSelectedObject.userData.lightObj.intensity = val;
-            csSelectedObject.userData.lightObj.distance = val * 25 + 15;
-            saveCsConfig();
-        }
-    });
-}
-
-// ==================== 电脑屏幕开机动画与控制逻辑 ====================
-
-// 【4K超清画板】：匹配你的原图精度
-let tvCanvas = null;
-let tvCtx = null;
-let tvTexture = null;
-function initCsTvTexture() {
-    if (tvTexture) return;
-    tvCanvas = document.createElement('canvas');
-    tvCanvas.width = 2048;
-    tvCanvas.height = 1024;
-    tvCtx = tvCanvas.getContext('2d');
-    tvTexture = new THREE.CanvasTexture(tvCanvas);
-    tvTexture.minFilter = THREE.LinearFilter;
-    tvTexture.magFilter = THREE.LinearFilter;
-    tvTexture.anisotropy = 16;
-}
-
-function toggleCsTv(isOn) {
-    if (csInteractObject && csInteractObject.userData.id === 'smart_tv') {
-        const tvObject = csInteractObject;
-        csInteractObject.userData.isTvOn = isOn;
-        const screen = csInteractObject.userData.screenMesh;
-
-        if (isOn) {
-            // 【核心修复】：点开机的瞬间，立刻用纯黑填满画布并推给显卡，杜绝白屏！
-            tvCtx.fillStyle = '#050505';
-            tvCtx.fillRect(0, 0, tvCanvas.width, tvCanvas.height);
-            tvTexture.needsUpdate = true;
-
-            // 图片加载好之后的真正绘制逻辑
-            const drawLogo = (img) => {
-                if (!tvObject.userData.isTvOn || !csObjects.includes(tvObject)) return;
-                tvCtx.fillStyle = '#050505';
-                tvCtx.fillRect(0, 0, tvCanvas.width, tvCanvas.height);
-
-                // 放大 Logo 尺寸
-                const logoSize = 600;
-                tvCtx.drawImage(img, (tvCanvas.width - logoSize) / 2, (tvCanvas.height - logoSize) / 2, logoSize, logoSize);
-                tvTexture.needsUpdate = true; // 提交给 GPU 渲染
-            };
-
-            const img = new Image();
-            img.src = 'image/PuffPi.jpg'; // 更新为你要求的正确文件名
-            img.onload = () => drawLogo(img);
-
-            // 开机屏幕材质
-            screen.material = new THREE.MeshStandardMaterial({
-                map: tvTexture,
-                color: 0xffffff, // 底色必须留白，但在加载出图片前被纯黑画布遮挡，所以呈现出黑屏效果
-                emissive: 0x111111, // 微弱背光
-                roughness: 0.5,
-                metalness: 0.1
-            });
-
-        } else {
-            // 关机屏幕材质
-            screen.material = new THREE.MeshStandardMaterial({
-                color: 0x050505,
-                emissive: 0x000000,
-                roughness: 0.05,
-                metalness: 0.9
-            });
-        }
-        saveCsConfig();
-        hideInteractCards(true);
-    }
-}
-
 // Local practice totals for the selected NB Timer event.
 const timerDailyStats={period:'day',date:null,key:null};
 let timerDailyRenderTimer=0;
@@ -10401,6 +8871,35 @@ function openTimerDailyStats(){cancelTimerDailyRender();timerDailyAggregateCache
 function closeTimerDailyStats(){cancelTimerDailyRender();document.getElementById('timer-daily-chart').removeAttribute('aria-busy');document.getElementById('timer-daily-overlay').hidden=true;}
 function setTimerDailyPeriod(period){if(!['day','month','year'].includes(period))return;timerDailyStats.period=period;timerDailyStats.date=timerDailyStart(new Date(),period);syncTimerDailyTabs();cancelTimerDailyRender();document.getElementById('timer-daily-chart').setAttribute('aria-busy','true');timerDailyRenderTimer=setTimeout(()=>{timerDailyRenderTimer=0;if(!document.getElementById('timer-daily-overlay').hidden)renderTimerDailyStats();},220);}
 function moveTimerDailyPeriod(direction){const state=timerDailyStats,date=new Date(state.date);if(state.period==='day')date.setDate(date.getDate()+direction);else if(state.period==='month')date.setMonth(date.getMonth()+direction);else date.setFullYear(date.getFullYear()+direction);const floor=new Date(1974,0,1),ceiling=timerDailyStart(new Date(),state.period);if(date<floor||date>ceiling)return;state.date=date;renderTimerDailyStats();}
+
+function layoutTimerDailyTimeLabels(labels, spacing, axisY, canvasHeight) {
+    const bounds = labels.map(label => label.getBBox());
+    const maxWidth = Math.max(...bounds.map(box => box.width));
+    const maxHeight = Math.max(...bounds.map(box => box.height));
+    const gap = 2;
+    // In the rotated text coordinates, either axis can provide the needed separation.
+    if (spacing >= maxWidth + gap) return;
+
+    const layout = [25, 35].map(angle => {
+        const radians = angle * Math.PI / 180;
+        const cos = Math.cos(radians), sin = Math.sin(radians);
+        return { angle, distance: Math.min((maxWidth + gap) / cos, (maxHeight + gap) / sin), height: maxWidth * sin + maxHeight * cos };
+    }).find(option => spacing >= option.distance && axisY + 8 + option.height <= canvasHeight);
+    if (!layout) {
+        const stride = Math.ceil((maxWidth + gap) / spacing);
+        labels.forEach((label, index) => { if (index % stride !== 0) label.remove(); });
+        return;
+    }
+
+    const targetY = axisY + 8 + layout.height / 2;
+    labels.forEach((label, index) => {
+        const box = bounds[index];
+        const centerX = box.x + box.width / 2;
+        const centerY = box.y + box.height / 2;
+        label.setAttribute('transform', `translate(0 ${targetY - centerY}) rotate(${-layout.angle} ${centerX} ${centerY})`);
+    });
+}
+
 function renderTimerDailyStats(){
     cancelTimerDailyRender();document.getElementById('timer-daily-chart').removeAttribute('aria-busy');
     const state=timerDailyStats,floor=new Date(1974,0,1),now=timerDailyStart(new Date(),state.period);state.date=timerDailyStart(state.date||now,state.period);if(state.date<floor)state.date=floor;if(state.date>now)state.date=now;
@@ -10412,13 +8911,40 @@ function renderTimerDailyStats(){
     document.getElementById('timer-daily-prev').disabled=stats.start<=floor;document.getElementById('timer-daily-next').disabled=stats.start>=now;
     syncTimerDailyTabs();
     document.getElementById('timer-daily-count').textContent=stats.valid+'/'+stats.total;document.getElementById('timer-daily-mean').textContent=stats.mean===null?'N/A':formatNbTimerOutput(stats.mean);document.getElementById('timer-daily-best').textContent=stats.best===null?'-':formatNbTimerOutput(stats.best);document.getElementById('timer-daily-worst').textContent=stats.worst===null?'-':formatNbTimerOutput(stats.worst);
-    const ns='http://www.w3.org/2000/svg',canvasWidth=Math.max(280,document.getElementById('timer-daily-chart').clientWidth),svg=document.createElementNS(ns,'svg');svg.setAttribute('viewBox','0 0 '+canvasWidth+' 248');svg.setAttribute('role','img');svg.setAttribute('aria-label','各时间段复原次数，总计 '+stats.total+' 次');let selected=null;const clearCount=()=>{svg.querySelectorAll('.daily-count-tip').forEach(node=>node.remove());svg.querySelectorAll('.daily-bar.active').forEach(node=>node.classList.remove('active'));selected=null;};svg.addEventListener('click',clearCount);
+    const chart = document.getElementById('timer-daily-chart');
+    const touch = timerTouchLayout.matches;
+    const canvasHeight = 248;
+    const chartWidth = Math.max(280, chart.clientWidth);
+    const y=18,height=190,maximum=Math.max(1,...stats.bins),step=Math.max(1,Math.ceil((maximum/0.88)/4)),top=step*4;
+    const labelWidth = String(top).length * 7;
+    let canvasWidth = chartWidth;
+    let labelGap = 9;
+    let x = Math.max(28, labelWidth + 10);
+    let right = canvasWidth - 10;
+    if (touch) {
+        const bounds = chart.getBoundingClientRect();
+        canvasWidth = bounds.width * canvasHeight / bounds.height;
+        labelGap = 5;
+        x = 30;
+        right = canvasWidth - 8;
+    }
+    const width = right - x;
+    const unit = width / stats.bins.length;
+    const ns='http://www.w3.org/2000/svg',svg=document.createElementNS(ns,'svg');svg.setAttribute('viewBox',`0 0 ${canvasWidth} ${canvasHeight}`);svg.setAttribute('role','img');svg.setAttribute('aria-label','各时间段复原次数，总计 '+stats.total+' 次');let selected=null;const clearCount=()=>{svg.querySelectorAll('.daily-count-tip').forEach(node=>node.remove());svg.querySelectorAll('.daily-bar.active').forEach(node=>node.classList.remove('active'));selected=null;};svg.addEventListener('click',clearCount);
     function element(tag,attributes,text){const node=document.createElementNS(ns,tag);for(const [name,value]of Object.entries(attributes))node.setAttribute(name,value);if(text!==undefined)node.textContent=text;svg.append(node);return node;}
-    const y=18,height=190,maximum=Math.max(1,...stats.bins),step=Math.max(1,Math.ceil((maximum/0.88)/4)),top=step*4,x=Math.max(28,String(top).length*7+10),width=canvasWidth-x-10,unit=width/stats.bins.length;
-    for(let tick=0;tick<=4;tick++){const py=y+height-tick/4*height;element('line',{x1:x,y1:py,x2:x+width,y2:py,class:'daily-grid'});element('text',{x:x-9,y:py+4,'text-anchor':'end',class:'daily-axis'},String(tick*step));}
+    for(let tick=0;tick<=4;tick++){const py=y+height-tick/4*height;element('line',{x1:x,y1:py,x2:right,y2:py,class:'daily-grid'});element('text',{x:x-labelGap,y:py+4,'text-anchor':'end',class:'daily-axis'},String(tick*step));}
     stats.bins.forEach((count,index)=>{if(!count)return;const barHeight=count/top*height;const rect=element('rect',{x:x+index*unit+unit*.16,y:y+height-barHeight,width:unit*.68,height:barHeight,rx:Math.min(4,unit*.1),class:'daily-bar','data-count':count});const title=document.createElementNS(ns,'title');const slot=state.period==='day'?index+' - '+(index+1)+' 时':state.period==='month'?(index+1)+' 日':(index+1)+' 月';title.textContent=slot+'：'+count+' 次';rect.append(title);rect.setAttribute('role','button');rect.setAttribute('tabindex','0');rect.setAttribute('aria-label',title.textContent);const select=event=>{event.stopPropagation();const wasSelected=selected===index;clearCount();if(wasSelected)return;selected=index;rect.classList.add('active');element('text',{x:x+index*unit+unit*.5,y:y+height-barHeight-7,'text-anchor':'middle',class:'daily-count-tip'},String(count));};rect.addEventListener('click',select);rect.addEventListener('keydown',event=>{if(event.key==='Enter'||event.key===' '){event.preventDefault();select(event);}});});
-    const ticks=state.period==='day'?Array.from({length:25},(_,i)=>i):Array.from({length:stats.bins.length},(_,i)=>i+1);for(const tick of ticks){const px=state.period==='day'?x+tick*unit:x+(tick-.5)*unit;element('line',{x1:px,y1:y+height,x2:px,y2:y+height+4,class:'daily-grid'});const show=state.period==='day'?tick%4===0:state.period==='month'?tick===1||tick===stats.bins.length||tick%5===0:canvasWidth>=420||tick===12||tick%2===1;if(show)element('text',{x:px,y:y+height+23,'text-anchor':'middle',class:'daily-axis'},state.period==='year'?tick+'月':String(tick));}
-    const chart=document.getElementById('timer-daily-chart');chart.replaceChildren(svg);document.getElementById('timer-daily-overlay').onclick=event=>{clearCount();if(event.target===event.currentTarget)closeTimerDailyStats();};
+    const ticks=state.period==='day'?Array.from({length:25},(_,i)=>i):Array.from({length:stats.bins.length},(_,i)=>i+1);
+    const timeLabels = [];
+    for (const tick of ticks) {
+        const px = state.period === 'day' ? x + tick * unit : x + (tick - .5) * unit;
+        element('line', {x1:px,y1:y+height,x2:px,y2:y+height+4,class:'daily-grid'});
+        const show = state.period === 'day' ? tick % 4 === 0 : state.period === 'month' ? tick === 1 || tick === stats.bins.length || tick % 5 === 0 : chartWidth >= 420 || tick === 12 || tick % 2 === 1;
+        if (touch || show) timeLabels.push(element('text', {x:px,y:y+height+23,'text-anchor':'middle',class:'daily-axis'}, state.period === 'year' ? tick + '月' : String(tick)));
+    }
+    chart.replaceChildren(svg);
+    if (touch) layoutTimerDailyTimeLabels(timeLabels, unit, y + height, canvasHeight);
+    document.getElementById('timer-daily-overlay').onclick=event=>{clearCount();if(event.target===event.currentTarget)closeTimerDailyStats();};
 }
 
 window.addEventListener('resize',()=>{if(!document.getElementById('timer-daily-overlay')?.hidden&&timerDailyStats.date)renderTimerDailyStats();});
@@ -10694,12 +9220,137 @@ function setInspectionVoiceRate(value){const rate=Number(value);if(!Number.isFin
 document.addEventListener('keydown',event=>{const popup=document.getElementById('timer-event-popup');if(popup?.style.display!=='flex'||event.target.closest?.('.global-nav-header'))return;if(event.key==='Escape'){if(!document.getElementById('timer-practice-panel').hidden){void closeTimerPracticePanel();}else closeTimerEventPopup();event.preventDefault();event.stopImmediatePropagation();}else if(!popup.contains(event.target)){event.preventDefault();event.stopImmediatePropagation();}},true);
 
 
-let directoryWorker=null,directoryPage=0,directoryPages=1,directorySequence=0,directoryCountries=[];
-async function loadPlayerDirectory(){await new Promise(r=>requestAnimationFrame(()=>setTimeout(r,0)));return renderPlayerDirectory(0);}
-function renderPlayerDirectory(page=0){
- if(!document.getElementById('search-page').classList.contains('active'))return;
- if(!directoryWorker){directoryWorker=new Worker('player_directory_worker.js?v=1.56.9');directoryWorker.onmessage=({data:d})=>{if(d.id!==directorySequence)return;if(d.error){document.getElementById('directory-count').textContent='读取失败，点击搜索重试';return;}if(d.countries)directoryCountries=d.countries;directoryPage=d.page;directoryPages=d.pages;const body=document.getElementById('directory-rows');body.replaceChildren();for(const row of d.rows){const tr=body.insertRow();const name=tr.insertCell(),link=document.createElement('button');link.className='directory-person-name';link.textContent=formatName(row[0]);link.onclick=()=>{document.getElementById('search-input').value=row[1];void performSearch();};name.append(link);for(const value of [row[1],getCountryName(row[2]),({m:'男',f:'女'})[row[3]]||'—'])tr.insertCell().textContent=value;}if(!d.rows.length){const td=body.insertRow().insertCell();td.colSpan=4;td.textContent='暂无符合条件的选手';}document.getElementById('directory-count').textContent='选手列表 · '+d.total.toLocaleString()+' 人';document.querySelector('.directory-pages').innerHTML=renderCompactPager(d.page+1,d.pages,'goDirectoryPage','openDirectoryPagePicker');};directoryWorker.onerror=()=>{document.getElementById('directory-count').textContent='读取失败，点击搜索重试';directoryWorker.terminate();directoryWorker=null;};}
- document.getElementById('directory-count').textContent='正在载入选手…';directoryWorker.postMessage({id:++directorySequence,page,name:document.getElementById('directory-name').value.trim().toLowerCase(),country:document.getElementById('directory-country').value,gender:document.getElementById('directory-gender').value,meta:!directoryCountries.length});
+let directoryWorker = null, directoryPage = 0, directoryPages = 1, directorySequence = 0, directoryCountries = [];
+let directoryRequest = null;
+
+async function loadPlayerDirectory() {
+    await new Promise(resolve => requestAnimationFrame(() => setTimeout(resolve, 0)));
+    renderPlayerDirectory(0);
+}
+
+function isCurrentDirectoryRequest(request) {
+    return !!request && request === directoryRequest && document.getElementById('search-page').classList.contains('active');
+}
+
+function displayDirectoryRecords({ rows, total, page, pages }, label, emptyMessage = '暂无符合条件的选手') {
+    directoryPage = page;
+    directoryPages = pages;
+    const body = document.getElementById('directory-rows');
+    body.replaceChildren();
+    for (const [name, id, country, gender] of rows) {
+        const tr = body.insertRow();
+        const link = document.createElement('button');
+        link.type = 'button';
+        link.className = 'directory-person-name';
+        link.textContent = formatName(name);
+        link.onclick = () => {
+            document.getElementById('search-input').value = id;
+            void performSearch();
+        };
+        tr.insertCell().append(link);
+        for (const value of [id, country ? getCountryName(country) : '—', ({ m: '男', f: '女' })[gender] || '—']) {
+            tr.insertCell().textContent = value;
+        }
+    }
+    if (!rows.length) {
+        const cell = body.insertRow().insertCell();
+        cell.colSpan = 4;
+        cell.textContent = emptyMessage;
+    }
+    document.getElementById('directory-count').textContent = label + ' · ' + total.toLocaleString() + ' 人';
+    document.querySelector('.directory-pages').innerHTML = renderCompactPager(page + 1, pages, 'goDirectoryPage', 'openDirectoryPagePicker');
+}
+
+function directoryPersonRows(people, request) {
+    const regionCountries = new Set(directoryCountries.filter(row => '@' + row[2] === request.country).map(row => row[0]));
+    return people.filter(person => person?.name && person.wca_id
+        && (person.name + ' ' + person.wca_id).toLowerCase().includes(request.name)
+        && (!request.gender || person.gender === request.gender)
+        && (!request.country || (request.country.startsWith('@')
+            ? regionCountries.has(person.country_iso2) : person.country_iso2 === request.country)))
+        .map(person => [person.name, person.wca_id, person.country_iso2, person.gender]);
+}
+
+function displayDirectoryFallback(rows, request, label, emptyMessage) {
+    const perPage = 50;
+    const pages = Math.max(1, Math.ceil(rows.length / perPage));
+    const page = Math.max(0, Math.min(request.page, pages - 1));
+    displayDirectoryRecords({ rows: rows.slice(page * perPage, (page + 1) * perPage), total: rows.length, page, pages }, label, emptyMessage);
+}
+
+function localDirectoryPeople() {
+    return allCubersData.map(entry => entry?.person);
+}
+
+async function recoverDirectorySearch(request) {
+    if (!isCurrentDirectoryRequest(request)) return;
+    await ensureLocalPlayers().catch(() => {});
+    if (!isCurrentDirectoryRequest(request)) return;
+    const local = directoryPersonRows(localDirectoryPeople(), request);
+    displayDirectoryFallback(local, request, '宁波选手', '全站名单暂不可用，可输入姓名或 WCA ID 搜索');
+    if (local.length || !request.name) return;
+
+    const count = document.getElementById('directory-count');
+    count.textContent = '正在查询 WCA 成绩…';
+    try {
+        const id = /^\d{4}[a-z]{4}\d{2}$/.test(request.name) ? request.name.toUpperCase() : null;
+        const data = await fetchWcaPerson(id ? '/' + id : '?q=' + encodeURIComponent(request.name));
+        if (!isCurrentDirectoryRequest(request)) return;
+        const matches = id ? (data ? [data] : []) : Array.isArray(data) ? data : (data?.persons || data?.items || data?.results || []);
+        const rows = directoryPersonRows(matches.map(entry => entry.person || entry), request);
+        displayDirectoryFallback(rows, request, 'WCA 选手', '暂无符合条件的选手');
+    } catch {
+        if (isCurrentDirectoryRequest(request)) count.textContent = 'WCA 查询暂不可用，请稍后重试';
+    }
+}
+
+function renderPlayerDirectory(page = 0) {
+    if (!document.getElementById('search-page').classList.contains('active')) return;
+    const request = directoryRequest = {
+        id: ++directorySequence,
+        page,
+        name: document.getElementById('directory-name').value.trim().toLowerCase(),
+        country: document.getElementById('directory-country').value,
+        gender: document.getElementById('directory-gender').value,
+        meta: !directoryCountries.length
+    };
+    const local = request.name ? directoryPersonRows(localDirectoryPeople(), request) : [];
+    if (local.length) {
+        displayDirectoryFallback(local, request, '宁波选手', '');
+    } else {
+        document.getElementById('directory-count').textContent = '正在载入选手…';
+    }
+
+    try {
+        if (!directoryWorker) {
+            directoryWorker = new Worker('player_directory_worker.js?v=1.75.17');
+            directoryWorker.onmessage = ({ data }) => {
+                const current = directoryRequest;
+                if (data.id !== current?.id || !isCurrentDirectoryRequest(current)) return;
+                if (data.error) {
+                    void recoverDirectorySearch(current);
+                    return;
+                }
+                if (data.countries) directoryCountries = data.countries;
+                if (!data.total && current.name) {
+                    const local = directoryPersonRows(localDirectoryPeople(), current);
+                    if (local.length) {
+                        displayDirectoryFallback(local, current, '宁波选手', '');
+                        return;
+                    }
+                }
+                displayDirectoryRecords(data, '选手列表');
+            };
+            directoryWorker.onerror = () => {
+                directoryWorker.terminate();
+                directoryWorker = null;
+                void recoverDirectorySearch(directoryRequest);
+            };
+        }
+        directoryWorker.postMessage(request);
+    } catch {
+        void recoverDirectorySearch(request);
+    }
 }
 function goDirectoryPage(page){renderPlayerDirectory(page-1);}
 function openDirectoryPagePicker(){openSharedPagePicker(directoryPages,directoryPage+1,goDirectoryPage);}
@@ -10709,7 +9360,7 @@ function openDirectoryFilter(type){
  document.getElementById('directory-gender-menu')?.remove();
  const dialog=document.createElement('div');dialog.id='directory-filter-dialog';dialog.setAttribute('role','region');document.getElementById('directory-filters').append(dialog);dialog.close=()=>dialog.remove();
  dialog.replaceChildren();const list=document.createElement('div');list.className='directory-filter-options';
- const regions=[['Asia','亚洲'],['Europe','欧洲'],['Africa','非洲'],['North America','北美洲'],['South America','南美洲'],['Oceania','大洋洲'],['Antarctica','南极洲']];const options=type==='gender'?[['','全部'],['m','男'],['f','女']]:[['','世界'],...regions.map(([k,v])=>['@'+k,v]),...directoryCountries.filter(r=>/^[A-Z]{2}$/.test(r[0])&&!/^Multiple Countries/i.test(r[1])).slice().sort((a,b)=>a[1].localeCompare(b[1],'en')).map(r=>[r[0],getCountryName(r[0])===r[0]?(new Intl.DisplayNames(['zh-CN'],{type:'region'}).of(r[0])||r[1]):getCountryName(r[0])])];for(const [index,[value,label]] of options.entries()){if(type==='country'&&(index===1||index===8)){const divider=document.createElement('hr');list.append(divider);}const button=document.createElement('button');button.type='button';button.textContent=label;button.classList.toggle('active',document.getElementById('directory-'+type).value===value);button.onclick=()=>{document.getElementById('directory-'+type).value=value;document.getElementById('directory-'+type+'-button').querySelector('span').textContent=label;dialog.close();};list.append(button);}if(type==='country'){const search=document.createElement('input');search.type='search';search.placeholder='输入国家或地区名称';search.className='directory-region-search';search.setAttribute('aria-label','搜索国家或地区');const applySearch=()=>{const query=search.value.trim().toLowerCase();for(const button of list.querySelectorAll('button'))button.hidden=!button.textContent.toLowerCase().includes(query);for(const line of list.querySelectorAll('hr'))line.hidden=!!query;};const form=document.createElement('div');form.className='directory-region-form';search.addEventListener('keydown',e=>{if(e.key==='Enter')e.preventDefault();});search.addEventListener('input',applySearch);form.append(search);dialog.append(form);}dialog.append(list);const anchor=document.getElementById('directory-country-button').getBoundingClientRect(),parent=document.getElementById('directory-filters').getBoundingClientRect();dialog.style.left=(anchor.left-parent.left)+'px';dialog.style.width=anchor.width+'px';dialog.style.top=(anchor.bottom-parent.top+6)+'px';dialog.style.maxHeight=Math.max(160,innerHeight-anchor.bottom-20)+'px';
+ const regions=[['Asia','亚洲'],['Europe','欧洲'],['Africa','非洲'],['North America','北美洲'],['South America','南美洲'],['Oceania','大洋洲'],['Antarctica','南极洲']];const options=type==='gender'?[['','全部'],['m','男'],['f','女']]:[['','世界'],...regions.map(([k,v])=>['@'+k,v]),...directoryCountries.filter(r=>/^[A-Z]{2}$/.test(r[0])&&!/^Multiple Countries/i.test(r[1])).slice().sort((a,b)=>a[1].localeCompare(b[1],'en')).map(r=>[r[0],getCountryName(r[0])===r[0]?(new Intl.DisplayNames(['zh-CN'],{type:'region'}).of(r[0])||r[1]):getCountryName(r[0])])];for(const [index,[value,label]] of options.entries()){if(type==='country'&&(index===1||index===8)){const divider=document.createElement('hr');list.append(divider);}const button=document.createElement('button');button.type='button';button.textContent=label;button.classList.toggle('active',document.getElementById('directory-'+type).value===value);button.onclick=()=>{document.getElementById('directory-'+type).value=value;document.getElementById('directory-'+type+'-button').querySelector('span').textContent=label;dialog.close();};list.append(button);}if(type==='country'){const search=document.createElement('input');search.type='search';search.placeholder='输入地区';search.className='directory-region-search';search.setAttribute('aria-label','输入地区');const applySearch=()=>{const query=search.value.trim().toLowerCase();for(const button of list.querySelectorAll('button'))button.hidden=!button.textContent.toLowerCase().includes(query);for(const line of list.querySelectorAll('hr'))line.hidden=!!query;};const form=document.createElement('div');form.className='directory-region-form';search.addEventListener('keydown',e=>{if(e.key==='Enter')e.preventDefault();});search.addEventListener('input',applySearch);form.append(search);dialog.append(form);}dialog.append(list);const anchor=document.getElementById('directory-country-button').getBoundingClientRect(),parent=document.getElementById('directory-filters').getBoundingClientRect();dialog.style.left=(anchor.left-parent.left)+'px';dialog.style.width=anchor.width+'px';dialog.style.top=(anchor.bottom-parent.top+6)+'px';dialog.style.maxHeight=Math.max(160,innerHeight-anchor.bottom-20)+'px';
 }
 
 let directoryPK=false;

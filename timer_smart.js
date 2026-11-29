@@ -1165,8 +1165,7 @@ function finishTimerSmartSolve(stamp,aborted=false){
     document.getElementById('timer-smart-result-tps').textContent=result.tps;
     document.getElementById('timer-smart-result-pause').textContent=result.pausePercent+'%';
     if(typeof timerHistoryData!=='undefined'){
-        const key='smart-333';if(!timerHistoryData[key])timerHistoryData[key]=[];
-        timerHistoryData[key].unshift(attempt.record);
+        addNbTimerSolve(attempt.record, 'smart-333');
         recalculateSessionStats();saveTimerData();
     }
     renderTimerSmartScramble();
