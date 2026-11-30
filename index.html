@@ -18,11 +18,11 @@
     <link rel="dns-prefetch" href="//aizchgrmejdqwpvpxxui.supabase.co">
     <title>CUBE SPACE</title>
     <link rel="stylesheet" href="https://cdn.cubing.net/v0/css/@cubing/icons/css" media="print" onload="this.media='all'">
-    <link rel="stylesheet" href="style.css?v=1.81.0">
-    <link rel="stylesheet" href="cube_explorer.css?v=1.60.0">
-    <link rel="stylesheet" href="formulas/formula_pages.css?v=1.56.16">
-    <link rel="stylesheet" href="analysis.css?v=1.60.0">
-    <link rel="stylesheet" href="my_home/my_home.css?v=1.81.0">
+    <link rel="stylesheet" href="style.css?v=1.82.0-home-colors">
+    <link rel="stylesheet" href="cube_explorer.css?v=1.82.0">
+    <link rel="stylesheet" href="formulas/formula_pages.css?v=1.82.0">
+    <link rel="stylesheet" href="analysis.css?v=1.82.0">
+    <link rel="stylesheet" href="my_home/my_home.css?v=1.82.0">
 </head>
 <body>
 
@@ -48,11 +48,19 @@
         <div class="startup-signature" aria-hidden="true">CUBE SPACE</div>
     </div>
 
-    <div id="pk-modal" style="display:none; position:fixed; top:0; left:0; width:100%; height:100%; background:rgba(0,0,0,0.6); z-index:1000; justify-content:center; align-items:center;">
-        <div class="card" style="width: 320px; max-width: 90%; margin: 0; max-height: 80vh; display: flex; flex-direction: column;">
-            <h3 style="margin-top:0; text-align:center;">请选择选手（<span id="pk-modal-side"></span>）</h3>
-            <div id="pk-modal-list" style="display:flex; flex-direction:column; gap:10px; overflow-y: auto; padding-right: 5px;"></div>
-            <button id="pk-modal-cancel" class="btn btn-outline" style="margin-top:15px; width:100%">取消</button>
+    <div id="pk-lookup-loading" class="pk-lookup-overlay" hidden>
+        <div class="card pk-confirm-card monthly-entry-card pk-lookup-spinner">
+            <div class="monthly-entry-loading">
+                <div class="spinner" aria-hidden="true"></div>
+                <p class="monthly-entry-status" role="status">载入中...</p>
+            </div>
+        </div>
+    </div>
+    <div id="pk-modal" class="pk-lookup-overlay" hidden>
+        <div class="card pk-confirm-card monthly-entry-card pk-player-choice" role="dialog" aria-labelledby="pk-modal-title" tabindex="-1">
+            <h3 id="pk-modal-title">请选择选手（<span id="pk-modal-side"></span>）</h3>
+            <div id="pk-modal-list"></div>
+            <div class="monthly-entry-actions"><button type="button" id="pk-modal-cancel" class="btn btn-outline">取消</button></div>
         </div>
     </div>
 
@@ -515,7 +523,7 @@
             </div>
             <div class="ios-setting-group custom-ui-group">
                 <span>版本号</span>
-                <span style="font-size: 14px; color: var(--text-muted); font-weight: 600;">1.81.0</span>
+                <span style="font-size: 14px; color: var(--text-muted); font-weight: 600;">1.82.0</span>
             </div>
             <div class="ios-setting-group custom-ui-group" style="margin-bottom:0"><span>作者</span><span style="font-size:14px;color:var(--text-muted);font-weight:600">b站@泡芙老师k3</span></div>
         </div>
@@ -608,7 +616,7 @@
     ========================================= -->
 
     <!-- 1. 初次进入强制设置用户名弹窗 -->
-    <div id="monthly-name-modal" style="display:none; position:fixed; top:0; left:0; width:100%; height:100%; background:rgba(0,0,0,0.6); z-index:2600; justify-content:center; align-items:center;">
+    <div id="monthly-name-modal" style="display:none; position:fixed; top:0; left:0; width:100%; height:100%; z-index:2600; justify-content:center; align-items:center;">
         <div class="card pk-confirm-card" style="width: 320px; max-width: 90%; margin: 0; text-align: center;">
             <h3 style="margin-top:0; margin-bottom: 20px;">身份信息设置</h3>
             <div style="text-align: left; margin-bottom: 12px;">
@@ -654,7 +662,7 @@
     </div>
 
     <!-- 3. 中途退出警告弹窗 -->
-    <div id="monthly-exit-modal" style="display:none; position:fixed; top:0; left:0; width:100%; height:100%; background:rgba(0,0,0,0.6); z-index:2600; justify-content:center; align-items:center;">
+    <div id="monthly-exit-modal" style="display:none; position:fixed; top:0; left:0; width:100%; height:100%; z-index:2600; justify-content:center; align-items:center;">
         <div class="card pk-confirm-card monthly-entry-card">
             <h3 style="margin-top:0;">警 告</h3>
             <p style="margin: 20px 0; font-size: 15px; color: var(--text-main); font-weight: 500;">确认退出后，剩余尝试记为 DNS，本月不能再次参加此项目。</p>
@@ -683,7 +691,7 @@
     </div>
 
     <!-- 5. 完赛提示弹窗 -->
-    <div id="monthly-finish-modal" style="display:none; position:fixed; top:0; left:0; width:100%; height:100%; background:rgba(0,0,0,0.6); z-index:2700; justify-content:center; align-items:center;">
+    <div id="monthly-finish-modal" style="display:none; position:fixed; top:0; left:0; width:100%; height:100%; z-index:2700; justify-content:center; align-items:center;">
         <div class="card pk-confirm-card" style="width: 320px; max-width: 90%; margin: 0; text-align: center;">
             <h3 style="margin-top:0;">项目结束通知</h3>
             <p style="margin: 20px 0; font-size: 15px; color: var(--text-main); font-weight: 500;">恭喜完成该项目月赛的全部尝试！</p>
@@ -1941,7 +1949,7 @@
                 <button type="button" data-my-home-action="home" aria-label="回家" title="回到家门口">
                     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 10 9-7 9 7M5 9v11h14V9M10 20v-6h4v6"/></svg>
                 </button>
-                <button type="button" class="my-home-funds-button" data-my-home-action="funds" aria-haspopup="dialog" aria-label="查看资金和计算规则"><span data-my-home-cash>¥—</span></button>
+                <button type="button" class="my-home-funds-button" data-my-home-action="funds" aria-haspopup="dialog" aria-label="查看资产和计算规则"><span data-my-home-cash>¥—</span></button>
             </div>
         </header>
         <div class="my-home-intro">
@@ -1960,9 +1968,13 @@
         </div>
         <div class="my-home-touch" aria-label="触屏探索控制">
             <div class="my-home-stick" aria-label="拖动移动"><span></span></div>
-            <button type="button" class="my-home-jump" aria-label="跳跃">
-                <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4.6" y="4.6" width="14.8" height="14.8" rx="2.4" transform="rotate(45 12 12)"/></svg>
-            </button>
+            <div class="my-home-direction-pad">
+                <button type="button" class="my-home-move-key" data-home-direction="up" aria-label="向前"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10.7 4.8Q12 2.6 13.3 4.8L20.6 17Q22 19.3 19.3 19.3H4.7Q2 19.3 3.4 17Z"/></svg></button>
+                <button type="button" class="my-home-move-key" data-home-direction="left" aria-label="向左"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10.7 4.8Q12 2.6 13.3 4.8L20.6 17Q22 19.3 19.3 19.3H4.7Q2 19.3 3.4 17Z"/></svg></button>
+                <button type="button" class="my-home-move-key" data-home-direction="right" aria-label="向右"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10.7 4.8Q12 2.6 13.3 4.8L20.6 17Q22 19.3 19.3 19.3H4.7Q2 19.3 3.4 17Z"/></svg></button>
+                <button type="button" class="my-home-move-key" data-home-direction="down" aria-label="向后"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10.7 4.8Q12 2.6 13.3 4.8L20.6 17Q22 19.3 19.3 19.3H4.7Q2 19.3 3.4 17Z"/></svg></button>
+            </div>
+            <button type="button" class="my-home-jump" aria-label="跳跃"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4.6" y="4.6" width="14.8" height="14.8" rx="2.4" transform="rotate(45 12 12)"/></svg></button>
         </div>
         <div class="my-home-load-cover">
             <div class="my-home-loading">
@@ -1974,11 +1986,10 @@
             <div class="my-home-help-heading"><h2 id="my-home-settings-title" tabindex="-1" autofocus>家园设置</h2><form method="dialog"><button type="submit" aria-label="关闭家园设置">×</button></form></div>
             <div class="my-home-settings-layout">
                 <nav aria-label="家园设置分类">
-                    <button type="button" data-my-home-settings-tab="lighting" aria-pressed="true">设置</button>
-                    <div class="my-home-help-nav" role="group" aria-label="说明栏目">
-                        <button type="button" data-my-home-settings-tab="help" aria-pressed="false">说明</button>
-                        <button type="button" data-my-home-settings-tab="controls" aria-pressed="false">操作</button>
-                    </div>
+                    <button type="button" data-my-home-settings-tab="lighting" aria-pressed="true">环境</button>
+                    <button type="button" data-my-home-settings-tab="operation" aria-pressed="false">操作</button>
+                    <button type="button" data-my-home-settings-tab="help" aria-pressed="false">说明</button>
+                    <button type="button" data-my-home-settings-tab="features" aria-pressed="false">功能</button>
                 </nav>
                 <div data-my-home-settings-panel="lighting">
                     <div class="my-home-settings-row">
@@ -2017,20 +2028,32 @@
                         </div>
                     </div>
                 </div>
+                <div data-my-home-settings-panel="operation" hidden>
+                    <div class="my-home-settings-row">
+                        <span id="my-home-movement-label">移动方式</span>
+                        <div class="my-home-time-picker inline-picker"><button type="button" class="inline-picker-trigger" data-home-option="movement" aria-labelledby="my-home-movement-label my-home-movement-value" aria-expanded="false"><span id="my-home-movement-value">方向键</span><svg class="setting-chevron" viewBox="0 0 20 20" width="16" height="16" aria-hidden="true"><path d="m8 5 5 5-5 5"/></svg></button><div class="inline-picker-menu" hidden></div></div>
+                    </div>
+                    <div class="my-home-settings-row">
+                        <span id="my-home-swap-label">交换跳跃</span>
+                        <div class="my-home-binary-segment" role="group" aria-labelledby="my-home-swap-label" data-home-swap-option><span aria-hidden="true"></span><button type="button" data-value="false" aria-pressed="true">否</button><button type="button" data-value="true" aria-pressed="false">是</button></div>
+                    </div>
+                    <div class="my-home-settings-row">
+                        <span id="my-home-fps-label">帧率</span>
+                        <div class="my-home-time-picker inline-picker"><button type="button" class="inline-picker-trigger" data-home-option="fps" aria-labelledby="my-home-fps-label my-home-fps-value" aria-expanded="false"><span id="my-home-fps-value">60</span><svg class="setting-chevron" viewBox="0 0 20 20" width="16" height="16" aria-hidden="true"><path d="m8 5 5 5-5 5"/></svg></button><div class="inline-picker-menu" hidden></div></div>
+                    </div>
+                </div>
                 <dl data-my-home-settings-panel="help" hidden>
                     <div><dt>昼夜</dt><dd>日地月模式可选择跟随现实时间、模拟昼夜或固定时间。跟随现实时间时，家园在 6 点日出、18 点日落，模拟时间每 24 分钟循环 1 次。黑洞和三体模式使用固定天象。</dd></div>
-                    <div><dt>家园资金</dt><dd>NB Timer 有效还原会增加资金。动物当天吃饱后，按购买原价的 20% 发放收入。</dd></div>
+                    <div><dt>家园资产</dt><dd>NB Timer 有效还原会增加资产。动物当天吃饱后，按购买原价的 20% 发放收入。</dd></div>
                     <div><dt>养殖场</dt><dd>每天自动投喂 1 次。每只羊和猪吃 2 袋，鸡吃 0.5 袋。连续 3 个自然日没吃饱的动物会死亡。每个圈最多显示 5 只。</dd></div>
                 </dl>
-                <dl data-my-home-settings-panel="controls" hidden>
-                    <div><dt>退出</dt><dd>点击左上角的「退出」返回上一页。</dd></div>
-                    <div><dt>设置</dt><dd>点击齿轮打开家园设置，可调整昼夜和天体，也可查看说明。</dd></div>
+                <dl data-my-home-settings-panel="features" hidden>
                     <div><dt>音乐</dt><dd>点击音符开启或关闭家园音乐。音乐开启时，退出家园后会继续播放。</dd></div>
                     <div><dt>切换视角</dt><dd>点击音符右侧的双箭头，在自由和探索之间切换。电脑端也可按 V。</dd></div>
                     <div><dt>回家</dt><dd>点击右上角的房屋图标，回到家门口。</dd></div>
-                    <div><dt>资金</dt><dd>点击右上角的金额查看余额和收入计算规则。</dd></div>
+                    <div><dt>资产</dt><dd>点击右上角的金额查看余额和收入计算规则。</dd></div>
                     <div><dt>自由视角</dt><dd>触屏单指拖动旋转，双指捏合缩放，双指同向拖动平移。电脑用左键拖动旋转，右键或 Shift + 左键拖动平移，滚轮缩放。</dd></div>
-                    <div><dt>探索视角 · 触屏</dt><dd>推动左侧摇杆移动，在场景中拖动转向。点右侧菱形按钮跳跃，可在推住摇杆的同时按跳跃。空中保持起跳方向，落地后可改变移动方向。</dd></div>
+                    <div><dt>探索视角 · 触屏</dt><dd>按住方向键或推动摇杆移动，在场景中拖动转向。点菱形按钮跳跃。方向键模式下，开启「交换跳跃」后，可以按住前进，滑到菱形键往前跳，再滑回前进键继续走。</dd></div>
                     <div><dt>探索视角 · 电脑</dt><dd>点击场景锁定鼠标，移动鼠标转向，按 Esc 释放。用 WASD 或方向键移动，按空格跳跃。</dd></div>
                     <div><dt>商店</dt><dd>自由视角下，点击商店所在的区域。探索视角下，先走近商店柜台，再用手指点柜台，或在电脑上用准心对准柜台后点击或按 E。</dd></div>
                     <div><dt>养殖场</dt><dd>自由视角下，点击圈舍所在的区域。探索视角下，先走近自动饲料机，再用手指点按，或在电脑上用准心对准后点击或按 E。「清理」可处理死亡动物，按购买原价的 10% 回收资金。</dd></div>
@@ -2038,9 +2061,9 @@
             </div>
         </dialog>
         <dialog class="my-home-help my-home-funds" aria-labelledby="my-home-funds-title">
-            <div class="my-home-help-heading"><h2 id="my-home-funds-title" tabindex="-1" autofocus>家园资金</h2><form method="dialog"><button type="submit" aria-label="关闭资金说明">×</button></form></div>
-            <div class="my-home-feeder-balance"><span>当前资金</span><output data-my-home-cash>¥—</output></div>
-            <p>每次有效还原可获取的收入</p>
+            <div class="my-home-help-heading"><h2 id="my-home-funds-title" tabindex="-1" autofocus>家园资产</h2><form method="dialog"><button type="submit" aria-label="关闭资产说明">×</button></form></div>
+            <div class="my-home-feeder-balance"><span>当前资产</span><output data-my-home-cash>¥—</output></div>
+            <p>每次有效还原可转化的收入对应关系：</p>
             <dl class="my-home-money-rules" data-money-rules></dl>
         </dialog>
         <dialog class="my-home-help my-home-farm" aria-labelledby="my-home-farm-title">
@@ -2067,7 +2090,7 @@
     <script src="dc_timer_import.js?v=1.48.2"></script>
     <script src="my_home/my_home_feed.js?v=1.75.35"></script>
     <script src="timer_history_list.js?v=1.81.0"></script>
-    <script src="main.js?v=1.81.0"></script>
+    <script src="main.js?v=1.82.0"></script>
     <script src="forum.js?v=1.48.6"></script>
     <script src="account.js?v=1.75.40"></script>
     <script src="account_security_question.js?v=1.75.38"></script>
@@ -2092,7 +2115,7 @@
     <script src="timer_smart.js?v=shape-mod-projects&amp;feed=1.75.2"></script>
     <script src="timer_bluetooth.js?v=1.70.0"></script>
     <script src="challenge_smart.js?v=1.69.0-gan-timing"></script>
-    <script src="my_home/my_home.js?v=1.81.0" defer></script>
+    <script src="my_home/my_home.js?v=1.82.0" defer></script>
     <script src="formula_favorites.js?v=1.56.16"></script>
 </body>
 </html>

@@ -214,7 +214,7 @@
             const sun = new THREE.DirectionalLight('#fff1da', 0.91);
             sun.position.set(-22, 48, 21);
             sun.castShadow = true;
-            const shadowSize = 1024;
+            const shadowSize = this.coarsePointer.matches ? 768 : 1024;
             sun.shadow.mapSize.set(shadowSize, shadowSize);
             Object.assign(sun.shadow.camera, { left: -56, right: 65, top: 54, bottom: -46, near: 1, far: 138 });
             sun.shadow.normalBias = 0.023;
@@ -263,8 +263,9 @@
                 THREE, page, scene, sun, ambient: light, lamps: [lamp, ...pendants],
                 clouds: this.clouds, lanterns: this.lanterns, streetLights: this.streetLights,
                 skyRenderer: this.sky, water: this.water, lampPools: this.lampPools, reducedMotion: this.reducedMotion,
-                invalidateShadows: () => { renderer.shadowMap.needsUpdate = true; }
+                invalidateShadows: () => { this.shadowPending = true; }
             });
+            this.controls = window.createMyHomeControls(page, () => this.clearInputs(), () => this.canWalk(), () => this.jump());
             this.bindEvents();
         }
 
@@ -379,7 +380,7 @@
                 this.worldTiles.add(chunk);
                 this.tileBatches.push({ chunk, box });
             }
-            this.renderer.shadowMap.needsUpdate = true;
+            this.shadowPending = true;
         }
 
         scatterFlowers(tiles) {
@@ -453,7 +454,7 @@
             const glass = new this.THREE.MeshStandardMaterial({ color: '#fff2d3', roughness: .44, emissive: '#ffd79e' });
             this.lanterns = this.pieceMesh(this.terrain.lights, glass);
             this.lightSites = this.terrain.lights.filter(light => light.street);
-            this.streetLights = Array.from({ length: 4 }, () => {
+            this.streetLights = Array.from({ length: this.coarsePointer.matches ? 2 : 4 }, () => {
                 const light = new THREE.PointLight('#ffcd87', 0, 6.8, 2);
                 this.scene.add(light);
                 return light;
@@ -610,10 +611,11 @@
 
         walkVelocity() {
             const { yaw } = this.player;
+            const direction = this.controls.direction;
             const x = Number(this.keys.has('KeyD') || this.keys.has('ArrowRight')) -
-                Number(this.keys.has('KeyA') || this.keys.has('ArrowLeft')) + this.walkInput.x;
+                Number(this.keys.has('KeyA') || this.keys.has('ArrowLeft')) + this.walkInput.x + direction.x;
             const z = Number(this.keys.has('KeyS') || this.keys.has('ArrowDown')) -
-                Number(this.keys.has('KeyW') || this.keys.has('ArrowUp')) + this.walkInput.z;
+                Number(this.keys.has('KeyW') || this.keys.has('ArrowUp')) + this.walkInput.z + direction.z;
             const speed = 7 / Math.max(1, Math.hypot(x, z));
             return [(x * Math.cos(yaw) + z * Math.sin(yaw)) * speed,
                 (z * Math.cos(yaw) - x * Math.sin(yaw)) * speed];
@@ -700,34 +702,18 @@
             if (!clientWidth || !clientHeight) return;
             this.viewportHeight = clientHeight;
             this.aspect = clientWidth / clientHeight;
-            const freeLimit = this.coarsePointer.matches ? 1.15 : 1.45;
-            const walkLimit = this.coarsePointer.matches ? 1.12 : 1.35;
-            const pixels = this.coarsePointer.matches ? 960000 : 1250000;
+            const ratioLimit = this.coarsePointer.matches ? 1.55 : this.view === 'walk' ? 1.35 : 1.45;
+            const pixels = this.coarsePointer.matches ? 1150000 : 1250000;
             const pixelBudget = Math.sqrt(pixels / (clientWidth * clientHeight));
-            this.renderRatio = Math.min(window.devicePixelRatio || 1, this.view === 'walk' ? walkLimit : freeLimit, pixelBudget);
+            this.renderRatio = Math.min(window.devicePixelRatio || 1, ratioLimit, pixelBudget);
             this.viewportWidth = clientWidth;
             this.walkCamera.aspect = this.aspect;
             this.walkCamera.updateProjectionMatrix();
         }
 
-        updateRenderBudget(time, elapsed, touchCameraMoving) {
-            if (!elapsed || this.safeGraphics) return;
-            const sample = Math.min(elapsed, 90);
-            const weight = touchCameraMoving ? .22 : .09;
-            this.averageFrame = (this.averageFrame || sample) * (1 - weight) + sample * weight;
-            if (time < (this.nextRenderBudget || 0)) return;
-            const scale = this.renderScale || 1;
-            const minimum = touchCameraMoving ? .58 : .68;
-            const next = this.averageFrame > 23 && scale > minimum ? Math.max(minimum, scale - .12) :
-                !touchCameraMoving && this.averageFrame < 17.8 ? Math.min(1, scale + .08) : scale;
-            if (scale === next) return;
-            this.nextRenderBudget = time + (next > scale ? 2400 : touchCameraMoving ? 550 : 1200);
-            this.renderScale = next;
-        }
-
         updateDrawingBuffer() {
             const width = this.viewportWidth, height = this.viewportHeight;
-            const ratio = this.renderRatio * (this.safeGraphics ? .6 : this.renderScale || 1);
+            const ratio = this.renderRatio * (this.safeGraphics ? .7 : 1);
             if (!width || !height) return false;
             if (width !== this.bufferWidth || height !== this.bufferHeight || ratio !== this.bufferRatio) {
                 if (this.gpuFrames.length && this.bufferRatio !== undefined) return true;
@@ -856,6 +842,7 @@
         clearInputs() {
             this.keys.clear();
             this.pointers.clear();
+            this.controls?.clear();
             this.pinch = null;
             this.walkInput = { x: 0, z: 0 };
             this.stickPointer = null;
@@ -884,7 +871,7 @@
                         this.stopRendering();
                         return false;
                     }
-                    return this.gpuFrames.length < (this.safeGraphics ? 1 : 2);
+                    return this.gpuFrames.length < (this.safeGraphics ? 1 : 3);
                 }
                 gl.deleteSync(fence);
                 this.gpuFrames.shift();
@@ -900,6 +887,7 @@
             this.pause();
             this.safeGraphics = true;
             this.renderStopped = true;
+            page.setAttribute('data-render-paused', '');
             if (page.classList.contains('active')) showLoading('3D 渲染已暂停', true);
         }
 
@@ -909,23 +897,33 @@
                 return;
             }
             if (hasDialog()) {
+                this.daylight.update(false, time);
                 this.lastFrame = 0;
+                this.nextFrameAt = 0;
                 this.requestFrame();
                 return;
             }
             const elapsed = this.lastFrame ? time - this.lastFrame : 0;
-            const limitFrameRate = this.safeGraphics || !this.renderer.capabilities.isWebGL2;
-            if ((limitFrameRate && this.lastFrame && elapsed + 1 < 1000 / 30) || !this.gpuReady()) {
+            const rate = this.safeGraphics || !this.renderer.capabilities.isWebGL2 ? 30 : this.controls.fps;
+            const interval = 1000 / rate;
+            if (this.renderRate !== rate) {
+                this.renderRate = rate;
+                this.nextFrameAt = 0;
+            }
+            if (time + 1.2 < (this.nextFrameAt || 0) || !this.gpuReady()) {
                 if (!this.renderStopped) this.requestFrame();
                 return;
             }
             const dt = Math.min(elapsed / 1000, .042);
             const touchCameraMoving = [...this.pointers.values()].some(pointer => pointer.touch && pointer.dragged);
-            this.updateRenderBudget(time, elapsed, touchCameraMoving);
+            const usingGpu = this.gpuFrames.length > 0;
+            const roomForEffects = !touchCameraMoving && !usingGpu &&
+                (!this.coarsePointer.matches || elapsed <= Math.max(42, interval * 1.35));
             if (!this.updateDrawingBuffer()) {
                 this.requestFrame();
                 return;
             }
+            this.nextFrameAt = Math.max((this.nextFrameAt || time) + interval, time + interval * .65);
             this.lastFrame = time;
             this.updatePinch();
             if (this.mouseLooking && document.pointerLockElement === this.canvas) {
@@ -953,7 +951,15 @@
                 this.sceneTime);
             this.tileProjection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
             this.tileFrustum.setFromProjectionMatrix(this.tileProjection);
-            const shadowRefresh = this.renderer.shadowMap.needsUpdate;
+            const shadowMap = this.renderer.shadowMap;
+            const shadowRefresh = shadowMap.enabled && this.shadowPending && roomForEffects &&
+                (!this.coarsePointer.matches || page.hasAttribute('data-scene-ready')) &&
+                (!this.lastShadowRefresh || time - this.lastShadowRefresh >= 850);
+            shadowMap.needsUpdate = shadowRefresh;
+            if (shadowRefresh) {
+                this.shadowPending = false;
+                this.lastShadowRefresh = time;
+            }
             for (const { chunk, box } of this.tileBatches) chunk.visible = shadowRefresh || this.tileFrustum.intersectsBox(box);
             this.landmarks.update(camera, this.tileFrustum, this.view === 'walk' && !this.cameraMove, this.zoom, shadowRefresh);
             const within = (site, range) => this.view !== 'walk' || this.cameraMove ||
@@ -969,7 +975,7 @@
                 }
             }
             this.water.update(this.renderer, camera, this.tileFrustum, time, this.sceneTime,
-                camera === this.travelCamera ? camera.userData.skyOverview : Number(this.view === 'free'), touchCameraMoving || this.safeGraphics);
+                camera === this.travelCamera ? camera.userData.skyOverview : Number(this.view === 'free'), !roomForEffects || this.safeGraphics);
             this.renderer.render(this.scene, camera);
             if (this.renderer.capabilities.isWebGL2) {
                 const fence = this.gl.fenceSync(this.gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
@@ -982,6 +988,7 @@
             }
             if (!page.hasAttribute('data-scene-ready')) {
                 page.setAttribute('data-scene-ready', '');
+                page.removeAttribute('data-render-paused');
                 ui('.my-home-load-cover').inert = true;
             }
             this.requestFrame();
@@ -999,6 +1006,7 @@
             cancelAnimationFrame(this.frame);
             this.frame = 0;
             this.lastFrame = 0;
+            this.nextFrameAt = 0;
             clearTimeout(this.feedAlarm);
             this.clearInputs();
         }
@@ -1080,7 +1088,7 @@
             if (this.pointers.size === 1 && (Math.hypot(x - pointer.startX, y - pointer.startY) > 5 || pointer.dragged)) {
                 pointer.dragged = true;
                 if (this.view === 'walk') {
-                    this.look(dx * 1.9, dy * 1.75);
+                    this.look(dx * (pointer.touch ? 2.25 : 1.9), dy * (pointer.touch ? 2.05 : 1.75));
                 } else if (pointer.pan || event.shiftKey) {
                     this.pan(dx, dy);
                 } else {
@@ -1323,6 +1331,7 @@
                 this.contextLosses = (this.contextLosses || 0) + 1;
                 this.gpuFrames.length = 0;
                 this.pause();
+                page.setAttribute('data-render-paused', '');
                 if (page.classList.contains('active')) showLoading('正在恢复 3D 场景…');
                 clearTimeout(this.contextRestoreTimer);
                 this.contextRestoreTimer = setTimeout(() => {
@@ -1382,11 +1391,13 @@
             loadOptionalScript(assetUrl('my_home_water.js', '1.81.0'), () => !!window.createMyHomeWater),
             loadOptionalScript(assetUrl('my_home_celestial.js'), () => !!window.createMyHomeCelestial),
             loadOptionalScript(assetUrl('my_home_clouds.js'), () => !!window.createMyHomeClouds),
+            loadOptionalScript(assetUrl('my_home_controls.js', '1.82.0'), () => !!window.createMyHomeControls),
             loadAsset(assetUrl('assets/my_home_house.bin')),
             loadAsset(assetUrl('assets/my_home_house_overview.bin'))
         ]);
         try {
-            const [, , , , , , , , , , house, overview] = await loading;
+            const assets = await loading;
+            const [house, overview] = assets.slice(-2);
             if (!isOpen()) return;
             game = new MyHome(window.THREE, house, overview);
             game.resume();

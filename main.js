@@ -1062,15 +1062,16 @@ async function handlePkClick() {
     const valB = document.getElementById('pk-input-b').value.trim();
     if (!valA || !valB) return alert('请在两边都输入想要对战的选手姓名或 WCA ID！');
 
-    document.getElementById('global-loading').style.display = 'flex';
     let playerA, playerB;
     try {
+        await showPkLookupLoading();
         playerA = await resolvePlayerAsync(valA, '左边选手A');
         if (!playerA) return;
+        if (document.getElementById('pk-lookup-loading').hidden) await showPkLookupLoading();
         playerB = await resolvePlayerAsync(valB, '右边选手B');
         if (!playerB) return;
     } finally {
-        document.getElementById('global-loading').style.display = 'none';
+        hidePkLookupLoading();
     }
 
     addPkHistory(playerA, playerB);
@@ -1157,6 +1158,7 @@ async function fetchWcaPerson(path) {
 
 function showWcaLookupMessage(message) {
     document.getElementById('global-loading').style.display = 'none';
+    hidePkLookupLoading();
     alert(message);
 }
 
@@ -1221,28 +1223,53 @@ async function resolvePlayerAsync(input, sideLabel) {
     return null;
 }
 
+function showPkLookupLoading() {
+    document.getElementById('pk-lookup-loading').hidden = false;
+    if (document.hidden) return Promise.resolve();
+    // Give the browser a chance to paint before an in-memory lookup or a network request starts.
+    return Promise.race([
+        new Promise(resolve => requestAnimationFrame(() => setTimeout(resolve, 0))),
+        new Promise(resolve => setTimeout(resolve, 48))
+    ]);
+}
+
+function hidePkLookupLoading() {
+    document.getElementById('pk-lookup-loading').hidden = true;
+}
+
 function showSelectionModal(matches, sideLabel, selectOnly = false) {
     return new Promise((resolve) => {
+        const modal = document.getElementById('pk-modal');
+        const previousFocus = document.activeElement;
+        const events = new AbortController();
+        const close = () => {
+            modal.hidden = true;
+            events.abort();
+            previousFocus?.focus({ preventScroll: true });
+        };
+        hidePkLookupLoading();
+        document.getElementById('global-loading').style.display = 'none';
         document.getElementById('pk-modal-side').innerText = sideLabel;
         const list = document.getElementById('pk-modal-list');
         list.innerHTML = '';
         matches.forEach(m => {
             let btn = document.createElement('button');
+            btn.type = 'button';
             btn.className = 'btn btn-outline';
-            btn.style.textAlign = 'left';
             btn.innerText = `${formatName(m.person.name)}（${m.person.wca_id}）`;
             btn.onclick = async () => {
-                document.getElementById('pk-modal').style.display = 'none';
+                close();
                 if (!selectOnly && !m.personal_records) {
-                    document.getElementById('global-loading').style.display = 'flex';
                     try {
+                        await showPkLookupLoading();
                         const player = await fetchWcaPerson('/' + encodeURIComponent(m.person.wca_id));
-                        document.getElementById('global-loading').style.display = 'none';
                         if (!player) showWcaLookupMessage(`在 WCA 官方数据库中未找到 ID 为 [${m.person.wca_id}] 的选手！`);
                         resolve(player);
                     } catch (error) {
                         showWcaLookupMessage('暂时无法连接 WCA 成绩服务，请稍后重试。');
                         resolve(null);
+                    } finally {
+                        hidePkLookupLoading();
                     }
                 } else {
                     resolve(m);
@@ -1250,10 +1277,18 @@ function showSelectionModal(matches, sideLabel, selectOnly = false) {
             };
             list.appendChild(btn);
         });
-        document.getElementById('pk-modal-cancel').onclick = () => {
-            document.getElementById('pk-modal').style.display = 'none'; resolve(null);
-        };
-        document.getElementById('pk-modal').style.display = 'flex';
+        const cancel = () => { close(); resolve(null); };
+        document.getElementById('pk-modal-cancel').onclick = cancel;
+        document.addEventListener('keydown', event => {
+            if (event.key === 'Escape') cancel();
+        }, { signal: events.signal });
+        document.addEventListener('click', event => {
+            if (modal.contains(event.target)) return;
+            event.preventDefault();
+            event.stopPropagation();
+        }, { capture: true, signal: events.signal });
+        modal.hidden = false;
+        modal.querySelector('[role="dialog"]').focus({ preventScroll: true });
     });
 }
 
@@ -9209,11 +9244,13 @@ function toggleDirectoryPK(){directoryPK=!directoryPK;document.getElementById('d
 async function directoryPlayerId(input, label) {
     const id = input.match(/(?:^|[（(])(\d{4}[a-z]{4}\d{2})[）)]?$/i);
     if (id) return id[1].toUpperCase();
+    if (document.getElementById('pk-lookup-loading').hidden) await showPkLookupLoading();
     const results = await fetchAutocomplete(input);
     const exact = results.filter(player => [player.name, formatName(player.name),
         ...player.name.split(/[（()）]/)].some(name => name.trim().toLowerCase() === input.toLowerCase()));
     const matches = exact.length ? exact : results;
     if (!matches.length) {
+        hidePkLookupLoading();
         alert(label + '未找到，请检查姓名或输入 WCA ID。');
         return null;
     }
@@ -9242,6 +9279,7 @@ async function submitDirectorySearch() {
         document.getElementById('pk-input-b').value = idB;
         await handlePkClick();
     } finally {
+        hidePkLookupLoading();
         button.disabled = false;
     }
 }

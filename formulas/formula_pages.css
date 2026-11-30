@@ -26,8 +26,6 @@ body:has(.formula-page.active:not(#formula-favorites-page)) #formula-favorites-f
  .formula-favorite-row { --favorite-inset:12px; }
  .formula-variant-shell { --favorite-inset:14px; }
 }
-html[data-theme="dark"] #formula-favorites-float { background:#3b3320; border-color:#74603a; color:#f1c448; }
-html[data-theme="dark"] #formula-favorites-float:hover { background:#4a3d22; border-color:#a58949; }
 
 /* Match all three star-center distances to half the actual card height. */
 .formula-favorite-row { --favorite-size:26px; }
@@ -73,9 +71,4 @@ html[data-theme="dark"] #formula-favorites-float:hover { background:#4a3d22; bor
  backdrop-filter:blur(12px) saturate(1.12);
  -webkit-backdrop-filter:blur(12px) saturate(1.12);
  box-shadow:inset 0 1px 0 rgba(255,255,255,.72),0 2px 8px rgba(39,58,83,.045);
-}
-html[data-theme="dark"] #formula-detail-page :is(.formula-detail-diagram,.formula-detail-cube-wrap) {
- background:rgba(36,36,39,.68);
- border-color:rgba(153,153,163,.26);
- box-shadow:inset 0 1px 0 rgba(255,255,255,.10),0 2px 8px rgba(0,0,0,.08);
 }
