@@ -112,12 +112,16 @@ async function refreshAccountOnce(revision) {
     try {
         const store=readMonthlyOffline();
         store.owner=profile?.user_id || null;
+        const currentWeeks = new Set(getMonthlyRankingWeeks(getCurrentMonthKey()).map(week => week.key));
         for (const [id, row] of Object.entries(store.entries)) {
-            if (row.month_key && !getMonthlyRankingWeeks(getCurrentMonthKey()).some(week=>week.key===monthlyEntryWeek(row)) && !row.pending?.length) delete store.entries[id];
+            if (!row.month_key || currentWeeks.has(monthlyEntryWeek(row)) || row.pending?.length) continue;
+            // Keep older rounds available for backfill until the timer save has settled.
+            if ((!timerMonthlyRoundIds.has(id) || timerStoragePending) && monthlyTimerRoundAttempts(row)) continue;
+            delete store.entries[id];
         }
         for (const row of records) {
             if (row.status === 'started' && !store.entries[row.id]?.pending?.length) {
-                store.entries[row.id] = {...row, week_key: monthlyEntryWeek(row), pending: []};
+                store.entries[row.id] = {...store.entries[row.id], ...row, week_key: monthlyEntryWeek(row), pending: []};
             }
         }
         saveMonthlyOffline(store);
@@ -135,12 +139,10 @@ async function refreshAccountOnce(revision) {
     return profile;
 }
 async function accountRequest(action,fields,{proofToken, deferSession = false} = {}) {
-    if(!['wca_start','wca_finish','question_start','question_setup','question_login'].includes(action))throw new Error('无效操作。');
-    const client=await accountClient();
+    if(!['wca_start','wca_finish','question_start','question_setup','question_login','question_prove_legacy'].includes(action))throw new Error('无效操作。');
     let accessToken = proofToken;
-    if (!accessToken && ['wca_finish','question_start','question_setup'].includes(action)) {
-        const session = await accountSession(client);
-        if (session.error && action === 'wca_finish') throw session.error;
+    if (!accessToken && ['question_start','question_setup'].includes(action)) {
+        const session = await accountSession(await accountClient());
         accessToken = session.data?.session?.access_token;
     }
     // Supabase display-name edits do not change the deployed function's slug.
@@ -152,7 +154,6 @@ async function accountRequest(action,fields,{proofToken, deferSession = false} =
     try { result = await response.json(); }
     catch { throw new Error(`账号服务暂不可用（HTTP ${response.status}），请稍后重试。`); }
     if (!response.ok) {
-        if (response.status === 429) throw new Error(result?.error || '尝试次数过多，请稍后重试。');
         if (action.startsWith('wca_') && response.status === 400 && result?.error === '无效操作。') {
             throw new Error('网站的账号服务尚未更新到 WCA 授权版本。');
         }
@@ -274,6 +275,42 @@ function saveMonthlyOfflineEntry(row) {
     const store = readMonthlyOffline();
     store.entries[row.id] = row;
     saveMonthlyOffline(store);
+}
+function monthlyTimerRoundAttempts(row) {
+    if (typeof row.id !== 'string' || row.id.startsWith('test-') || !row.attempt_count) return null;
+    const attempts = [...(row.attempts || []), ...(row.pending || [])];
+    if (attempts.length !== row.attempt_count || attempts.some(attempt =>
+        !Number.isFinite(attempt?.rawMs) || !['', '+2', 'DNF'].includes(attempt.penalty))) return null;
+    return attempts;
+}
+function syncCachedMonthlyTimerHistory() {
+    const {owner, entries} = readMonthlyOffline();
+    if (!owner || !timerDataLoaded) return;
+    let changed = false;
+    for (const row of Object.values(entries)) {
+        if (row.user_id !== owner || timerMonthlyRoundIds.has(row.id)) continue;
+        const attempts = monthlyTimerRoundAttempts(row);
+        if (!attempts) continue;
+        const history = timerHistoryData[row.event_id] ??= [];
+        if (!history.some(record => record.monthlyRoundId === row.id)) {
+            const roundDate = timerDailyTimestamp(row.updated_at || row.created_at);
+            attempts.forEach((attempt, index) => {
+                const timestamp = row.timerAttemptTimestamps?.[index] || (roundDate ? getNowFormatted(roundDate) : '');
+                const date = timerDailyTimestamp(timestamp);
+                const position = date ? history.findIndex(record => {
+                    const existingDate = timerDailyTimestamp(record.timestamp);
+                    return !existingDate || existingDate <= date;
+                }) : 0;
+                history.splice(position === -1 ? history.length : position, 0, {
+                    rawMs: attempt.rawMs, penalty: attempt.penalty, timestamp,
+                    scramble: row.scrambles?.[index] || '', monthlyRoundId: row.id
+                });
+            });
+        }
+        timerMonthlyRoundIds.add(row.id);
+        changed = true;
+    }
+    if (changed) saveTimerData();
 }
 function currentMonthlyAccountEntry(eventId) {
     return accountMonthly.get(eventId + ':' + getCurrentWeekKey());
@@ -440,7 +477,7 @@ async function flushMonthlyOffline() {
                 const updated = readMonthlyOffline();
                 const current = updated.entries[id];
                 if (!current || current.attempts.length !== row.attempts.length) continue;
-                updated.entries[id] = {...result.data, week_key: monthlyEntryWeek(result.data), pending: current.pending.slice(1)};
+                updated.entries[id] = {...current, ...result.data, week_key: monthlyEntryWeek(result.data), pending: current.pending.slice(1)};
                 saveMonthlyOffline(updated);
                 if (readMonthlyOffline().owner === owner) storeMonthlyAccountEntry(result.data);
                 changed = true;
@@ -671,13 +708,19 @@ async function accountAppendAttempt(rawMs,penalty,modalId){
         if (testing) {
             row.attempts.push(attempt);
             if (row.attempts.length === row.attempt_count) row.status = 'completed';
-        } else row.pending = [...(row.pending || []), attempt];
+        } else {
+            row.timerAttemptTimestamps ??= [];
+            row.timerAttemptTimestamps[row.attempts.length + (row.pending?.length || 0)] = getNowFormatted();
+            row.pending = [...(row.pending || []), attempt];
+        }
         saveMonthlyOfflineEntry(row);
         monthlyAttempts.push(attempt);
         accountEl(modalId).style.display='none';
         renderMonthlyAttemptsList();
         if (monthlyAttempts.length === row.attempt_count) {
             monthlyHasFinished = true;
+            loadTimerData();
+            syncCachedMonthlyTimerHistory();
             renderMonthlyRankingEntry();
             void renderMonthlyList();
             showMonthlyFinishAlert();
@@ -776,9 +819,8 @@ async function completeWcaSignIn(url) {
     const accountPage = accountEl('account-page'), status = accountEl('account-status');
     accountPage.classList.add('account-resolving');
     navigateTo('account-page');
-    let pending;
     try {
-        pending = JSON.parse(sessionStorage.getItem(wcaLoginStorage) || 'null');
+        const pending = JSON.parse(sessionStorage.getItem(wcaLoginStorage) || 'null');
         sessionStorage.removeItem(wcaLoginStorage);
         if (!code || !state || state !== pending?.state) throw new Error('WCA 授权未完成，请重新登录。');
         accountPageDestination = pending.destination || {page:'account'};
@@ -792,15 +834,6 @@ async function completeWcaSignIn(url) {
         }
     } catch (error) {
         accountPage.classList.remove('account-resolving');
-        if (error.accountCode === 'legacy_verification_required' && pending) {
-            try {
-                await startAccountQuestion(pending.name,pending.wcaId,pending.destination);
-                return;
-            } catch (recoveryError) {
-                status.textContent = accountError(recoveryError);
-                return;
-            }
-        }
         status.textContent = accountError(error);
     }
 }

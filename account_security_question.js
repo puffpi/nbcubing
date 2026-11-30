@@ -9,18 +9,18 @@ function syncAccountQuestionView() {
     page.classList.toggle('account-question-open', open);
     if (open) page.classList.remove('account-resolving');
     page.querySelector('.page-header h2').textContent = {
-        answer:'密保问题', setup:'设置密保问题', recovery:'验证原账号'
+        answer:'密保问题', setup:'设置密保问题', legacy_password:'验证原账号'
     }[stage] || '账号登录';
     accountEl('account-signed-in').hidden = !accountProfile || open;
     accountEl('account-login-form').hidden = open || Boolean(accountProfile);
     accountEl('account-question-form').hidden = stage !== 'setup' && stage !== 'answer';
-    accountEl('account-question-recovery-form').hidden = stage !== 'recovery';
+    accountEl('account-legacy-password-form').hidden = stage !== 'legacy_password';
 }
 
 function closeAccountQuestion() {
     accountQuestionFlow = null;
     accountEl('account-question-form').reset();
-    accountEl('account-question-recovery-form').reset();
+    accountEl('account-legacy-password-form').reset();
     accountEl('account-status').textContent = '';
     syncAccountQuestionView();
 }
@@ -38,46 +38,57 @@ async function startAccountQuestion(name, wcaId, destination = {page:'account'},
         }
         return;
     }
-    if (!['setup','answer'].includes(result.stage)) throw new Error('暂时无法读取密保，请稍后重试。');
-    const setup = result.stage === 'setup';
-    const requiresRecovery = setup && result.requiresRecovery;
+    if (!['setup','answer','legacy_password'].includes(result.stage)) throw new Error('暂时无法读取密保，请稍后重试。');
+    showAccountQuestionForm({ ...identity, stage:result.stage, destination, proofSession }, result.question);
+}
+
+function showAccountQuestionForm(flow, questionText) {
+    const setup = flow.stage === 'setup';
     const form = accountEl('account-question-form');
-    const recoveryForm = accountEl('account-question-recovery-form');
+    const legacyForm = accountEl('account-legacy-password-form');
     const { question, answer } = form.elements;
     form.reset();
-    recoveryForm.reset();
+    legacyForm.reset();
     question.readOnly = !setup;
-    question.value = setup ? '' : result.question;
+    question.value = setup ? '' : questionText || '';
     answer.minLength = setup ? 8 : 1;
     answer.autocomplete = setup ? 'new-password' : 'current-password';
     accountEl('account-question-label').textContent = setup ? '输入问题' : '密保问题';
     accountEl('account-answer-label').textContent = setup ? '设置答案' : '答案';
     accountEl('account-question-help').hidden = !setup;
     form.querySelector('button[type=submit]').textContent = setup ? '保存并登录' : '登录';
-    accountQuestionFlow = { ...identity, stage:requiresRecovery ? 'recovery' : result.stage, destination, proofSession };
+    accountQuestionFlow = flow;
     if (!accountEl('account-page').classList.contains('active')) navigateTo('account-page',true);
     syncAccountQuestionView();
     accountEl('account-status').textContent = '';
-    (requiresRecovery ? recoveryForm.elements.code : setup ? question : answer).focus();
+    const field = flow.stage === 'legacy_password' ? legacyForm.elements.password : setup ? question : answer;
+    field.focus();
 }
 
-function continueAccountQuestionRecovery(event) {
+async function submitLegacyAccountPassword(event) {
     event.preventDefault();
-    const flow = accountQuestionFlow;
-    if (flow?.stage !== 'recovery') return;
-    const input = event.currentTarget.elements.code;
-    const code = input.value.replace(/[\s-]/g,'').toUpperCase();
-    if (!/^[0-9A-F]{20}$/.test(code)) {
-        accountEl('account-status').textContent = '请输入站点管理员提供的迁移码。';
-        input.focus();
-        return;
+    const form = event.currentTarget, flow = accountQuestionFlow;
+    const submit = form.querySelector('button[type=submit]');
+    if (flow?.stage !== 'legacy_password' || submit.disabled) return;
+    const password = form.elements.password;
+    const status = accountEl('account-status');
+    submit.disabled = true;
+    status.textContent = '正在验证原账号…';
+    try {
+        const result = await accountRequest('question_prove_legacy', {
+            name:flow.name, wcaId:flow.wcaId, password:password.value
+        }, {deferSession:true});
+        if (accountQuestionFlow !== flow) return;
+        if (!result.session) throw new Error('暂时无法验证原账号，请稍后重试。');
+        showAccountQuestionForm({...flow, stage:'setup', proofSession:result.session});
+    } catch (error) {
+        if (accountQuestionFlow !== flow) return;
+        status.textContent = accountError(error);
+        password.focus();
+    } finally {
+        password.value = '';
+        submit.disabled = false;
     }
-    flow.recoveryCode = code;
-    flow.stage = 'setup';
-    input.value = '';
-    accountEl('account-status').textContent = '';
-    syncAccountQuestionView();
-    accountEl('account-question-form').elements.question.focus();
 }
 
 async function submitAccountQuestion(event) {
@@ -94,7 +105,7 @@ async function submitAccountQuestion(event) {
     try {
         const result = await accountRequest(setup ? 'question_setup' : 'question_login', {
             name:flow.name, wcaId:flow.wcaId, answer:answer.value,
-            ...(setup ? {question:question.value,recoveryCode:flow.recoveryCode} : {})
+            ...(setup ? {question:question.value} : {})
         }, {proofToken:flow.proofSession?.access_token});
         if (!result.session && flow.proofSession) await applyAccountSession(flow.proofSession);
         closeAccountQuestion();
@@ -102,15 +113,8 @@ async function submitAccountQuestion(event) {
         await continueAccountSignIn(flow.destination);
     } catch (error) {
         status.textContent = accountError(error);
-        if (error.accountCode === 'question_proof_invalid' && flow.recoveryCode) {
-            delete flow.recoveryCode;
-            flow.stage = 'recovery';
-            syncAccountQuestionView();
-            accountEl('account-question-recovery-form').elements.code.focus();
-        } else {
-            answer.value = '';
-            answer.focus();
-        }
+        answer.value = '';
+        answer.focus();
     } finally {
         button.disabled = false;
         form.querySelector('button[type=button]').disabled = false;

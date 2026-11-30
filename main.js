@@ -2819,8 +2819,7 @@ let editScoreIndex = -1;
 let currentEditPenalty = '';
 let editScoreDeleteRecord = null;
 
-function getNowFormatted() {
-    const d = new Date();
+function getNowFormatted(d = new Date()) {
     const pad = n => n.toString().padStart(2, '0');
     return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
 }
@@ -3138,7 +3137,8 @@ function showTimerDatabaseImportResult(result) {
 function timerRecordDateLabel(record, includeHardwareSource = true) {
     const timestamp = record.timestamp || '';
     let source = '';
-    if (record.importSource === 'dc-timer') source = 'DC Timer 导入';
+    if (record.monthlyRoundId) source = '巅峰月赛';
+    else if (record.importSource === 'dc-timer') source = 'DC Timer 导入';
     else if (includeHardwareSource && record.hardwareTimerSource === 'gan') source = 'GAN 星环计时器 · 拍表';
     else if (includeHardwareSource && record.hardwareTimerSource === 'adapter') source = '蓝牙连接 · 拍表';
     return source ? [source, timestamp].filter(Boolean).join(' | ') : timestamp;
@@ -3790,8 +3790,9 @@ function closeTimerGroupStats() {
 
 // ================= 编辑成绩弹窗交互逻辑 =================
 let editScramblePreviewTask = null;
-function cancelEditScramblePreview() {
+function cancelEditScramblePreview(preview) {
     const task = editScramblePreviewTask;
+    if (preview && task?.preview !== preview) return;
     editScramblePreviewTask = null;
     if (!task) return;
     task.controller.abort();
@@ -3817,12 +3818,11 @@ function waitForEditPreviewValue(task, root, read) {
         check();
     });
 }
-async function loadEditScramblePreview(record, puzzleEvent, unsupported) {
+async function loadEditScramblePreview(record, puzzleEvent, unsupported, preview = document.getElementById('edit-scramble-preview')) {
     cancelEditScramblePreview();
-    const preview = document.getElementById('edit-scramble-preview');
     if (!preview) return;
     preview.querySelector('twisty-player')?.remove();
-    const status = document.getElementById('edit-scramble-loading');
+    const status = preview.querySelector('[role=status]');
     const message = status.querySelector('.edit-preview-message');
     const spinner = status.querySelector('.edit-preview-spinner');
     preview.dataset.state = unsupported ? 'unavailable' : 'loading';
@@ -3831,7 +3831,7 @@ async function loadEditScramblePreview(record, puzzleEvent, unsupported) {
     spinner.hidden = false;
     message.textContent = '载入中...';
     if (unsupported) return;
-    const task = { controller: new AbortController(), cleanups: [] };
+    const task = { controller: new AbortController(), cleanups: [], preview };
     editScramblePreviewTask = task;
     const checkCurrent = () => {
         if (editScramblePreviewTask !== task || task.controller.signal.aborted) throw new DOMException('预览已关闭', 'AbortError');
@@ -3851,7 +3851,7 @@ async function loadEditScramblePreview(record, puzzleEvent, unsupported) {
             checkCurrent();
             const player = document.createElement('twisty-player');
             task.player = player;
-            player.id = 'edit-scramble-display';
+            if (preview.id === 'edit-scramble-preview') player.id = 'edit-scramble-display';
             player.setAttribute('control-panel', 'none');
             player.setAttribute('background', 'none');
             player.setAttribute('puzzle', getCubingJsPuzzle(puzzleEvent));
@@ -3937,16 +3937,20 @@ function openEditPopup(index) {
     penaltyChoice.querySelector('.smart-penalty-chain')?.remove();
     const smartAnalysisEntry=document.getElementById('edit-smart-analysis');if(smartAnalysisEntry){smartAnalysisEntry.hidden=!getTimerHistoryKey().startsWith('smart-');if(typeof configureTimerSmartAnalysisEntry==='function')configureTimerSmartAnalysisEntry(smartAnalysisEntry,timerHistoryData[getTimerHistoryKey()]?.[editScoreIndex]);}
 
-    renderTimerScoreHeading('edit-index', historyKey, r, `# ${records.length - index}`);
-    document.getElementById('edit-time').innerText = r.displayTime;
-    document.getElementById('edit-timestamp').innerText = timerRecordDateLabel(r);
-    document.getElementById('edit-scramble').innerText = r.scramble;
-
-    const puzzleEvent = currentTimerMode === 'smart' ? timerSmartEvent : currentTimerEvent;
-    void loadEditScramblePreview(r, puzzleEvent, timerOtherEvents.some(e => e.id === puzzleEvent));
+    renderTimerSingleScore(r, historyKey, records.length - index);
+    window.TimerScoreFavorites.setActive(r, historyKey, records.length - index, stat1.type + stat1.count, stat2.type + stat2.count);
 
     setEditPenalty(currentEditPenalty, false);
     document.getElementById('edit-score-popup').style.display = 'flex';
+}
+
+function renderTimerSingleScore(record, historyKey, number) {
+    renderTimerScoreHeading('edit-index', historyKey, record, `# ${number}`);
+    document.getElementById('edit-time').textContent = record.displayTime;
+    document.getElementById('edit-timestamp').textContent = timerRecordDateLabel(record);
+    document.getElementById('edit-scramble').textContent = String(record.scramble || '').replace(/<br\s*\/?>/gi, '\n');
+    const puzzleEvent = getFtoPracticeProject(historyKey)?.id || historyKey.replace(/^smart-/, '');
+    void loadEditScramblePreview(record, puzzleEvent, timerOtherEvents.some(event => event.id === puzzleEvent));
 }
 
 // ================= 平均成绩点击弹窗逻辑 =================
@@ -4119,6 +4123,7 @@ function closeAvgDetails() {
 function closeEditPopup() {
     cancelEditScramblePreview();
     editScoreDeleteRecord = null;
+    window.TimerScoreFavorites.setActive(null);
     setTimerDeleteArmed('timer-edit-delete', false);
     document.getElementById('edit-score-popup').style.display = 'none';
 }
@@ -4126,11 +4131,7 @@ function closeEditPopup() {
 function setEditPenalty(pen, updateDisplay = true) {
     if(getTimerHistoryKey().startsWith('smart-')&&timerHistoryData[getTimerHistoryKey()]?.[editScoreIndex]?.smartAborted)pen='DNF';
     currentEditPenalty = pen;
-    ['none', 'plus2', 'dnf'].forEach(id => document.getElementById(`edit-pen-${id}`).classList.remove('active'));
-
-    if (pen === '') document.getElementById('edit-pen-none').classList.add('active');
-    else if (pen === '+2') document.getElementById('edit-pen-plus2').classList.add('active');
-    else if (pen === 'DNF') document.getElementById('edit-pen-dnf').classList.add('active');
+    paintEditPenalty(pen);
 
     if (updateDisplay) {
         const r = timerHistoryData[getTimerHistoryKey()][editScoreIndex];
@@ -4142,10 +4143,17 @@ function setEditPenalty(pen, updateDisplay = true) {
     }
 }
 
+function paintEditPenalty(penalty) {
+    for (const [id, value] of [['none', ''], ['plus2', '+2'], ['dnf', 'DNF']]) {
+        document.getElementById(`edit-pen-${id}`).classList.toggle('active', penalty === value);
+    }
+}
+
 function confirmEditScore() {
     const record=timerHistoryData[getTimerHistoryKey()][editScoreIndex];record.penalty=getTimerHistoryKey().startsWith('smart-')&&record.smartAborted?'DNF':currentEditPenalty;
     closeEditPopup();
     recalculateSessionStats();
+    window.TimerScoreFavorites.update(record, stat1.type + stat1.count, stat2.type + stat2.count);
     saveTimerData(); // 核心新增：改判后存档
 }
 
@@ -4183,40 +4191,6 @@ async function copyEditText(text, button) {
 function copyEditScramble() {
     return copyEditText(document.getElementById('edit-scramble').innerText,
         document.getElementById('edit-copy-scramble'));
-}
-
-async function createEditScoreImage() {
-    const source=document.querySelector('.edit-score-content');
-    const width=Math.max(320,Math.round(source.getBoundingClientRect().width));
-    const canvas=document.createElement('canvas'),scale=2,ctx=canvas.getContext('2d');
-    const lines=[],text=document.getElementById('edit-scramble').innerText;
-    ctx.font='500 13px Consolas, monospace';
-    let line='';
-    for(const word of text.split(/\s+/)){if(ctx.measureText(line+' '+word).width>width-48&&line){lines.push(line);line=word;}else line+=(line?' ':'')+word;}
-    if(line)lines.push(line);
-    const findSvg=node=>{if(node.querySelector?.('svg'))return node.querySelector('svg');for(const child of node.querySelectorAll?.('*')||[]){if(child.shadowRoot){const result=findSvg(child.shadowRoot);if(result)return result;}}return null;};
-    const svg=findSvg(document.getElementById('edit-scramble-preview'));
-    canvas.width=width*scale;canvas.height=(160+lines.length*19+(svg?220:0))*scale;
-    ctx.scale(scale,scale);ctx.fillStyle='#fff';ctx.fillRect(0,0,width,canvas.height/scale);
-    ctx.textAlign='center';let y=30;
-    for(const [id,size,color] of [['edit-index',13,'#94a3b8'],['edit-time',40,'#334155'],['edit-timestamp',13,'#94a3b8']]){
-      ctx.font=(id==='edit-time'?'700 ':'500 ')+size+'px sans-serif';ctx.fillStyle=color;ctx.fillText(document.getElementById(id).innerText,width/2,y);y+=id==='edit-index'?48:32;
-    }
-    ctx.font='500 13px Consolas, monospace';ctx.fillStyle='#334155';
-    for(const l of lines){ctx.fillText(l,width/2,y);y+=19;}
-    if(svg){const copy=svg.cloneNode(true);copy.setAttribute('xmlns','http://www.w3.org/2000/svg');const url=URL.createObjectURL(new Blob([new XMLSerializer().serializeToString(copy)],{type:'image/svg+xml'}));try{const img=new Image();img.src=url;await img.decode();ctx.drawImage(img,24,y+8,width-48,190);}finally{URL.revokeObjectURL(url);}}
-    return new Promise(resolve=>canvas.toBlob(resolve,'image/png'));
-}
-async function shareEditScore() {
-    const button=document.getElementById('edit-share-solve');
-    button.disabled=true;
-    try {
-      const blob=await createEditScoreImage();if(!blob)throw Error('图片生成失败');
-      const file=new File([blob],'NB-Timer-solve.png',{type:'image/png'});
-      if(navigator.canShare?.({files:[file]})&&navigator.share){await navigator.share({files:[file],title:'NB Timer'});}
-      else {const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=file.name;a.click();setTimeout(()=>URL.revokeObjectURL(url),60000);}
-    } catch(error){if(error.name!=='AbortError')alert('成绩图片生成失败，请重试');}
-    finally{button.disabled=false;}
 }
 
 // 移动端切换 (新增设置选项卡与子视图双重丝滑联动)
@@ -4304,6 +4278,7 @@ let timerTempEvent = '333';
 function initTimer() {
     ensureTwistyPlayer().catch(error => console.warn(error));
     loadTimerData();
+    if (typeof syncCachedMonthlyTimerHistory === 'function') syncCachedMonthlyTimerHistory();
     restoreTimerProject();
     applyTimerMode();
     syncTimerPracticeControls();
@@ -4861,6 +4836,7 @@ document.addEventListener('keydown', (e) => {
         if (e.key === 'Escape') { e.preventDefault(); closeTimerGroupStats(); }
         return;
     }
+    if (document.getElementById('timer-sort-dialog').open) return;
     if (['timer-import-modal', 'timer-export-modal', 'timer-db-result-modal'].some(id => document.getElementById(id)?.style.display === 'flex')) return;
     if (e.target.closest?.('#timer-history-list, #timer-history-scrollbar, #font-size-slider, #scramble-size-slider')) return;
     if (currentTimerMode === 'smart') return;
@@ -4929,6 +4905,7 @@ document.addEventListener('keyup', (e) => {
     const activePage = document.querySelector('.page-container.active');
     if (!activePage || activePage.id !== 'timer-page') return;
     if (document.getElementById('timer-group-stats-popup').style.display === 'flex') return;
+    if (document.getElementById('timer-sort-dialog').open) return;
     if (['timer-import-modal', 'timer-export-modal', 'timer-db-result-modal'].some(id => document.getElementById(id)?.style.display === 'flex')) return;
     if (e.target.closest?.('#timer-history-list, #timer-history-scrollbar')) return;
     if (currentTimerMode === 'smart' || nbTimerSource() !== 'timer') return;
@@ -5992,6 +5969,7 @@ document.addEventListener('keyup', (e) => {
 
 // ================= 本地数据持久化引擎 =================
 let timerDataLoaded=false;
+let timerMonthlyRoundIds = new Set();
 function loadTimerData(force=false,settingsOnly=false) {
     if(timerDataLoaded&&!force)return;
     if(!settingsOnly)timerDataLoaded=true;
@@ -6004,7 +5982,10 @@ function loadTimerData(force=false,settingsOnly=false) {
                 if (!historyText) throw new Error('本地成绩压缩数据无法读取');
                 parsed.history = JSON.parse(historyText);
             }
-            if (parsed.history && !settingsOnly) timerHistoryData = parsed.history;
+            if (!settingsOnly) {
+                if (parsed.history) timerHistoryData = parsed.history;
+                timerMonthlyRoundIds = new Set(Array.isArray(parsed.monthlyRoundIds) ? parsed.monthlyRoundIds : []);
+            }
             if (parsed.stat1) stat1 = parsed.stat1;
             if (parsed.stat2) stat2 = parsed.stat2;
             if (parsed.uiSettings) uiSettings = { ...uiSettings, ...parsed.uiSettings };
@@ -6047,6 +6028,7 @@ function timerConfigForStorage(history = timerHistoryData, compress = true) {
         return saved;
     });
     const config = { history: savedHistory, stat1, stat2, uiSettings };
+    if (timerMonthlyRoundIds.size) config.monthlyRoundIds = [...timerMonthlyRoundIds];
     if (compress) {
         const text = JSON.stringify(savedHistory);
         if (text.length > 1000000) { config.historyCompressed = LZString.compressToUTF16(text); delete config.history; }

@@ -26,9 +26,59 @@
 
     window.createTimerHistoryList = (list, track, openRecord) => {
         const thumb = track.firstElementChild;
+        const status = document.getElementById('timer-sort-status');
         let requested = null, displayed = null;
         let scrollRange = 0, thumbTravel = 0, rowHeight = 40;
         let drag = null, scrollFrame = 0;
+        let ordered = null, renderedStart = -1, renderedEnd = -1, hasSorted = false, sortFrame = 0;
+        const sort = window.createTimerHistorySort(() => {
+            if (!requested) return;
+            hasSorted = true;
+            requested = { ...requested, mode: sort.mode };
+            refreshAfterSorting();
+        });
+
+        function refreshAfterSorting() {
+            if (sortFrame) cancelAnimationFrame(sortFrame);
+            sortFrame = 0;
+            if (requested.records.length < 1024) {
+                status.hidden = true;
+                list.removeAttribute('aria-busy');
+                refresh();
+                return;
+            }
+            status.hidden = false;
+            list.setAttribute('aria-busy', 'true');
+            // Paint feedback before rendering large sort results.
+            sortFrame = requestAnimationFrame(() => {
+                sortFrame = requestAnimationFrame(() => {
+                    sortFrame = 0;
+                    try { refresh(); }
+                    finally {
+                        status.hidden = true;
+                        list.removeAttribute('aria-busy');
+                    }
+                });
+            });
+        }
+
+        function renderSortedWindow(top = list.scrollTop) {
+            if (!ordered) return;
+            const first = Math.floor(top / rowHeight / chunkSize) * chunkSize;
+            const start = Math.max(0, first - chunkSize);
+            const end = Math.min(ordered.length, first + 2 * chunkSize +
+                Math.ceil(list.clientHeight / rowHeight / chunkSize) * chunkSize);
+            if (start === renderedStart && end === renderedEnd) return;
+            renderedStart = start;
+            renderedEnd = end;
+            const { records } = displayed;
+            const rows = [];
+            for (let position = start; position < end; position++) {
+                const index = ordered[position];
+                rows.push(row(records[index], records.length - index));
+            }
+            list.innerHTML = chunk('', start) + rows.join('') + chunk('', ordered.length - end);
+        }
 
         function moveThumb() {
             const top = list.scrollTop;
@@ -50,33 +100,50 @@
         }
 
         function refresh() {
-            if (!requested || !list.clientHeight) return;
-            if (displayed !== requested) {
-                const { records, key } = requested;
-                const top = displayed?.key === key ? list.scrollTop : 0;
-                const blocks = [];
-                let start = 0;
-                let size = records.length % chunkSize || chunkSize;
-                while (start < records.length) {
-                    const end = start + size;
-                    const rows = [];
-                    for (let index = start; index < end; index++) rows.push(row(records[index], records.length - index));
-                    blocks.push(chunk(rows.join(''), size));
-                    start = end;
-                    size = chunkSize;
-                }
-                list.innerHTML = blocks.join('');
-                list.scrollTop = top;
-                displayed = requested;
-            }
+            if (sortFrame || !requested || !list.clientHeight) return;
             rowHeight = parseFloat(getComputedStyle(list).getPropertyValue('--timer-history-row-height')) || 40;
+            if (displayed !== requested) {
+                const { records, key, mode } = requested;
+                const sameView = displayed?.key === key && displayed.mode === mode;
+                const top = sameView ? Math.min(list.scrollTop, Math.max(0, records.length * rowHeight - list.clientHeight)) : 0;
+                displayed = requested;
+                if (mode !== 'default' || (hasSorted && records.length > 3 * chunkSize)) {
+                    ordered = mode === 'default' ? records.map((_, index) => index) : sort.order(records);
+                    renderedStart = renderedEnd = -1;
+                    renderSortedWindow(top);
+                } else {
+                    ordered = null;
+                    const blocks = [];
+                    let start = 0;
+                    let size = records.length % chunkSize || chunkSize;
+                    while (start < records.length) {
+                        const end = start + size;
+                        const rows = [];
+                        for (let index = start; index < end; index++) rows.push(row(records[index], records.length - index));
+                        blocks.push(chunk(rows.join(''), size));
+                        start = end;
+                        size = chunkSize;
+                    }
+                    list.innerHTML = blocks.join('');
+                }
+                list.scrollTop = top;
+            } else {
+                renderSortedWindow();
+            }
             resizeScrollbar();
         }
 
         function setRecords(key, records, revision, previousRevision) {
             if (requested?.key === key && requested.records === records && requested.revision === revision) return;
-            requested = { key, records, revision, length: records.length };
-            if (displayed?.key === key && displayed.records === records && displayed.revision === previousRevision &&
+            const groupChanged = key !== requested?.key;
+            sort.setGroup(key);
+            requested = { key, records, revision, length: records.length, mode: sort.mode };
+            if (sortFrame || (hasSorted && groupChanged)) {
+                refreshAfterSorting();
+                return;
+            }
+            if (!ordered && sort.mode === 'default' && displayed?.mode === 'default' &&
+                displayed.key === key && displayed.records === records && displayed.revision === previousRevision &&
                 records.length === displayed.length + 1) {
                 const markup = row(records[0], records.length);
                 const size = records.length % chunkSize || chunkSize;
@@ -99,6 +166,7 @@
             if (scrollFrame) return;
             scrollFrame = requestAnimationFrame(() => {
                 scrollFrame = 0;
+                if (displayed === requested) renderSortedWindow();
                 moveThumb();
             });
         }, { passive: true });
@@ -154,6 +222,6 @@
 
         if (typeof ResizeObserver === 'function') new ResizeObserver(refresh).observe(list);
         else window.addEventListener('resize', refresh);
-        return { setRecords, refresh };
+        return { setRecords, refresh, openSort: sort.open };
     };
 })();
