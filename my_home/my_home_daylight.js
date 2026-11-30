@@ -8,7 +8,7 @@
     const minutesPerHour = 60000;
     const wrapHour = value => (value % 24 + 24) % 24;
 
-    window.createMyHomeDaylight = ({ THREE, page, scene, sun, ambient, lamps, clouds, lanterns, streetLights, skyRenderer, water, lampPools, reducedMotion, invalidateShadows }) => {
+    window.createMyHomeDaylight = ({ THREE, page, scene, sun, ambient, lamps, clouds, lanterns, streetLights, skyRenderer, water, lampPools, reducedMotion, invalidateShadows, repaint }) => {
         let saved;
         try { saved = JSON.parse(localStorage.getItem(storageKey)); } catch {}
         const settings = {
@@ -164,6 +164,7 @@
             }
             syncControls();
             if (!timeShift) update(true);
+            repaint();
         }
         for (const group of daylightGroups) {
             group.addEventListener('click', event => {
@@ -195,6 +196,6 @@
         });
         syncControls();
         update(true);
-        return { update };
+        return { update, isTransitioning: () => Boolean(timeShift) };
     };
 })();

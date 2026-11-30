@@ -63,12 +63,16 @@
     function loadModel(THREE, buffer) {
         const model = new THREE.Group();
         const data = new DataView(buffer);
+        if (!data.byteLength) throw new Error('家园模型为空');
         let offset = 0;
         for (const surface of ['opaque', 'unlit', 'glass']) {
             if (offset >= data.byteLength) break;
             const count = data.getUint32(offset, true);
             const faces = data.getUint32(offset + 4, true);
             offset += 8;
+            const IndexArray = count <= 65536 ? Uint16Array : Uint32Array;
+            const bytes = faces * IndexArray.BYTES_PER_ELEMENT;
+            if (offset + count * 12 + bytes > data.byteLength) throw new Error('家园模型不完整');
             const vertices = new Float32Array(count * 9);
             for (let index = 0; index < count; index++, offset += 12) {
                 for (let axis = 0; axis < 3; axis++) {
@@ -82,9 +86,7 @@
             geometry.setAttribute('position', new THREE.InterleavedBufferAttribute(interleaved, 3, 0));
             geometry.setAttribute('normal', new THREE.InterleavedBufferAttribute(interleaved, 3, 3));
             geometry.setAttribute('color', new THREE.InterleavedBufferAttribute(interleaved, 3, 6));
-            const IndexArray = count <= 65536 ? Uint16Array : Uint32Array;
             // A preceding 16-bit index group can leave the next group unaligned.
-            const bytes = faces * IndexArray.BYTES_PER_ELEMENT;
             geometry.setIndex(new THREE.BufferAttribute(new IndexArray(buffer.slice(offset, offset + bytes)), 1));
             offset += bytes;
             const materials = {
@@ -147,7 +149,7 @@
     }
 
     class MyHome {
-        constructor(THREE, houseBuffer, overviewHouseBuffer) {
+        constructor(THREE, renderer, houseOverview) {
             const viewport = ui('.my-home-viewport');
             this.THREE = THREE;
             this.terrain = window.createMyHomeWorld({ keyOf, noise });
@@ -222,14 +224,10 @@
             scene.add(sun);
 
             const position = this.terrain.house;
-            this.houseNear = loadModel(THREE, houseBuffer);
-            this.houseFar = loadModel(THREE, overviewHouseBuffer);
-            for (const house of [this.houseNear, this.houseFar]) {
-                house.position.set(position.x, position.y, position.z);
-                scene.add(house);
-            }
-            this.houseNear.visible = false;
-            addMonitorReflection(THREE, this.houseNear);
+            this.houseFar = houseOverview || this.createHouseShell();
+            this.hasHouseOverview = Boolean(houseOverview);
+            this.houseFar.position.set(position.x, position.y, position.z);
+            scene.add(this.houseFar);
             const lamp = new THREE.PointLight('#ffd699', .62, 6.4);
             lamp.position.set(this.terrain.house.x - 3.07, 3.91, this.terrain.house.z + 1.75);
             scene.add(lamp);
@@ -247,7 +245,7 @@
             this.ranch = window.createMyHomeRanch(THREE, scene, this.terrain.ranch);
             this.ranch.animate(0);
             this.management = window.createMyHomeManagement(page, (action, id, quantity) => this.manage(action, id, quantity));
-            const renderer = this.renderer = new THREE.WebGLRenderer({ alpha: true, antialias: false, powerPreference: 'default' });
+            this.renderer = renderer;
             this.gl = renderer.getContext();
             renderer.outputEncoding = THREE.sRGBEncoding;
             renderer.setClearColor(0x000000, 0);
@@ -263,10 +261,63 @@
                 THREE, page, scene, sun, ambient: light, lamps: [lamp, ...pendants],
                 clouds: this.clouds, lanterns: this.lanterns, streetLights: this.streetLights,
                 skyRenderer: this.sky, water: this.water, lampPools: this.lampPools, reducedMotion: this.reducedMotion,
-                invalidateShadows: () => { this.shadowPending = true; }
+                invalidateShadows: () => { this.shadowPending = true; },
+                repaint: () => { this.environmentDirty = true; }
             });
             this.controls = window.createMyHomeControls(page, () => this.clearInputs(), () => this.canWalk(), () => this.jump());
             this.bindEvents();
+        }
+
+        createHouseShell() {
+            const { THREE } = this;
+            const house = new THREE.Group();
+            const wall = new THREE.MeshLambertMaterial({color:'#cbb594'});
+            const roof = new THREE.MeshLambertMaterial({color:'#986751'});
+            const add = (material, x, y, z, w, h, d, tilt = 0) => {
+                const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), material);
+                mesh.position.set(x, y, z);
+                mesh.rotation.x = tilt;
+                mesh.castShadow = mesh.receiveShadow = true;
+                house.add(mesh);
+            };
+            for (const x of [-3.86, 3.86]) add(wall, x, 1.5, -.18, .18, 3, 5.88);
+            add(wall, 0, 1.5, -3.12, 7.6, 3, .18);
+            for (const x of [-2.42, 2.42]) add(wall, x, 1.5, 2.8, 2.8, 3, .18);
+            add(wall, 0, 2.78, 2.8, 2.04, .44, .18);
+            for (const side of [-1, 1]) add(roof, 0, 4.12, side * 1.66, 8.55, .22, 3.73, side * .48);
+            return house;
+        }
+
+        installHouse(house, near) {
+            const { x, y, z } = this.terrain.house;
+            house.position.set(x, y, z);
+            if (near) {
+                addMonitorReflection(this.THREE, house);
+                house.visible = false;
+                this.houseNear = house;
+            } else {
+                this.scene.remove(this.houseFar);
+                this.houseFar.traverse(piece => {
+                    piece.geometry?.dispose();
+                    piece.material?.dispose();
+                });
+                this.houseFar = house;
+                this.hasHouseOverview = true;
+            }
+            this.scene.add(house);
+            this.shadowPending = true;
+            this.environmentDirty = true;
+        }
+
+        loadHouseDetails() {
+            if (this.houseDetailsTask || !isOpen() || (this.houseNear && this.hasHouseOverview)) return;
+            const files = [];
+            if (!this.hasHouseOverview) files.push(['my_home_house_overview.bin', false]);
+            if (!this.houseNear) files.push(['my_home_house.bin', true]);
+            this.houseDetailsTask = Promise.allSettled(files.map(async ([file, near]) => {
+                const house = await retryHomeResource((retry) => fetchHouse(file, 12000, retry));
+                this.installHouse(house, near);
+            })).finally(() => { this.houseDetailsTask = null; });
         }
 
         createTileTexture(style) {
@@ -896,8 +947,8 @@
                 this.pause();
                 return;
             }
-            if (hasDialog()) {
-                this.daylight.update(false, time);
+            const dialogOpen = hasDialog();
+            if (dialogOpen && !this.environmentDirty && !this.daylight.isTransitioning()) {
                 this.lastFrame = 0;
                 this.nextFrameAt = 0;
                 this.requestFrame();
@@ -914,10 +965,10 @@
                 if (!this.renderStopped) this.requestFrame();
                 return;
             }
-            const dt = Math.min(elapsed / 1000, .042);
+            const dt = dialogOpen ? 0 : Math.min(elapsed / 1000, .042);
             const touchCameraMoving = [...this.pointers.values()].some(pointer => pointer.touch && pointer.dragged);
             const usingGpu = this.gpuFrames.length > 0;
-            const roomForEffects = !touchCameraMoving && !usingGpu &&
+            const roomForEffects = !dialogOpen && !touchCameraMoving && !usingGpu &&
                 (!this.coarsePointer.matches || elapsed <= Math.max(42, interval * 1.35));
             if (!this.updateDrawingBuffer()) {
                 this.requestFrame();
@@ -936,14 +987,14 @@
                 const steps = Math.max(1, Math.ceil(dt / .02));
                 for (let i = 0; i < steps; i++) this.move(dt / steps);
             }
-            const camera = this.updateCamera(time);
+            const camera = this.cameraForFrame = (dialogOpen && this.cameraForFrame) || this.updateCamera(time);
             const house = this.terrain.house;
-            const close = this.houseNear.visible;
+            const close = this.houseNear?.visible;
             const eye = this.view === 'walk' ? camera.position : this.orbitTarget;
             const radius = this.view === 'walk' ? (close ? 21 : 17) : 14;
-            const detailed = (this.view === 'walk' || this.zoom >= (close ? 1.65 : 1.95)) &&
+            const detailed = Boolean(this.houseNear) && (this.view === 'walk' || this.zoom >= (close ? 1.65 : 1.95)) &&
                 (eye.x - house.x) ** 2 + (eye.y - house.y) ** 2 + (eye.z - house.z) ** 2 < radius ** 2;
-            this.houseNear.visible = detailed;
+            if (this.houseNear) this.houseNear.visible = detailed;
             this.houseFar.visible = !detailed;
             this.daylight.update(false, time);
             this.updateLampPositions(time);
@@ -965,7 +1016,7 @@
             const within = (site, range) => this.view !== 'walk' || this.cameraMove ||
                 (camera.position.x - site.x) ** 2 + (camera.position.z - site.z) ** 2 < range ** 2;
             this.ranch.root.visible = within(this.terrain.ranch, 38);
-            if (!this.reducedMotion.matches) {
+            if (!dialogOpen && !this.reducedMotion.matches) {
                 this.sceneTime += dt;
                 if (!this.lastAnimation || this.sceneTime - this.lastAnimation >= 1 / 30) {
                     this.lastAnimation = this.sceneTime;
@@ -977,6 +1028,7 @@
             this.water.update(this.renderer, camera, this.tileFrustum, time, this.sceneTime,
                 camera === this.travelCamera ? camera.userData.skyOverview : Number(this.view === 'free'), !roomForEffects || this.safeGraphics);
             this.renderer.render(this.scene, camera);
+            this.environmentDirty = false;
             if (this.renderer.capabilities.isWebGL2) {
                 const fence = this.gl.fenceSync(this.gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
                 if (!fence) {
@@ -990,6 +1042,7 @@
                 page.setAttribute('data-scene-ready', '');
                 page.removeAttribute('data-render-paused');
                 ui('.my-home-load-cover').inert = true;
+                setTimeout(() => this.loadHouseDetails(), 0);
             }
             this.requestFrame();
         }
@@ -1364,10 +1417,34 @@
         panel.querySelector('button').hidden = !retry;
     };
 
-    async function loadAsset(url) {
-        const response = await fetch(url);
-        if (!response.ok) throw new Error(`家园模型无法读取 ${url}`);
-        return response.arrayBuffer();
+    async function retryHomeResource(load) {
+        for (let attempt = 0; ; attempt++) {
+            try { return await load(attempt); }
+            catch (error) {
+                if (attempt === 2 || !isOpen()) throw error;
+                await new Promise(resolve => setTimeout(resolve, 240 * (attempt + 1)));
+            }
+        }
+    }
+
+    function loadHomeScript(url, ready) {
+        return retryHomeResource(attempt => loadOptionalScript(attempt ? `${url}&retry=${attempt}` : url,
+            ready, attempt ? 8000 : 4800));
+    }
+
+    async function fetchHouseData(file, timeout, retry = 0) {
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), timeout);
+        const url = assetUrl(`assets/${file}`);
+        try {
+            const response = await fetch(url, {signal:controller.signal, cache:retry ? 'reload' : 'default'});
+            if (!response.ok) throw new Error(`家园模型无法读取：HTTP ${response.status} ${url}`);
+            return await response.arrayBuffer();
+        } finally { clearTimeout(timer); }
+    }
+
+    async function fetchHouse(file, timeout, retry) {
+        return loadModel(window.THREE, await fetchHouseData(file, timeout, retry));
     }
 
     async function enter() {
@@ -1375,33 +1452,47 @@
         if (game) {
             if (game.contextLost) showLoading(game.contextRestoreTimedOut ? '3D 场景暂时无法恢复，请退出家园' : '正在恢复 3D 场景…');
             else if (game.renderStopped) showLoading('3D 渲染已暂停', true);
-            else game.resume();
+            else {
+                game.resume();
+                if (page.hasAttribute('data-scene-ready')) game.loadHouseDetails();
+            }
             return;
         }
         if (loading) return;
         showLoading();
-        loading = Promise.all([
-            ensureThreeCore(),
-            loadOptionalScript(assetUrl('my_home_world.js'), () => !!window.createMyHomeWorld),
-            loadOptionalScript(assetUrl('my_home_ranch.js'), () => !!window.createMyHomeRanch),
-            loadOptionalScript(assetUrl('my_home_management.js'), () => !!window.createMyHomeManagement),
-            loadOptionalScript(assetUrl('my_home_landmarks.js'), () => !!window.createMyHomeLandmarks),
-            loadOptionalScript(assetUrl('my_home_daylight.js'), () => !!window.createMyHomeDaylight),
-            loadOptionalScript(assetUrl('my_home_sky.js', '1.81.0'), () => !!window.createMyHomeSky),
-            loadOptionalScript(assetUrl('my_home_water.js', '1.81.0'), () => !!window.createMyHomeWater),
-            loadOptionalScript(assetUrl('my_home_celestial.js'), () => !!window.createMyHomeCelestial),
-            loadOptionalScript(assetUrl('my_home_clouds.js'), () => !!window.createMyHomeClouds),
-            loadOptionalScript(assetUrl('my_home_controls.js', '1.82.0'), () => !!window.createMyHomeControls),
-            loadAsset(assetUrl('assets/my_home_house.bin')),
-            loadAsset(assetUrl('assets/my_home_house_overview.bin'))
-        ]);
+        const three = loadHomeScript(assetUrl('../vendor/three.min.js', 'r128'), () => !!window.THREE);
+        const scripts = [
+            ['world', 'World'], ['ranch', 'Ranch'], ['management', 'Management'], ['landmarks', 'Landmarks'],
+            ['daylight', 'Daylight', 'daylight-preview'], ['sky', 'Sky', '1.81.0'], ['water', 'Water', '1.81.0'],
+            ['celestial', 'Celestial'], ['clouds', 'Clouds'], ['controls', 'Controls', '1.82.0']
+        ].map(([file, factory, version]) => loadHomeScript(assetUrl(`my_home_${file}.js`, version),
+            () => !!window[`createMyHome${factory}`]));
+        const overview = Promise.all([three, fetchHouseData('my_home_house_overview.bin', 3000)])
+            .then(([,buffer]) => loadModel(window.THREE, buffer)).catch(() => null);
+        loading = Promise.all([overview, three, ...scripts]);
+        let renderer;
         try {
-            const assets = await loading;
-            const [house, overview] = assets.slice(-2);
+            const [houseOverview] = await loading;
             if (!isOpen()) return;
-            game = new MyHome(window.THREE, house, overview);
+            let lowPower = false;
+            try {
+                renderer = new window.THREE.WebGLRenderer({alpha:true, antialias:false});
+            } catch (error) {
+                lowPower = true;
+                renderer = new window.THREE.WebGLRenderer({alpha:true, antialias:false, powerPreference:'low-power'});
+            }
+            game = new MyHome(window.THREE, renderer, houseOverview);
+            if (lowPower) {
+                game.safeGraphics = true;
+                renderer.shadowMap.enabled = false;
+            }
             game.resume();
         } catch (error) {
+            if (!game && renderer) {
+                renderer.dispose();
+                renderer.forceContextLoss();
+                renderer.domElement.remove();
+            }
             if (isOpen()) showLoading('暂时无法载入 3D 场景', true);
             console.warn('家园场景初始化失败', error);
         } finally {

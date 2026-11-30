@@ -4,7 +4,6 @@ let accountProfile = readAccountDeviceProfile(), accountMonthly = new Map(), acc
 let accountAuthClient = null, accountRefreshSequence = 0, accountSaveBusy = false;
 let accountRefreshTask = null, accountIdentityRevision = 0;
 let accountNicknameTimer = null;
-const wcaLoginStorage = 'nbWcaAuthorization';
 let accountPageDestination = {page:'account'};
 const accountEl = id => document.getElementById(id);
 function readAccountDeviceProfile() {
@@ -29,7 +28,55 @@ function showAccountIdentity() {
     const wca = accountEl('setting-wcaid');
     if (wca) wca.textContent = profile?.wca_id || '未登录';
     if (typeof loadAccountDashboard === 'function' && accountEl('account-page').classList.contains('active')) loadAccountDashboard();
+    showLegacyMonthlyHistory(profile);
     window.dispatchEvent(new Event('account-identity-changed'));
+}
+
+let legacyMonthlyHistory;
+function showLegacyMonthlyHistory(profile) {
+    const page = accountEl('account-page');
+    const id = profile?.wca_id;
+    if (id !== legacyMonthlyHistory?.id) {
+        page.querySelector('#account-legacy-monthly')?.remove();
+        legacyMonthlyHistory = null;
+    }
+    if (!page.classList.contains('active') || !/^\d{4}[A-Z]{4}\d{2}$/.test(id || '') || legacyMonthlyHistory) return;
+    const request = legacyMonthlyHistory = {id};
+    void (async () => {
+        const client = await ensureSupabaseClient();
+        const records = [];
+        const batchSize = 100;
+        for (let offset = 0; request === legacyMonthlyHistory; offset += batchSize) {
+            const {data, error} = await monthlyCloudRequest(client.from('WeeklyRecord')
+                .select('event_id,raw_ms,details,created_at').ilike('wca_id', id)
+                .order('created_at', {ascending:false}).order('event_id').order('raw_ms').order('details')
+                .range(offset, offset + batchSize - 1));
+            if (error) throw error;
+            records.push(...data);
+            if (data.length < batchSize) break;
+        }
+        if (request !== legacyMonthlyHistory || !records.length) return;
+        const section = adNode('section','card ad-section');
+        section.id = 'account-legacy-monthly';
+        section.append(adNode('h3','ad-section-heading','往期月赛成绩'));
+        const date = new Intl.DateTimeFormat('zh-CN', {year:'numeric',month:'numeric',day:'numeric',timeZone:'Asia/Shanghai'});
+        for (const row of records) {
+            const item = adNode('div','monthly-event-row');
+            const label = eventDict.find(event => event.id === row.event_id)?.name || row.event_id;
+            const identity = adNode('div','monthly-event-identity');
+            identity.append(adIcon(row.event_id), adNode('span','',label));
+            if (row.created_at) identity.append(adNode('span','monthly-date-range',date.format(new Date(row.created_at))));
+            const result = adNode('div','monthly-event-result');
+            result.append(adNode('div','monthly-event-average',row.raw_ms >= 99999999 ? 'DNF' : formatTimerOutput(row.raw_ms)),
+                adNode('div','monthly-event-details',row.details || ''));
+            item.append(identity,result);
+            section.append(item);
+        }
+        page.append(section);
+    })().catch(error => {
+        if (legacyMonthlyHistory === request) legacyMonthlyHistory = null;
+        console.warn('往期月赛成绩暂不可用',error);
+    });
 }
 async function accountClient() {
     const client = await ensureForumClient();
@@ -139,7 +186,7 @@ async function refreshAccountOnce(revision) {
     return profile;
 }
 async function accountRequest(action,fields,{proofToken, deferSession = false} = {}) {
-    if(!['wca_start','wca_finish','question_start','question_setup','question_login','question_prove_legacy'].includes(action))throw new Error('无效操作。');
+    if(!['question_start','question_setup','question_login','question_prove_legacy'].includes(action))throw new Error('无效操作。');
     let accessToken = proofToken;
     if (!accessToken && ['question_start','question_setup'].includes(action)) {
         const session = await accountSession(await accountClient());
@@ -154,9 +201,6 @@ async function accountRequest(action,fields,{proofToken, deferSession = false} =
     try { result = await response.json(); }
     catch { throw new Error(`账号服务暂不可用（HTTP ${response.status}），请稍后重试。`); }
     if (!response.ok) {
-        if (action.startsWith('wca_') && response.status === 400 && result?.error === '无效操作。') {
-            throw new Error('网站的账号服务尚未更新到 WCA 授权版本。');
-        }
         const error = new Error(result?.error || `账号操作失败（HTTP ${response.status}）。`);
         error.accountCode = result?.code;
         throw error;
@@ -202,27 +246,6 @@ async function openAccountPage() {
         accountEl('account-status').textContent = accountError(error);
     }
 }
-function wcaBase64Url(bytes) {
-    return btoa(String.fromCharCode(...bytes)).replaceAll('+', '-').replaceAll('/', '_').replace(/=+$/, '');
-}
-
-async function beginWcaSignIn(name, wcaId, destination) {
-    name = name.trim();
-    wcaId = wcaId.trim().toUpperCase();
-    if (!name || !/^\d{4}[A-Z]{4}\d{2}$/.test(wcaId)) throw new Error('请输入姓名和有效的 WCA ID。');
-    if (!globalThis.crypto?.subtle) throw new Error('请在 HTTPS 网站上使用 WCA 授权。');
-    const verifier = wcaBase64Url(crypto.getRandomValues(new Uint8Array(32)));
-    const challenge = wcaBase64Url(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier))));
-    const result = await accountRequest('wca_start', {name,wcaId,challenge});
-    const authorize = new URL(result.authorizeUrl);
-    const state = authorize.searchParams.get('state');
-    if (authorize.origin !== 'https://www.worldcubeassociation.org' || authorize.pathname !== '/oauth/authorize' || !state) {
-        throw new Error('WCA 授权地址暂不可用。');
-    }
-    sessionStorage.setItem(wcaLoginStorage, JSON.stringify({name,wcaId,verifier,state,destination}));
-    location.assign(authorize.href);
-}
-
 async function submitAccountForm(event) {
     event.preventDefault();
     const form = event.currentTarget, status = accountEl('account-status'), button = form.querySelector('button[type="submit"]');
@@ -760,25 +783,20 @@ confirmMonthlyExit=async function(){
         buttons.forEach(button => button.disabled = false);
     }
 };
-// Retired email links must never restore credentials or open a password form.
+// Retired sign-in links must never restore credentials.
 function discardRetiredAccountLink(){
     const url=new URL(location.href),fragment=new URLSearchParams(url.hash.slice(1));
-    const retired=url.searchParams.get('account')==='recovery' || url.searchParams.has('token_hash') || url.searchParams.has('code') || fragment.has('access_token') || fragment.get('type')==='recovery';
+    const retired=['recovery','wca'].includes(url.searchParams.get('account')) || url.searchParams.has('token_hash') || url.searchParams.has('code') || fragment.has('access_token') || fragment.get('type')==='recovery';
     if(!retired)return false;
     url.hash='';
-    for(const key of ['account','code','token_hash','access_token','refresh_token','type','error','error_code','error_description'])url.searchParams.delete(key);
+    for(const key of ['account','code','state','token_hash','access_token','refresh_token','type','error','error_code','error_description'])url.searchParams.delete(key);
     history.replaceState(null,'',url.pathname+url.search);
     return true;
 }
 async function initializeAccountFromLocation(){
-    const url = new URL(location.href);
-    if (url.searchParams.get('account') === 'wca') {
-        await completeWcaSignIn(url);
-        return;
-    }
     if(discardRetiredAccountLink()){
         await openAccountPage();
-        accountEl('account-status').textContent='该链接已停用，请使用 WCA 授权登录。';
+        accountEl('account-status').textContent='该链接已停用，请填写姓名和 WCA ID 登录。';
         return;
     }
     if (!accountProfile) {
@@ -811,32 +829,6 @@ async function continueAccountSignIn(target) {
     }
 }
 
-async function completeWcaSignIn(url) {
-    const code = url.searchParams.get('code');
-    const state = url.searchParams.get('state');
-    for (const key of ['account','code','state','error','error_description']) url.searchParams.delete(key);
-    history.replaceState(null,'',url.pathname+url.search);
-    const accountPage = accountEl('account-page'), status = accountEl('account-status');
-    accountPage.classList.add('account-resolving');
-    navigateTo('account-page');
-    try {
-        const pending = JSON.parse(sessionStorage.getItem(wcaLoginStorage) || 'null');
-        sessionStorage.removeItem(wcaLoginStorage);
-        if (!code || !state || state !== pending?.state) throw new Error('WCA 授权未完成，请重新登录。');
-        accountPageDestination = pending.destination || {page:'account'};
-        const enrollment = pending.destination?.setupSecurityQuestion;
-        const result = await accountRequest('wca_finish',{code,state,wcaId:pending.wcaId,verifier:pending.verifier},{deferSession:enrollment});
-        if (enrollment) {
-            if (!result.session) throw new Error('WCA 授权未返回登录凭证。');
-            await startAccountQuestion(pending.name,pending.wcaId,pending.destination,result.session);
-        } else {
-            await continueAccountSignIn(pending.destination);
-        }
-    } catch (error) {
-        accountPage.classList.remove('account-resolving');
-        status.textContent = accountError(error);
-    }
-}
 // No requests for logged-out homepage visitors; restore only saved sessions.
 const accountLocation=new URL(location.href);
 if(accountProfile || localStorage.getItem('nbcubing-forum-auth') || ['recovery','wca'].includes(accountLocation.searchParams.get('account')) || accountLocation.searchParams.has('token_hash') || accountLocation.searchParams.has('code') || location.hash.includes('access_token=') || location.hash.includes('type=recovery')){

@@ -35,12 +35,12 @@ let historyDataPromise = null;
 let isHistoryDataReady = false;
 const optionalScripts = new Map();
 
-function loadOptionalScript(url, ready) {
+function loadOptionalScript(url, ready, timeout = 15000) {
     if (ready()) return Promise.resolve();
     if (optionalScripts.has(url)) return optionalScripts.get(url);
     const promise = new Promise((resolve, reject) => {
         const script = document.createElement('script');
-        const timer = setTimeout(() => { script.remove(); reject(new Error(`脚本加载超时：${url}`)); }, 15000);
+        const timer = setTimeout(() => { script.remove(); reject(new Error(`脚本加载超时：${url}`)); }, timeout);
         script.src = url;
         script.onload = () => { clearTimeout(timer); ready() ? resolve() : reject(new Error(`脚本未初始化：${url}`)); };
         script.onerror = () => { clearTimeout(timer); script.remove(); reject(new Error(`脚本加载失败：${url}`)); };

@@ -25,21 +25,12 @@ function closeAccountQuestion() {
     syncAccountQuestionView();
 }
 
-async function startAccountQuestion(name, wcaId, destination = {page:'account'}, proofSession = null) {
+async function startAccountQuestion(name, wcaId, destination = {page:'account'}) {
     const identity = { name:name.trim(), wcaId:wcaId.trim().toUpperCase() };
     if (!identity.name || !/^\d{4}[A-Z]{4}\d{2}$/.test(identity.wcaId)) throw new Error('请输入姓名和有效的 WCA ID。');
-    const result = await accountRequest('question_start', identity, {proofToken:proofSession?.access_token});
-    if (result.stage === 'wca' && !proofSession) {
-        try {
-            await beginWcaSignIn(identity.name, identity.wcaId, {...destination,setupSecurityQuestion:true});
-        } catch (error) {
-            if (error.accountCode === 'wca_unconfigured') throw new Error('首次注册需要验证 WCA 账号归属。网站的 WCA 授权配置完成后即可注册。');
-            throw error;
-        }
-        return;
-    }
+    const result = await accountRequest('question_start', identity);
     if (!['setup','answer','legacy_password'].includes(result.stage)) throw new Error('暂时无法读取密保，请稍后重试。');
-    showAccountQuestionForm({ ...identity, stage:result.stage, destination, proofSession }, result.question);
+    showAccountQuestionForm({ ...identity, stage:result.stage, destination }, result.question);
 }
 
 function showAccountQuestionForm(flow, questionText) {
