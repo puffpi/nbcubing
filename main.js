@@ -950,6 +950,9 @@ function showPage(pageId, restoreRanking = false) {
         page.classList.add('active');
     }
     if (pageId === 'formula-category-page') resumeFormulaCategory?.();
+    if (enteringPage && pageId === 'monthly-page' && previousPage?.id === 'monthly-ranking-page') {
+        void renderMonthlyList();
+    }
     if (enteringPage && pageId === 'ranking-page' && !restoreRanking) {
         return renderTableAfterEntry(page, 'table-body', () => updateRanking(false));
     }
@@ -2905,9 +2908,75 @@ function confirmTimerDeletePress(id) {
 
 let timerClearSelection=new Set(),timerClearCurrent='',timerClearMultiple=false;
 function timerClearProjects(){const excluded=new Set(['magic','mmagic','333ft','mbf','333mbf','333fm']);return [...eventDict.filter(e=>!excluded.has(e.id)).map(e=>({...e,key:e.id})),...timerOtherEvents.map(e=>({...e,key:e.id})),...Object.keys(ftoPracticeLabels).map(mode=>getFtoPracticeProject('fto-'+mode)),...['333','222'].map(id=>({id,key:'smart-'+id,name:'智能'+eventDict.find(e=>e.id===id).name}))];}
-function renderTimerClearProjects(){const list=document.getElementById('timer-clear-projects'),projects=timerClearProjects();projects.sort((a,b)=>a.key===timerClearCurrent?-1:b.key===timerClearCurrent?1:0);list.replaceChildren();for(const project of projects){const row=document.createElement('div');row.className='timer-clear-project';const check=document.createElement('input');check.type='checkbox';check.checked=timerClearSelection.has(project.key);check.setAttribute('aria-label',project.name);check.onchange=()=>{if(!timerClearMultiple)timerClearSelection.clear();if(check.checked)timerClearSelection.add(project.key);else timerClearSelection.delete(project.key);renderTimerClearProjects();};const hit=document.createElement('label');hit.className='timer-clear-check-area';hit.append(check);const icon=document.createElement('span');icon.className=project.iconClass?'cubing-icon '+project.iconClass:project.icon?'timer-clear-symbol':'cubing-icon event-'+project.id;if(project.icon)icon.textContent=project.icon;icon.setAttribute('aria-hidden','true');const name=document.createElement('span');name.className='timer-clear-name';name.textContent=project.name;const count=document.createElement('small');count.textContent=(timerHistoryData[project.key]?.length||0)+' 次';if(project.fullName){row.classList.add('timer-clear-fullname');row.append(hit,name,count);}else{row.append(hit,icon,name,count);}list.append(row);}document.getElementById('timer-clear-confirm').disabled=!timerClearSelection.size;setTimerDeleteArmed('timer-clear-confirm',false);}
-function toggleTimerClearMultiple(enabled){timerClearMultiple=enabled;document.getElementById('timer-clear-mode').dataset.multiple=String(enabled);if(!enabled)timerClearSelection=new Set([timerClearCurrent]);renderTimerClearProjects();}
-function openTimerClearModal(){document.getElementById('timer-more-dropdown').style.display='none';timerClearCurrent=getTimerHistoryKey();timerClearSelection=new Set([timerClearCurrent]);document.getElementById('timer-clear-multiple').checked=false;toggleTimerClearMultiple(false);document.getElementById('timer-clear-projects').scrollTop=0;document.getElementById('timer-clear-modal').style.display='flex';}
+function updateTimerClearControls() {
+    const list = document.getElementById('timer-clear-projects');
+    for (const check of list.querySelectorAll('input[type="checkbox"]')) {
+        check.checked = timerClearSelection.has(check.value);
+    }
+    document.getElementById('timer-clear-confirm').disabled = !timerClearSelection.size;
+    setTimerDeleteArmed('timer-clear-confirm', false);
+}
+
+function renderTimerClearProjects() {
+    const list = document.getElementById('timer-clear-projects');
+    const projects = timerClearProjects();
+    projects.sort((a, b) => a.key === timerClearCurrent ? -1 : b.key === timerClearCurrent ? 1 : 0);
+    const rows = document.createDocumentFragment();
+    for (const project of projects) {
+        const row = document.createElement('div');
+        row.className = 'timer-clear-project';
+        const check = document.createElement('input');
+        check.type = 'checkbox';
+        check.value = project.key;
+        check.setAttribute('aria-label', project.name);
+        check.onchange = () => {
+            if (!timerClearMultiple) timerClearSelection.clear();
+            if (check.checked) timerClearSelection.add(project.key);
+            else timerClearSelection.delete(project.key);
+            updateTimerClearControls();
+        };
+        const hit = document.createElement('label');
+        hit.className = 'timer-clear-check-area';
+        hit.append(check);
+
+        const icon = document.createElement('span');
+        icon.className = project.iconClass ? 'cubing-icon ' + project.iconClass
+            : project.icon ? 'timer-clear-symbol' : 'cubing-icon event-' + project.id;
+        if (project.icon) icon.textContent = project.icon;
+        icon.setAttribute('aria-hidden', 'true');
+        const name = document.createElement('span');
+        name.className = 'timer-clear-name';
+        name.textContent = project.name;
+        const count = document.createElement('small');
+        count.textContent = (timerHistoryData[project.key]?.length || 0) + ' 次';
+
+        if (project.fullName) {
+            row.classList.add('timer-clear-fullname');
+            row.append(hit, name, count);
+        } else {
+            row.append(hit, icon, name, count);
+        }
+        rows.append(row);
+    }
+    list.replaceChildren(rows);
+}
+
+function toggleTimerClearMultiple(enabled) {
+    timerClearMultiple = enabled;
+    document.getElementById('timer-clear-mode').dataset.multiple = String(enabled);
+    if (!enabled) timerClearSelection = new Set([timerClearCurrent]);
+    updateTimerClearControls();
+}
+
+function openTimerClearModal() {
+    document.getElementById('timer-more-dropdown').style.display = 'none';
+    timerClearCurrent = getTimerHistoryKey();
+    document.getElementById('timer-clear-multiple').checked = false;
+    renderTimerClearProjects();
+    toggleTimerClearMultiple(false);
+    document.getElementById('timer-clear-modal').style.display = 'flex';
+    document.getElementById('timer-clear-projects').scrollTop = 0;
+}
 function closeTimerClearModal(){document.getElementById('timer-clear-modal').style.display='none';timerClearSelection.clear();setTimerDeleteArmed('timer-clear-confirm',false);}
 function confirmTimerClear() {
     if (document.getElementById('timer-clear-modal').style.display !== 'flex' || !timerClearSelection.size ||
