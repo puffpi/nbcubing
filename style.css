@@ -3853,7 +3853,7 @@ body:has(#person-page.active) #person-back-top { display: flex; }
 #account-page .account-auth-form :is(label,.account-text-link)[hidden] { display: none; }
 #account-question-help { margin: -7px 0 18px; color: var(--text-muted); font-size: 14px; }
 #account-page.account-question-open > .account-card { display: block; max-width: 440px; }
-#account-page.account-question-open :is(#account-signed-in,.account-dashboard,#account-legacy-monthly) { display: none; }
+#account-page.account-question-open :is(#account-signed-in,.account-dashboard) { display: none; }
 .account-card input::placeholder,.account-auth-form input::placeholder{color:var(--text-muted);opacity:1;}
 .account-auth-form .forum-modal-actions>button{flex:1 1 50%;box-sizing:border-box;min-width:0;}
 .account-auth-form .forum-modal-actions>button:only-child{flex:1;}

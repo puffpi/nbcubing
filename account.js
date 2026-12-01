@@ -28,56 +28,9 @@ function showAccountIdentity() {
     const wca = accountEl('setting-wcaid');
     if (wca) wca.textContent = profile?.wca_id || '未登录';
     if (typeof loadAccountDashboard === 'function' && accountEl('account-page').classList.contains('active')) loadAccountDashboard();
-    showLegacyMonthlyHistory(profile);
     window.dispatchEvent(new Event('account-identity-changed'));
 }
 
-let legacyMonthlyHistory;
-function showLegacyMonthlyHistory(profile) {
-    const page = accountEl('account-page');
-    const id = profile?.wca_id;
-    if (id !== legacyMonthlyHistory?.id) {
-        page.querySelector('#account-legacy-monthly')?.remove();
-        legacyMonthlyHistory = null;
-    }
-    if (!page.classList.contains('active') || !/^\d{4}[A-Z]{4}\d{2}$/.test(id || '') || legacyMonthlyHistory) return;
-    const request = legacyMonthlyHistory = {id};
-    void (async () => {
-        const client = await ensureSupabaseClient();
-        const records = [];
-        const batchSize = 100;
-        for (let offset = 0; request === legacyMonthlyHistory; offset += batchSize) {
-            const {data, error} = await monthlyCloudRequest(client.from('WeeklyRecord')
-                .select('event_id,raw_ms,details,created_at').ilike('wca_id', id)
-                .order('created_at', {ascending:false}).order('event_id').order('raw_ms').order('details')
-                .range(offset, offset + batchSize - 1));
-            if (error) throw error;
-            records.push(...data);
-            if (data.length < batchSize) break;
-        }
-        if (request !== legacyMonthlyHistory || !records.length) return;
-        const section = adNode('section','card ad-section');
-        section.id = 'account-legacy-monthly';
-        section.append(adNode('h3','ad-section-heading','往期月赛成绩'));
-        const date = new Intl.DateTimeFormat('zh-CN', {year:'numeric',month:'numeric',day:'numeric',timeZone:'Asia/Shanghai'});
-        for (const row of records) {
-            const item = adNode('div','monthly-event-row');
-            const label = eventDict.find(event => event.id === row.event_id)?.name || row.event_id;
-            const identity = adNode('div','monthly-event-identity');
-            identity.append(adIcon(row.event_id), adNode('span','',label));
-            if (row.created_at) identity.append(adNode('span','monthly-date-range',date.format(new Date(row.created_at))));
-            const result = adNode('div','monthly-event-result');
-            result.append(adNode('div','monthly-event-average',row.raw_ms >= 99999999 ? 'DNF' : formatTimerOutput(row.raw_ms)),
-                adNode('div','monthly-event-details',row.details || ''));
-            item.append(identity,result);
-            section.append(item);
-        }
-        page.append(section);
-    })().catch(error => {
-        if (legacyMonthlyHistory === request) legacyMonthlyHistory = null;
-        console.warn('往期月赛成绩暂不可用',error);
-    });
-}
 async function accountClient() {
     const client = await ensureForumClient();
     if (accountAuthClient !== client) {
