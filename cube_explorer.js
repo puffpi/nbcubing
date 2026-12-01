@@ -102,7 +102,7 @@ self.onmessage=({data})=>{
  function drawModel(){if(model)model.setState(state);}
  function ensureModel(){
   if(model)return Promise.resolve();if(modelLoading)return modelLoading;const request=++modelRequest;
-  $('ce-model').textContent='正在准备魔方…';
+  showLoadingStatus($('ce-model'), '正在准备魔方…');
   modelLoading=(async()=>{await ensureThreeCore();const viewer=await preloadFormulaViewer();if(request!==modelRequest||!active())return;model=viewer.mountCube($('ce-model'),uiSettings.virtualCubeAppearance||'black',{colors:C.colors,isActive:active,scale:.9});if(!model)throw Error('模型未能初始化');model.setState(state);})().catch(error=>{if(request===modelRequest&&active()){$('ce-model').textContent='模型加载失败，点击“重置视角”重试';status('魔方模型加载失败，请重试。','error');}}).finally(()=>{if(request===modelRequest)modelLoading=null;});return modelLoading;
  }
  function updateLayout(){

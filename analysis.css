@@ -196,6 +196,13 @@
 
 #insight-page.discovery-page{padding-top:84px!important;}
 
+/* Preserve the original muted text on controls and metrics with their own surface. */
+#insight-page { --analysis-nested-muted: var(--text-muted); }
+#insight-page :is(.d-card, .d-dialog) { --text-muted: var(--text-main); }
+#insight-page :is(.d-metric, .d-source-picker, .inline-picker-menu, .d-segment, .d-half-table > div:first-child) {
+    --text-muted: var(--analysis-nested-muted);
+}
+
 .discovery-page .d-lab-top :is(#d-lab-source, [data-action=timer], .d-source-tools .d-btn) {
     box-sizing: border-box;
     height: 38px;

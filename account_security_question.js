@@ -64,7 +64,7 @@ async function submitLegacyAccountPassword(event) {
     const password = form.elements.password;
     const status = accountEl('account-status');
     submit.disabled = true;
-    status.textContent = '正在验证原账号…';
+    showLoadingStatus(status, '正在验证原账号…');
     try {
         const result = await accountRequest('question_prove_legacy', {
             name:flow.name, wcaId:flow.wcaId, password:password.value
@@ -92,7 +92,7 @@ async function submitAccountQuestion(event) {
     const setup = flow.stage === 'setup';
     button.disabled = true;
     form.querySelector('button[type=button]').disabled = true;
-    status.textContent = setup ? '正在保存密保问题…' : '正在登录…';
+    showLoadingStatus(status, setup ? '正在保存密保问题…' : '正在登录…');
     try {
         const result = await accountRequest(setup ? 'question_setup' : 'question_login', {
             name:flow.name, wcaId:flow.wcaId, answer:answer.value,

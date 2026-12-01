@@ -294,11 +294,9 @@ body.my-home-open > .global-nav-header { visibility: hidden; }
 #my-home-page[data-render-paused] .my-home-left-actions > [data-my-home-action="settings"] { visibility: visible; }
 .my-home-loading { min-width: 158px; }
 .my-home-loading p { display: flex; align-items: center; justify-content: center; gap: 8px; margin: 4px 0; }
-.my-home-loading .timer-import-spinner { width: 14px; height: 14px; }
 .my-home-loading button { min-height: 36px; margin-top: 6px; }
 @media (prefers-reduced-motion: reduce) {
     #my-home-page[data-scene-ready] .my-home-load-cover { transition: none; }
-    .my-home-loading .timer-import-spinner { animation: none; }
 }
 .my-home-help {
     --my-home-control: rgb(255 255 255 / 44%);
@@ -396,9 +394,8 @@ body.my-home-open > .global-nav-header { visibility: hidden; }
 }
 .my-home-time-status, .my-home-time-loading { display: inline-flex; align-items: center; gap: 6px; }
 .my-home-time-status { position: relative; white-space: nowrap; }
-.my-home-time-loading { position: absolute; inset: 0 auto 0 0; }
+.my-home-time-loading { position: absolute; inset: 0 auto 0 0; font-size:14px; color:var(--text-main); }
 .my-home-time-status:has(.my-home-time-loading:not([hidden])) > #my-home-real-time-label { opacity: 0; }
-.my-home-time-loading .timer-import-spinner { width: 12px; height: 12px; }
 .my-home-settings-row + .my-home-settings-row { border-top: 1px solid var(--my-home-divider); }
 .my-home-binary-segment {
     position: relative;
@@ -461,7 +458,6 @@ body.my-home-open > .global-nav-header { visibility: hidden; }
 .my-home-settings-row :is(button, select):disabled { cursor: default; opacity: .58; }
 @media (prefers-reduced-motion: reduce) {
     #my-home-page .my-home-binary-segment > :is(span, button) { transition: none; }
-    .my-home-time-loading .timer-import-spinner { animation: none; }
 }
 .my-home-help dl div + div { margin-top: 12px; }
 .my-home-help dt { font-weight: 600; }

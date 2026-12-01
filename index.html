@@ -18,11 +18,11 @@
     <link rel="dns-prefetch" href="//aizchgrmejdqwpvpxxui.supabase.co">
     <title>CUBE SPACE</title>
     <link rel="stylesheet" href="https://cdn.cubing.net/v0/css/@cubing/icons/css" media="print" onload="this.media='all'">
-    <link rel="stylesheet" href="style.css?v=legacy-monthly-history">
-    <link rel="stylesheet" href="cube_explorer.css?v=1.82.0">
-    <link rel="stylesheet" href="formulas/formula_pages.css?v=1.82.0">
-    <link rel="stylesheet" href="analysis.css?v=1.85.0">
-    <link rel="stylesheet" href="my_home/my_home.css?v=1.82.0">
+    <link rel="stylesheet" href="style.css?v=pk-table-loading">
+    <link rel="stylesheet" href="cube_explorer.css?v=shared-loading">
+    <link rel="stylesheet" href="formulas/formula_pages.css?v=shared-loading">
+    <link rel="stylesheet" href="analysis.css?v=glass-page-readability">
+    <link rel="stylesheet" href="my_home/my_home.css?v=shared-loading">
 </head>
 <body>
 
@@ -222,7 +222,7 @@
                     <button class="more-link" type="button" onclick="openCompsPage()">全部赛事<span class="home-more-arrow"> ↗</span></button>
                 </div>
                 <div id="recent-comps-grid" class="comps-grid">
-                    <div class="loading-text">载入中...</div>
+                    <div class="loading-text" role="status"><span class="spinner" aria-hidden="true"></span>载入中...</div>
                 </div>
             </section>
 
@@ -231,7 +231,7 @@
                         <h3 class="section-title">新闻资讯</h3>
                         <button class="more-link" type="button" onclick="openNewsPage()">全部动态<span class="home-more-arrow"> ↗</span></button>
                     </div>
-                    <div id="news-list" class="news-list"><div class="loading-text">载入中...</div></div>
+                    <div id="news-list" class="news-list"><div class="loading-text" role="status"><span class="spinner" aria-hidden="true"></span>载入中...</div></div>
                 </section>
 
                 </div><section class="home-section records-section">
@@ -244,7 +244,6 @@
                 </section>
             </div>
 
-            <footer class="home-footer author-credit"><span>CUBE SPACE</span></footer>
         </div>
     </div>
 
@@ -346,8 +345,8 @@
                 </div>
                 <div class="card competition-detail-section" id="competition-detail-content-section">
                     <div class="competition-detail-tabs" role="tablist" aria-label="赛事内容"><button id="competition-detail-schedule-tab" class="active" type="button" role="tab" aria-selected="true" onclick="showCompetitionDetailTab('schedule')">比赛赛程</button><button id="competition-detail-people-tab" type="button" role="tab" aria-selected="false" onclick="showCompetitionDetailTab('people')">参赛选手</button></div>
-                    <div id="competition-detail-schedule" class="competition-detail-schedule" role="tabpanel">载入中...</div>
-                    <div id="competition-detail-people" class="competition-detail-people" role="tabpanel" hidden>载入中...</div>
+                    <div id="competition-detail-schedule" class="competition-detail-schedule" role="tabpanel"><span class="loading-text" role="status"><span class="spinner" aria-hidden="true"></span>载入中...</span></div>
+                    <div id="competition-detail-people" class="competition-detail-people" role="tabpanel" hidden><span class="loading-text" role="status"><span class="spinner" aria-hidden="true"></span>载入中...</span></div>
                 </div>
                 <div class="card competition-detail-section" id="competition-detail-info-section" hidden>
                     <h3>赛事说明</h3>
@@ -360,7 +359,7 @@
                     <div id="competition-detail-registration" class="competition-detail-facts"></div>
                 </div>
                 <div class="card competition-detail-section competition-detail-hot-section-card">
-                    <h3>热门选手</h3><div id="competition-detail-hot-people" class="competition-detail-hot-people">载入中...</div>
+                    <h3>热门选手</h3><div id="competition-detail-hot-people" class="competition-detail-hot-people"><span class="loading-text" role="status"><span class="spinner" aria-hidden="true"></span>载入中...</span></div>
                 </div>
             </aside>
         </div>
@@ -384,10 +383,10 @@
 
     <!-- 按需加载的公式集：入口、方法介绍和公式列表 -->
     <div id="formula-page" class="page-container formula-page">
-        <div class="page-header formula-header">
-            <button onclick="goBack()">返回上一页</button>
-            <div><h2>公式 · 方法</h2></div>
-        </div>
+        <header class="card page-intro-card">
+            <h2>公式 · 方法</h2>
+            <p>按方法浏览公式集，查看案例和还原演示。</p>
+        </header>
         <div class="formula-library-grid">
             <button class="formula-navigation-card" onclick="openCfopMethod()">
                 <span class="formula-card-name">CFOP</span>
@@ -403,10 +402,6 @@
     </div>
 
     <div id="formula-coll-page" class="page-container formula-page">
-        <div class="page-header formula-header">
-            <button onclick="goBack()">返回上一页</button>
-            <div><h2>COLL</h2></div>
-        </div>
         <div class="formula-method-intro card">
             <h3>COLL 简介</h3>
             <p>COLL 在顶层棱块已经朝向正确时，一次完成顶层角块的朝向和排列；之后只需处理顶层棱块的排列。识别时除了顶面的黄色分布，也要观察角块侧面的颜色。</p>
@@ -424,10 +419,6 @@
     </div>
 
     <div id="formula-method-page" class="page-container formula-page">
-        <div class="page-header formula-header">
-            <button onclick="goBack()">返回上一页</button>
-            <div><h2>CFOP</h2></div>
-        </div>
         <div class="formula-method-intro card">
             <h3>CFOP 简介</h3>
             <p>CFOP 是三阶魔方常用的速拧方法，依次完成底层十字（Cross）、前两层（F2L）、顶层朝向（OLL）和顶层排列（PLL）。F2L 将角块与棱块配对后一起插入；OLL 统一顶层颜色朝向；PLL 调整顶层块的位置，完成还原。</p>
@@ -442,18 +433,17 @@
     </div>
 
     <div id="formula-category-page" class="page-container formula-page">
-        <div class="page-header formula-header">
-            <button onclick="goBack()">返回上一页</button>
-            <div><h2 id="formula-category-title">公式</h2></div>
+        <div id="formula-case-status" class="formula-case-card" role="status" hidden>
+            <span class="spinner" aria-hidden="true"></span>
+            <span class="formula-loading-message">载入中...</span>
         </div>
-        <div id="formula-case-list" class="formula-case-list"></div>
+        <section id="formula-case-list" class="formula-case-list" aria-label="公式集"></section>
     </div>
 
     <div id="formula-detail-page" class="page-container formula-page">
-        <div class="page-header formula-header">
-            <button onclick="goBack()">返回上一页</button>
-            <div><h2 id="formula-detail-title">公式</h2></div>
-        </div>
+        <header class="card page-intro-card">
+            <h2 id="formula-detail-title">公式</h2>
+        </header>
         <div class="formula-detail-top">
             <div class="formula-detail-diagram"><div id="formula-detail-image"></div></div>
             <div class="formula-detail-cube-wrap">
@@ -468,14 +458,12 @@
         <div id="formula-variants" class="formula-variants"></div>
     </div>
 
-    <section id="formula-favorites-page" class="page-container formula-page">
-        <div class="page-header formula-header"><button onclick="goBack()">返回上一页</button><div><h2>我的收藏</h2></div></div>
-        <section class="favorites-section" aria-labelledby="favorite-solves-heading">
-            <h3 id="favorite-solves-heading">单次成绩</h3>
+    <section id="formula-favorites-page" class="page-container formula-page" aria-label="我的收藏">
+        <section aria-label="收藏成绩">
             <div id="timer-favorites-list"></div>
         </section>
-        <section class="favorites-section" aria-labelledby="favorite-formulas-heading">
-            <h3 id="favorite-formulas-heading">公式</h3>
+        <hr class="favorites-divider">
+        <section aria-label="收藏公式">
             <p class="formula-favorite-status" role="status"></p>
             <div id="formula-favorites-list" class="formula-case-list"></div>
         </section>
@@ -494,7 +482,7 @@
             <div class="ios-setting-group custom-ui-group">
                 <span>用户名</span>
                 <!-- 用户名输入框与个性化设置控件保持一致。 -->
-                <input type="text" id="setting-username" class="ios-input" autocomplete="nickname" placeholder="请输入用户名" onchange="saveUsername(this.value)">
+                <input type="text" id="setting-username" class="ios-input settings-text-input" autocomplete="nickname" placeholder="请输入用户名" onchange="saveUsername(this.value)">
             </div>
 
             <div class="ios-setting-group custom-ui-group">
@@ -504,11 +492,27 @@
             </div>
             <div class="ios-setting-group custom-ui-group">
                 <span>邮箱</span>
-                <input type="text" id="setting-email" class="ios-input" maxlength="254" aria-label="邮箱" autocomplete="off" onchange="saveOptionalEmail(this.value)">
+                <input type="text" id="setting-email" class="ios-input settings-text-input" maxlength="254" aria-label="邮箱" autocomplete="off" onchange="saveOptionalEmail(this.value)">
             </div>
 
             <hr class="settings-divider">
             <div class="sidebar-settings-title">个性化</div>
+            <div class="ios-setting-group custom-ui-group">
+                <span>背景颜色</span>
+                <div class="site-background-color-field">
+                    <button type="button" id="site-background-swatch" class="color-display-block" aria-label="选择背景颜色" aria-haspopup="dialog"></button>
+                    <input id="site-background-hex" class="ios-input hex-input" aria-label="背景颜色代码" maxlength="7" autocomplete="off" spellcheck="false" value="炫彩">
+                </div>
+            </div>
+            <div class="ios-setting-group custom-ui-group">
+                <span>背景</span>
+                <button type="button" id="site-background-import" class="btn pk-start-btn">导入图片</button>
+                <input type="file" id="site-background-file" accept="image/*" hidden>
+            </div>
+            <div class="ios-setting-group custom-ui-group">
+                <span>显示背景</span>
+                <div id="site-background-toggle"><span>否</span><label class="cs-switch"><input id="site-background-enabled" type="checkbox" aria-label="显示背景" disabled><span class="cs-slider"></span></label><span>是</span></div>
+            </div>
             <div class="ios-setting-group custom-ui-group">
                 <span>个人主页排版</span>
                 <button type="button" class="cube-appearance-picker" onclick="openPersonLayoutModal()"><span id="person-layout-label">密集</span><span class="setting-chevron-wrap" aria-hidden="true"><svg class="setting-chevron" viewBox="0 0 20 20" width="16" height="16" aria-hidden="true"><path d="m8 5 5 5-5 5"/></svg></span></button>
@@ -537,12 +541,24 @@
             </div>
             <div class="ios-setting-group custom-ui-group">
                 <span>版本号</span>
-                <span style="font-size: 14px; color: var(--text-muted); font-weight: 600;">1.85.0</span>
+                <span style="font-size: 14px; color: var(--text-muted); font-weight: 600;">1.88.0</span>
             </div>
             <div class="ios-setting-group custom-ui-group" style="margin-bottom:0"><span>作者</span><span style="font-size:14px;color:var(--text-muted);font-weight:600">b站@泡芙老师k3</span></div>
         </div>
-        <p class="author-credit" style="text-align: center; color: var(--text-muted); font-size: 13px; padding: 20px 0; border-top: 1px solid var(--border-color); margin: 20px auto 0; max-width: 700px;">CUBE SPACE</p>
     </div>
+
+    <dialog id="site-background-palette" class="color-palette-panel" aria-labelledby="site-background-title">
+        <div class="timer-setting-modal-heading">
+            <h3 id="site-background-title">选择背景颜色</h3>
+            <form method="dialog"><button type="submit" aria-label="关闭颜色选择">×</button></form>
+        </div>
+        <div class="color-swatch-grid"></div>
+        <div class="edit-popup-actions background-palette-actions has-background-reset">
+            <button type="button" id="site-background-reset" class="background-palette-reset" aria-label="恢复默认炫彩" title="恢复默认炫彩"><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10a8 8 0 1 1 1 8M4 4v6h6" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+            <label><span>调色盘</span><input id="site-background-native" type="color" aria-label="自定义背景颜色"></label>
+            <output id="site-background-preview" class="ios-input background-palette-value" aria-label="当前背景颜色"></output>
+        </div>
+    </dialog>
 
     <div id="about-page" class="page-container">
         <div class="card" style="max-width: 650px; margin: 0 auto;">
@@ -586,12 +602,15 @@
                 <div class="account-actions"><button type="button" class="btn btn-outline" onclick="closeAccountQuestion()">返回</button><button type="submit" class="btn">保存并登录</button></div>
             </form>
             <p id="account-status" role="status" aria-live="polite"></p>
+            <p id="account-registration-note">温馨提示：请勿提前抢注他人的账号，若出现账号无法登录或账号被他人抢注等情况请联系管理员。</p>
         </section>
     </div>
     <div id="forum-page" class="page-container">
-        <div class="page-header"><button onclick="goBack()">返回上一页</button><h2>论坛</h2></div>
         <div class="forum-shell">
-            <p class="forum-intro">聊聊魔方练习、公式和比赛。选择话题后可查看并留言。</p>
+            <header class="card page-intro-card">
+                <h2>论坛</h2>
+                <p class="forum-intro">聊聊魔方练习、公式和比赛。选择话题后可查看并留言。</p>
+            </header>
             <div id="forum-topics" class="forum-topic-grid"></div>
             <p id="forum-list-status" role="status"></p>
         </div>
@@ -605,7 +624,7 @@
         </div>
         <form id="forum-comment-form" onsubmit="submitForumComment(event)">
             <div id="forum-reply-target" hidden><span></span><button type="button" onclick="clearForumReplyTarget()" aria-label="取消回复">×</button></div>
-            <div class="forum-composer-fields"><label for="forum-comment-body">留言内容<textarea id="forum-comment-body" maxlength="500" required placeholder="友善交流，分享你的想法"></textarea></label><button type="submit" class="btn btn-primary">发布</button></div>
+            <div class="forum-composer-fields"><textarea id="forum-comment-body" class="settings-text-input" aria-label="留言" maxlength="500" required placeholder="友善交流，分享你的想法"></textarea><button type="submit" class="btn btn-primary">发布</button></div>
         </form>
     </div>
 
@@ -713,18 +732,11 @@
 
     <!-- 6. 巅峰月赛 列表主页 -->
     <div id="monthly-page" class="page-container">
-        <div style="max-width: 650px; margin: 0 auto;">
-            <div class="page-header" style="padding: 0;">
-                <button onclick="goBack()">返回上一页</button>
-                <div>
-                    <h2 style="margin-bottom: 5px;">巅峰月赛</h2>
-                    <div id="monthly-date-range" class="monthly-date-range"></div>
-
-                </div>
-            </div>
-        </div>
-
-        <p class="monthly-rules">每周可参加一次周赛，每个项目以最好成绩计入排名，榜单每月更新。</p>
+        <header class="card page-intro-card">
+            <h2>巅峰月赛</h2>
+            <div id="monthly-date-range" class="monthly-date-range"></div>
+            <p class="monthly-rules">每周可参加一次周赛，每个项目以最好成绩计入排名，榜单每月更新。</p>
+        </header>
         <div class="card" style="padding: 0; overflow: hidden; max-width: 650px; margin: 0 auto;">
             <div id="monthly-event-list" style="display: flex; flex-direction: column;">
                 <!-- JS 动态注入月赛项目 -->
@@ -810,8 +822,8 @@
     <!-- 巅峰月赛：个人主页跳转加载与防误触拦截卡片 -->
     <div id="wcaid-check-modal" class="edit-score-popup" style="z-index: 3500; display: none; position: fixed !important; top: 0; left: 0; width: 100vw; height: 100vh; background: transparent !important; backdrop-filter: none !important; -webkit-backdrop-filter: none !important;" onclick="closeWcaidCheckModal(event)">
         <div class="card pk-confirm-card" style="width: 240px; margin: 0; padding: 25px; box-sizing: border-box; display: flex; flex-direction: column; justify-content: center; align-items: center;" onclick="event.stopPropagation()">
-            <div id="wcaid-check-spinner" class="spinner" style="margin-bottom: 12px; width: 28px; height: 28px; border-width: 3px;"></div>
-            <h3 id="wcaid-check-text" style="margin: 0; font-size: 15px; font-weight: bold; color: var(--text-main);">载入中...</h3>
+            <div id="wcaid-check-spinner" class="spinner" style="margin-bottom: 12px;" aria-hidden="true"></div>
+            <h3 id="wcaid-check-text" style="margin: 0; font-size: 14px; font-weight: bold; color: var(--text-main);">载入中...</h3>
         </div>
     </div>
 
@@ -916,7 +928,7 @@
                 </div>
                 <div id="timer-import-dc-help" hidden><p>.txt 文件通常是单组成绩，请前往对应分组导入。</p><p>.db 数据库可在任意分组导入，系统会识别并匹配各分组。</p></div>
             </div>
-            <div id="timer-import-status" role="status" aria-live="polite" hidden><span class="timer-import-spinner" aria-hidden="true" hidden></span><span id="timer-import-status-text"></span></div>
+            <div id="timer-import-status" role="status" aria-live="polite" hidden><span class="spinner timer-import-spinner" aria-hidden="true" hidden></span><span id="timer-import-status-text"></span></div>
             <div class="edit-popup-actions" style="justify-content: center; width: 100%;">
                 <button id="timer-import-cancel" type="button" class="edit-btn-cancel" onclick="closeTimerImportModal()">取消</button>
                 <button id="timer-import-confirm" type="button" class="edit-btn-confirm" onclick="confirmTimerImport()">确定导入</button>
@@ -956,7 +968,7 @@
 
             <div class="timer-trend-plot">
                 <canvas id="timer-trend-canvas" role="img" aria-label="当前项目按练习顺序排列的单次和平均成绩折线图"></canvas>
-                <div id="timer-trend-status" class="timer-chart-status" role="status" aria-live="polite" hidden><span class="timer-import-spinner" aria-hidden="true"></span><span class="timer-trend-message"></span></div>
+                <div id="timer-trend-status" class="timer-chart-status" role="status" aria-live="polite" hidden><span class="spinner timer-import-spinner" aria-hidden="true"></span><span class="timer-trend-message"></span></div>
             </div>
 
             <!-- 正常的右下角按钮 (应用在折线图弹窗) -->
@@ -1136,7 +1148,7 @@
                             <!-- 仅挂载当前可见的成绩 -->
                         </div>
                         <div id="timer-history-scrollbar" role="scrollbar" aria-label="滚动成绩列表" aria-controls="timer-history-list" aria-orientation="vertical" aria-valuemin="0" aria-valuemax="0" aria-valuenow="0" tabindex="0" hidden><span class="timer-history-scroll-thumb"></span></div>
-                        <div id="timer-sort-status" role="status" hidden><span class="timer-diagram-spinner" aria-hidden="true"></span>载入中...</div>
+                        <div id="timer-sort-status" role="status" hidden><span class="spinner" aria-hidden="true"></span>载入中...</div>
                     </div>
                 </div>
 
@@ -1168,7 +1180,7 @@
                         <!-- 成绩详情卡片内的打乱图 -->
                         <div id="edit-scramble-preview" class="edit-scramble-preview" data-state="idle" aria-busy="false">
                             <twisty-player id="edit-scramble-display" visualization="2D" control-panel="none" background="none" style="width: 210px; height: 155px;"></twisty-player>
-                            <div id="edit-scramble-loading" role="status" aria-live="polite" hidden><span class="edit-preview-spinner" aria-hidden="true"></span><span class="edit-preview-message">载入中...</span></div>
+                            <div id="edit-scramble-loading" role="status" aria-live="polite" hidden><span class="spinner edit-preview-spinner" aria-hidden="true"></span><span class="edit-preview-message">载入中...</span></div>
                         </div>
 
                         <div class="edit-smart-analysis-row">
@@ -1415,7 +1427,7 @@
 
                 <!-- 专属颜色选择弹窗 (毛玻璃) -->
                 <div id="color-picker-modal" class="edit-score-popup" onclick="closeColorModal(event)">
-                    <div class="edit-score-content chal-event-content" onclick="event.stopPropagation()" style="max-width: 320px;">
+                    <div class="edit-score-content chal-event-content color-palette-panel" onclick="event.stopPropagation()">
                         <div class="timer-setting-modal-heading"><h3 id="color-modal-title">选择颜色</h3><button type="button" aria-label="关闭颜色选择" onclick="closeColorModal()">×</button></div>
 
                         <!-- 预设高级调色盘 -->
@@ -1433,14 +1445,13 @@
                         </div>
 
                         <!-- 左右并排：调色盘按钮与十六进制展示 -->
-                        <div class="edit-popup-actions" style="margin-top: 25px; display: flex; gap: 10px; align-items: center;" id="color-palette-actions">
-                            <!-- 核心修复：补齐了完美的 iOS 按钮样式，悬停变色，以及选完颜色自动关闭弹窗 -->
-                            <button type="button" id="timer-background-reset" hidden aria-label="重置背景颜色" title="重置背景颜色" onclick="if(currentColorTarget==='font'){resetTimerTextContrast();openColorModal('font');}else resetTimerBackgroundColor()"><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10a8 8 0 1 1 1 8M4 4v6h6" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button><label style="flex: 1; margin: 0; position: relative; overflow: hidden; cursor: pointer; display: flex; justify-content: center; align-items: center; padding: 10px 0; border-radius: 10px; font-size: 14px; font-weight: 600; background: rgba(148, 163, 184, 0.15); color: var(--text-main); transition: all 0.2s;" onmouseover="this.style.background='rgba(148, 163, 184, 0.25)'" onmouseout="this.style.background='rgba(148, 163, 184, 0.15)'">
+                        <div class="edit-popup-actions background-palette-actions" id="color-palette-actions">
+                            <button type="button" id="timer-background-reset" class="background-palette-reset" hidden aria-label="重置背景颜色" title="重置背景颜色" onclick="if(currentColorTarget==='font'){resetTimerTextContrast();openColorModal('font');}else resetTimerBackgroundColor()"><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10a8 8 0 1 1 1 8M4 4v6h6" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button><label>
                                 <span>调色盘</span>
-                                <input type="color" id="native-color-picker" style="position: absolute; opacity: 0; width: 100%; height: 100%; left: 0; top: 0; cursor: pointer;" oninput="applyNativeColor(this.value)" onchange="commitNativeColor(this.value); closeColorModal();">
+                                <input type="color" id="native-color-picker" aria-label="自定义颜色" oninput="applyNativeColor(this.value)" onchange="commitNativeColor(this.value); closeColorModal();">
                             </label>
 
-                            <div id="custom-color-btn-text" class="ios-input hex-input" style="flex: 1; margin: 0; text-align: center; font-size: 14px; padding: 10px 0 !important; background: rgba(0,0,0,0.03); border-radius: 10px; display: flex; align-items: center; justify-content: center; box-sizing: border-box; font-weight: 600; color: var(--text-main);">#000000</div>
+                            <div id="custom-color-btn-text" class="ios-input background-palette-value">#000000</div>
                         </div>
 
                         
@@ -1562,11 +1573,6 @@
     </div>
 
     <div id="ranking-page" class="page-container">
-        <div class="page-header">
-            <button onclick="goBack()">返回上一页</button>
-            <h2>成绩排行榜</h2>
-        </div>
-
         <div class="card">
             <div class="ranking-filters">
                 <select id="event-select" hidden onchange="updateRanking()">
@@ -1617,11 +1623,6 @@
     </div>
 
     <div id="records-page" class="page-container">
-        <div class="page-header">
-            <button onclick="goBack()">返回上一页</button>
-            <h2>WCA 宁波纪录</h2>
-        </div>
-
         <div class="card" style="padding-top: 20px;">
             <!-- 全新自适应容器：左右布局 -->
             <div class="records-controls-container">
@@ -1669,9 +1670,6 @@
          成绩查询 & PK 对战页面 (等宽重构版)
     ========================================= -->
     <div id="search-page" class="page-container search-page-fixed">
-        <div class="page-header"><button onclick="goBack()">返回上一页</button><h2>成绩查询 · PK</h2><p class="directory-subtitle">支持输入全球任意选手的姓名或 WCA ID</p></div>
-
-
         <!-- 利用 wrapper 实现三个卡片绝对等宽 -->
         <div class="search-pk-wrapper">
 <input type="hidden" id="search-input"><div id="autocomplete-search" hidden></div>
@@ -1702,7 +1700,7 @@
             <div class="ce-workspace">
                 <div class="ce-visual-card">
                     <div class="card ce-model-section"><div class="ce-section-heading"><h3>观察魔方</h3><button type="button" class="ce-text-button" data-ce="view">重置视角</button></div>
-                    <div id="ce-model" tabindex="0" role="img" aria-label="三维魔方，可拖动或使用方向键旋转视角" title="拖动旋转视角，方向键微调"><span class="ce-placeholder">正在准备魔方…</span></div></div>
+                    <div id="ce-model" tabindex="0" role="img" aria-label="三维魔方，可拖动或使用方向键旋转视角" title="拖动旋转视角，方向键微调"><span class="loading-text" role="status"><span class="spinner" aria-hidden="true"></span>正在准备魔方…</span></div></div>
                     <div class="card ce-net-section">
                         <div class="ce-section-heading ce-net-heading"><h3>展开图</h3><div class="ce-color-tools"><button type="button" class="ce-text-button" data-ce="reset-colors">重置</button><button type="button" class="ce-text-button" id="ce-edit-colors" data-ce="edit" aria-expanded="false" aria-controls="ce-palette">编辑配色</button><div id="ce-palette" class="ce-palette" hidden aria-label="选择涂色颜色"></div></div></div>
                         <div class="ce-net-frame"><div id="ce-net" class="ce-net" aria-label="魔方六面展开图"></div></div>
@@ -1716,7 +1714,7 @@
                     </div>
                     <div class="ce-solver-section">
                         <div class="ce-section-heading ce-solver-heading"><h3>寻找解法</h3><div class="ce-depth-control"><label for="ce-depth">步数设置</label><div class="ce-stepper"><button type="button" data-ce="minus" aria-label="减少步数">−</button><input id="ce-depth" type="number" min="1" max="24" value="20" inputmode="numeric" aria-label="求解步数上限"><button type="button" data-ce="plus" aria-label="增加步数">+</button></div></div></div>
-                        <button type="button" class="ce-button ce-solve-button pk-cancel-btn" id="ce-solve" data-ce="solve"><span class="ce-spinner" hidden></span><span id="ce-solve-text">求解当前状态</span></button>
+                        <button type="button" class="ce-button ce-solve-button pk-cancel-btn" id="ce-solve" data-ce="solve"><span class="spinner ce-spinner" aria-hidden="true" hidden></span><span id="ce-solve-text">求解当前状态</span></button>
                         <div id="ce-status" class="ce-status" role="status" aria-live="polite">准备就绪。</div>
                         <div class="ce-history-panel"><div class="ce-section-heading ce-history-heading"><h3 id="ce-history-title">解法记录</h3><button type="button" class="ce-text-button" data-ce="clear">清空记录</button></div><div class="ce-history-wrap"><div id="ce-history" tabindex="0" role="region" aria-labelledby="ce-history-title"><p class="ce-empty">求解后，记录会保存在这里。</p></div><div id="ce-history-scrollbar" role="scrollbar" aria-label="滚动解法记录" aria-controls="ce-history" aria-orientation="vertical" aria-valuemin="0" aria-valuemax="0" aria-valuenow="0" tabindex="0" hidden><span class="ce-history-scroll-thumb"></span></div></div></div>
                     </div>
@@ -2005,7 +2003,7 @@
         </div>
         <div class="my-home-load-cover">
             <div class="my-home-loading">
-                <p role="status"><span class="timer-import-spinner" aria-hidden="true"></span><span data-my-home-load-status>载入中...</span></p>
+                <p role="status"><span class="spinner timer-import-spinner" aria-hidden="true"></span><span data-my-home-load-status>载入中...</span></p>
                 <button type="button" hidden>重试</button>
             </div>
         </div>
@@ -2028,7 +2026,7 @@
                     <div class="my-home-settings-row">
                         <span class="my-home-time-status">
                             <span id="my-home-real-time-label">跟随现实时间</span>
-                            <span class="my-home-time-loading" role="status" hidden><span class="timer-import-spinner" aria-hidden="true"></span>载入中...</span>
+                            <span class="my-home-time-loading" role="status" hidden><span class="spinner timer-import-spinner" aria-hidden="true"></span>载入中...</span>
                         </span>
                         <div class="my-home-binary-segment" role="group" aria-labelledby="my-home-real-time-label" data-daylight-option="realTime">
                             <span aria-hidden="true"></span><button type="button" data-value="false" aria-pressed="true">否</button><button type="button" data-value="true" aria-pressed="false">是</button>
@@ -2118,10 +2116,12 @@
     <script src="my_home/my_home_feed.js?v=1.75.35"></script>
     <script src="timer_history_sort.js?v=1.85.0"></script>
     <script src="timer_history_list.js?v=1.85.0"></script>
-    <script src="main.js?v=home-load-retry"></script>
-    <script src="forum.js?v=1.48.6"></script>
-    <script src="account.js?v=account-question-login"></script>
-    <script src="account_security_question.js?v=account-question-login"></script>
+    <script src="loading_status.js?v=shared-loading"></script>
+    <script src="main.js?v=pk-table-loading"></script>
+    <script src="site_background.js?v=favorites-footer-contrast" defer></script>
+    <script src="forum.js?v=shared-loading"></script>
+    <script src="account.js?v=shared-loading"></script>
+    <script src="account_security_question.js?v=shared-loading"></script>
 
 <div id="timer-daily-overlay" class="timer-daily-overlay" role="dialog" aria-modal="true" aria-labelledby="timer-daily-title" hidden onclick="if(event.target===this)closeTimerDailyStats()"><div class="timer-chart-card timer-daily-card"><div class="timer-daily-heading"><h3 id="timer-daily-title">日常统计</h3><button type="button" aria-label="关闭日常统计" onclick="closeTimerDailyStats()">×</button></div><div class="timer-daily-tabs"><span class="timer-daily-thumb" aria-hidden="true"></span><button type="button" data-period="day" onclick="setTimerDailyPeriod('day')">日</button><button type="button" data-period="month" onclick="setTimerDailyPeriod('month')">月</button><button type="button" data-period="year" onclick="setTimerDailyPeriod('year')">年</button></div><div class="timer-daily-date"><button id="timer-daily-prev" type="button" aria-label="上一时间段" onclick="moveTimerDailyPeriod(-1)"><span aria-hidden="true">&lt;</span></button><span id="timer-daily-range"></span><button id="timer-daily-next" type="button" aria-label="下一时间段" onclick="moveTimerDailyPeriod(1)"><span aria-hidden="true">&gt;</span></button></div><div id="timer-daily-chart" class="timer-daily-chart"></div><div class="timer-daily-metrics"><div><span>还原次数</span><strong id="timer-daily-count">0/0</strong></div><div><span>平均</span><strong id="timer-daily-mean">N/A</strong></div><div><span>最快单次</span><strong id="timer-daily-best">-</strong></div><div><span>最慢单次</span><strong id="timer-daily-worst">-</strong></div></div></div></div>
 <div id="smart-analysis-overlay" class="smart-analysis-overlay" role="dialog" aria-modal="true" aria-label="复原数据分析" hidden><div class="smart-analysis-card"><div class="smart-analysis-heading"><div><h3>数据分析</h3></div><button type="button" class="smart-result-close" onclick="closeTimerSmartAnalysis()" aria-label="关闭数据分析">×</button></div><div class="smart-analysis-tabs"><button type="button" id="smart-analysis-tab-data" class="active" onclick="setTimerSmartAnalysisTab('data')">数据</button><button type="button" id="smart-analysis-tab-solution" onclick="setTimerSmartAnalysisTab('solution')">解法</button></div><div id="smart-analysis-data" class="smart-analysis-content"></div><div id="smart-analysis-solution" class="smart-analysis-content" hidden></div><div id="smart-analysis-scramble" class="smart-analysis-footer"></div></div></div>
@@ -2145,6 +2145,6 @@
     <script src="challenge_smart.js?v=1.69.0-gan-timing"></script>
     <script src="my_home/my_home.js?v=home-load-retry" defer></script>
     <script src="timer_score_favorites.js?v=1.85.0"></script>
-    <script src="formula_favorites.js?v=1.85.0"></script>
+    <script src="formulas/formula_favorites.js?v=shared-loading"></script>
 </body>
 </html>

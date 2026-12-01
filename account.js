@@ -228,7 +228,7 @@ async function openAccountPage() {
     const destination = {page:'account'};
     navigateToAccountPage(destination);
     accountEl('account-page').classList.add('account-resolving');
-    accountEl('account-status').textContent='正在检查登录状态…';
+    showLoadingStatus(accountEl('account-status'), '正在检查登录状态…');
     if (accountProfile) {
         accountEl('account-status').textContent = '';
         accountEl('account-page').classList.remove('account-resolving');
@@ -252,7 +252,7 @@ async function submitAccountForm(event) {
     if (button.disabled) return;
     const { name, wcaId } = form.elements;
     button.disabled = true;
-    status.textContent = '正在核对账号…';
+    showLoadingStatus(status, '正在核对账号…');
     try {
         await startAccountQuestion(name.value, wcaId.value, accountPageDestination);
     } catch (error) {
@@ -613,7 +613,7 @@ function openMonthlyAccountModal(after=initMonthly,allowGuest=false,destination=
         event.preventDefault();
         if(forumModalBusy)return;
         forumModalBusy=true;actions.querySelectorAll('button').forEach(button=>button.disabled=true);
-        status.textContent='正在核对账号…';
+        showLoadingStatus(status, '正在核对账号…');
         const target=allowGuest?{page:'forum',topicId:activeForumTopic?.id,draft:accountEl('forum-comment-body')?.value}:destination;
         try{
             await startAccountQuestion(name.value,wca.value,target);
@@ -853,7 +853,9 @@ async function loadAccountDashboard(force=false){
  document.getElementById('account-page').classList.remove('account-has-athlete');
  document.getElementById('account-page').classList.remove('account-resolving');
  if(!/^\d{4}[A-Z]{4}\d{2}$/.test(id))return;
- root.append(adNode('p','ad-loading','正在读取你的选手档案…'));
+ const notice=adNode('p','ad-loading');
+ showLoadingStatus(notice, '正在读取你的选手档案…');
+ root.append(notice);
  const current=()=>sequence===accountDashboardSequence&&accountProfile?.wca_id===id;
  try{
   let player=accountAthletes.get(id)||(typeof allCubersData!=='undefined'?allCubersData.find(p=>p.person?.wca_id===id):null);
@@ -905,7 +907,12 @@ function renderAccountDashboard(){
  if(root.dataset.layout==='classic')renderAccountClassic(section,records,history,p);
  if(root.dataset.layout==='dense')renderAccountDense(section,records,history,p);
  renderAccountHealth(root,records);
- renderAccountLegacyHistory(root,history);
+ if (history) renderAccountLegacyHistory(root,history);
+ else {
+  const notice=adNode('p','ad-history-status');
+  showLoadingStatus(notice, '正在读取历史成绩…');
+  root.append(notice);
+ }
 }
 
 const adHealthTemplate="<div class=\"card\" id=\"account-big-cube-index-card\" style=\"display: none; margin-top: 20px;\">\n            <div style=\"text-align: center; margin-bottom: 15px;\">\n                <h3 style=\"margin: 0 0 5px 0; font-size: 17px; color: var(--primary-color);\">高阶健康指数</h3>\n                <div style=\"font-size: 12px; color: var(--text-muted);\">\n                    评估四阶到七阶魔方的复原时间健康度<br>\n                    指数偏高代表比较的两方中低阶偏快或高阶偏慢，指数偏低则相反<br>\n                    参考区间：五阶/四阶 ∈ (1.7, 2.0)，六阶/五阶 ∈ (1.7, 2.0)，七阶≤六阶+五阶 即 七阶/六阶 ≈ 1.5\n                </div>\n            </div>\n            <div class=\"table-responsive\">\n                <table>\n                    <thead>\n                        <tr>\n                            <th style=\"width: 25%\">类型</th>\n                            <th style=\"width: 25%\">五阶 / 四阶</th>\n                            <th style=\"width: 25%\">六阶 / 五阶</th>\n                            <th style=\"width: 25%\">七阶 / 六阶</th>\n                        </tr>\n                    </thead>\n                    <tbody id=\"account-big-cube-tbody\"></tbody>\n                </table>\n            </div>\n        </div>";
@@ -1306,8 +1313,13 @@ async function renderUnifiedPersonPage(player,preserveScroll=false,navigate=true
  if(preserveScroll&&page.classList.contains('active'))window.scrollTo({top:previousScroll,behavior:'instant'});
  if(accountDashboardHistory)return;
  try{const historyPromise=rosterIds.includes(id)?ensureHistoryData().then(()=>allHistoryData[id]||{}):fetchRemotePersonHistory(id);const result=await Promise.allSettled([historyPromise,ensureChineseCompetitions()]);if(result[0].status==='rejected')throw result[0].reason;
- remotePersonHistory.set(id,result[0].value);if(sequence===accountDashboardSequence&&publicProfileView){accountDashboardHistory=result[0].value;renderAccountDashboard();}
- }catch(error){if(sequence===accountDashboardSequence&&publicProfileView)adRoot().append(adNode('p','ad-history-status','历史成绩暂时无法读取，请稍后重试。'));}
+ remotePersonHistory.set(id,result[0].value);if(sequence===accountDashboardSequence&&publicProfileView){accountDashboardHistory=result[0].value || {};renderAccountDashboard();}
+ }catch(error){
+  if(sequence===accountDashboardSequence&&publicProfileView){
+   const notice=adRoot().querySelector('.ad-history-status');
+   if(notice)notice.textContent='历史成绩暂时无法读取，请稍后重试。';
+  }
+ }
 }
 
 function restorePublicProfile(){

@@ -604,6 +604,10 @@ const collCategoryTitles = {
     coll_l: 'L Case', coll_t: 'T Case', coll_u: 'U Case', coll_h: 'H Case'
 };
 const isCollCategory = type => Object.hasOwn(collCategoryTitles, type);
+function formatFormulaCaseName(type, name) {
+    const label = isCollCategory(type) ? collCategoryTitles[type].replace(/ Case$/, '') : type.toUpperCase();
+    return `${label} ${name}`;
+}
 const formulaDiagramType = type => isCollCategory(type) ? 'coll' : type;
 const formulaDiagramCache = new Map();
 function formulaCaseDiagram(type, item) {
@@ -618,26 +622,75 @@ async function openFormulaCategory(type) {
     if (!titles[type]) return;
     const request = ++formulaCategoryRequest;
     resumeFormulaCategory = null;
-    document.getElementById('formula-category-title').textContent = titles[type];
     const list = document.getElementById('formula-case-list');
-    list.textContent = '正在加载公式…';
+    const page = document.getElementById('formula-category-page');
+    const status = document.getElementById('formula-case-status');
+    const message = status.querySelector('.formula-loading-message');
+    const spinner = status.querySelector('.spinner');
+    list.setAttribute('aria-label', titles[type]);
+    list.setAttribute('aria-busy', 'true');
+    list.replaceChildren();
+    message.textContent = '载入中...';
+    spinner.hidden = false;
+    status.hidden = false;
     navigateTo('formula-category-page', true);
+    const finish = () => {
+        resumeFormulaCategory = null;
+        list.removeAttribute('aria-busy');
+        status.hidden = true;
+    };
+    const showError = error => {
+        if (request !== formulaCategoryRequest) return;
+        console.warn('公式加载失败', error);
+        finish();
+        spinner.hidden = true;
+        message.textContent = '公式加载失败，请稍后重试';
+        status.hidden = false;
+    };
+    let frame = 0;
+    let waitingForEntry;
+    const startRendering = render => {
+        const resume = () => {
+            if (request !== formulaCategoryRequest || !page.classList.contains('active') || frame) return;
+            frame = requestAnimationFrame(() => {
+                frame = 0;
+                if (request !== formulaCategoryRequest || !page.classList.contains('active')) return;
+                const entrance = page.getAnimations().find(animation =>
+                    animation.animationName === 'glassPageEnter' && animation.playState !== 'finished');
+                if (!entrance) {
+                    render();
+                    return;
+                }
+                if (waitingForEntry === entrance) return;
+                waitingForEntry = entrance;
+                const afterEntry = () => {
+                    if (waitingForEntry !== entrance) return;
+                    waitingForEntry = null;
+                    resume();
+                };
+                entrance.finished.then(afterEntry, afterEntry);
+            });
+        };
+        resumeFormulaCategory = resume;
+        resume();
+    };
     if (type === 'cross') {
-        list.innerHTML = `<article class="formula-method-intro card">
-            <h3>底层十字怎么练</h3>
-            <p>Cross 是根据每次打乱观察四个底层棱块的位置，规划移动顺序，而不是背一套固定公式。先练习在观察阶段找齐四个白色棱块，再尝试完整规划并在底面完成十字；每个棱块的侧面颜色还要与相邻中心块对齐。</p>
-            <p>可以从一次只规划两个棱块开始，逐渐增加到四个。完成十字前就寻找第一组 F2L 配对，有助于衔接下一步。</p>
-            <a href="https://cubecoach.app/learn/cfop/cross" target="_blank" rel="noopener noreferrer">查看开源 Cross 教程 ↗</a>
-        </article>`;
+        startRendering(() => {
+            list.innerHTML = `<article class="formula-method-intro card">
+                <h3>底层十字怎么练</h3>
+                <p>Cross 是根据每次打乱观察四个底层棱块的位置，规划移动顺序，而不是背一套固定公式。先练习在观察阶段找齐四个白色棱块，再尝试完整规划并在底面完成十字；每个棱块的侧面颜色还要与相邻中心块对齐。</p>
+                <p>可以从一次只规划两个棱块开始，逐渐增加到四个。完成十字前就寻找第一组 F2L 配对，有助于衔接下一步。</p>
+                <a href="https://cubecoach.app/learn/cfop/cross" target="_blank" rel="noopener noreferrer">查看开源 Cross 教程 ↗</a>
+            </article>`;
+            finish();
+        });
         return;
     }
     try {
         const [data] = await Promise.all([formulaDataFor(type), preloadFormulaViewer()]);
         if (request !== formulaCategoryRequest) return;
         const items = data[type];
-        let index = 0;
-        let frame = 0;
-        const page = document.getElementById('formula-category-page');
+        const cards = [];
         const makeCard = item => {
             const card = document.createElement('button');
             card.type = 'button';
@@ -645,7 +698,7 @@ async function openFormulaCategory(type) {
             card.onclick = () => openFormulaCase(type, item.name);
             const label = document.createElement('div');
             label.className = 'formula-case-label';
-            label.textContent = isCollCategory(type) ? `COLL ${titles[type].replace(' Case', '')} ${item.name}` : `${titles[type]} ${item.name}`;
+            label.textContent = formatFormulaCaseName(type, item.name);
             const diagram = document.createElement('div');
             diagram.className = 'formula-case-diagram';
             diagram.innerHTML = formulaCaseDiagram(type, item);
@@ -653,39 +706,32 @@ async function openFormulaCategory(type) {
             alg.className = 'formula-case-alg';
             alg.textContent = item.alg;
             card.append(label, diagram, alg);
-            return window.FormulaFavorites ? FormulaFavorites.decorate(card, type, item.name) : card;
+            return card;
         };
         const renderBatch = () => {
-            frame = 0;
-            if (request !== formulaCategoryRequest || !page.classList.contains('active')) return;
-            const fragment = document.createDocumentFragment();
             const deadline = performance.now() + 6;
-            const limit = Math.min(index + 5, items.length);
+            const limit = Math.min(cards.length + 5, items.length);
             try {
-                if (index === 0) list.replaceChildren();
-                while (index < limit) {
-                    fragment.append(makeCard(items[index++]));
+                while (cards.length < limit) {
+                    cards.push(makeCard(items[cards.length]));
                     if (performance.now() >= deadline) break;
                 }
-                list.append(fragment);
-                if (index < items.length) resumeFormulaCategory();
-                else {
-                    resumeFormulaCategory = null;
-                    window.FormulaFavorites?.refresh();
+                if (cards.length < items.length) {
+                    resumeFormulaCategory();
+                    return;
                 }
+                // Expose the full list at once so scrolling never reaches a moving bottom edge.
+                const favorites = window.FormulaFavorites;
+                list.replaceChildren(...(favorites ? cards.map((card, index) => favorites.decorate(card, type, items[index].name)) : cards));
+                finish();
+                favorites?.refresh();
             } catch (error) {
-                resumeFormulaCategory = null;
-                console.warn('公式加载失败', error);
-                list.textContent = '公式加载失败，请稍后重试';
+                showError(error);
             }
         };
-        resumeFormulaCategory = () => {
-            if (!frame && page.classList.contains('active')) frame = requestAnimationFrame(renderBatch);
-        };
-        resumeFormulaCategory();
+        startRendering(renderBatch);
     } catch (error) {
-        console.warn('公式加载失败', error);
-        if (request === formulaCategoryRequest) list.textContent = '公式加载失败，请稍后重试';
+        showError(error);
     }
 }
 
@@ -694,8 +740,7 @@ async function openFormulaCase(type, name) {
     const [data, viewer] = await Promise.all([formulaDataFor(type), preloadFormulaViewer()]);
     const item = data[type]?.find(entry => String(entry.name) === String(name));
     if (!item) return;
-    const title = isCollCategory(type) ? `COLL ${collCategoryTitles[type].replace(' Case', '')} ${item.name}` : `${type.toUpperCase()} ${item.name}`;
-    document.getElementById('formula-detail-title').textContent = title;
+    document.getElementById('formula-detail-title').textContent = formatFormulaCaseName(type, item.name);
     document.getElementById('formula-detail-image').innerHTML = viewer.diagram(item.alg, formulaDiagramType(type));
     const variants = document.getElementById('formula-variants');
     variants.replaceChildren();
@@ -738,7 +783,7 @@ async function openFormulaCase(type, name) {
     const cubeContainer = document.getElementById('formula-detail-cube');
     formulaDetailCube?.dispose();
     formulaDetailCube = null;
-    cubeContainer.textContent = '正在加载魔方模型…';
+    showLoadingStatus(cubeContainer, '正在加载魔方模型…');
     variants.querySelector('.formula-variant')?.click();
     window.FormulaFavorites?.refresh();
     try {
@@ -846,15 +891,15 @@ function showTableStatus(body, message = '载入中...', loading = true) {
     return row;
 }
 
-function renderTableAfterEntry(page, tbodyId, render) {
-    showTableStatus(document.getElementById(tbodyId));
+function renderTableAfterEntry(page, tbodyId, render, { completeWhenHidden = false } = {}) {
+    const loadingRow = showTableStatus(document.getElementById(tbodyId));
     const animation = page.getAnimations().find(item => item.animationName === 'glassPageEnter');
     const entry = animation?.finished ?? Promise.resolve();
-    enteringTables.set(page.id, entry);
+    enteringTables.set(page.id, loadingRow);
     const finish = () => {
-        if (enteringTables.get(page.id) !== entry) return false;
+        if (enteringTables.get(page.id) !== loadingRow) return false;
         enteringTables.delete(page.id);
-        if (!page.classList.contains('active')) return false;
+        if (!completeWhenHidden && !page.classList.contains('active')) return false;
         render();
         return true;
     };
@@ -985,10 +1030,13 @@ function openTimerAnalysis(){
 async function openCubeExplorer() {
     navigateTo('cube-explorer-page', true);
     try {
-        await loadOptionalScript('cube_explorer.js?v=1.60.0', () => !!window.CubeExplorer);
+        await loadOptionalScript('cube_explorer.js?v=shared-loading', () => !!window.CubeExplorer);
         if (document.getElementById('cube-explorer-page').classList.contains('active')) window.CubeExplorer.enter();
     } catch (error) {
-        document.getElementById('ce-status').textContent = '工具暂时无法加载，请重新打开后重试。';
+        const message = '工具暂时无法加载，请重新打开后重试。';
+        document.getElementById('ce-status').textContent = message;
+        const model = document.getElementById('ce-model');
+        if (model.querySelector('.loading-text')) model.textContent = message;
     }
 }
 
@@ -1017,7 +1065,7 @@ async function executeInlinePK() {
     if(players[0] && players[1]) {
         addPkHistory(players[0], players[1]);
         navigateTo('pk-result-page', true);
-        renderPK(players[0], players[1]);
+        return renderPK(players[0], players[1]);
     }
 }
 
@@ -1076,7 +1124,7 @@ async function handlePkClick() {
 
     addPkHistory(playerA, playerB);
     navigateTo('pk-result-page', true);
-    renderPK(playerA, playerB);
+    return renderPK(playerA, playerB);
 }
 
 function addSearchHistory(cuber) {
@@ -1327,6 +1375,11 @@ function renderPK(pA, pB) {
     document.getElementById('pk-table-name-a').innerHTML = `${getPkDisplayName(pA.person.name)}<br><span class="pk-table-id" style="font-weight:normal; color:var(--text-muted); margin-top:4px; display:inline-block;">${pA.person.wca_id}</span>`;
     document.getElementById('pk-table-name-b').innerHTML = `${getPkDisplayName(pB.person.name)}<br><span class="pk-table-id" style="font-weight:normal; color:var(--text-muted); margin-top:4px; display:inline-block;">${pB.person.wca_id}</span>`;
 
+    const page = document.getElementById('pk-result-page');
+    return renderTableAfterEntry(page, 'pk-tbody', () => renderPkScoreRows(pA, pB), { completeWhenHidden: true });
+}
+
+function renderPkScoreRows(pA, pB) {
     let scoreA = 0; let scoreB = 0;
     const tbody = document.getElementById('pk-tbody');
     tbody.innerHTML = '';
@@ -1586,7 +1639,7 @@ function renderPersonPage(cuber, preserveScroll = false) {
     // 名单内选手等待共享历史文件；名单外选手才单独请求其 WCA 历史。
     if (rosterIds.includes(cuber.person.wca_id) && !isHistoryDataReady) {
         chartCard.style.display = 'block';
-        eventTabs.textContent = '正在读取历史成绩…';
+        showLoadingStatus(eventTabs, '正在读取历史成绩…');
         ensureHistoryData().then(() => {
             if (document.getElementById('person-page').classList.contains('active')) renderPersonPage(cuber, true);
         }).catch(error => {
@@ -1596,7 +1649,7 @@ function renderPersonPage(cuber, preserveScroll = false) {
     } else if (!allHistoryData[cuber.person.wca_id] && !remotePersonHistory.has(cuber.person.wca_id)) {
         const request = ++remoteHistoryRequest;
         chartCard.style.display = 'block';
-        eventTabs.textContent = '正在读取历史成绩…';
+        showLoadingStatus(eventTabs, '正在读取历史成绩…');
         document.getElementById('history-detail-tbody').innerHTML = '';
         if (progressChartInstance) { progressChartInstance.destroy(); progressChartInstance = null; }
         fetchRemotePersonHistory(cuber.person.wca_id).then(history => {
@@ -4790,7 +4843,7 @@ async function updateTimerDiagram(id, scramble, event, orientation) {
     status.disabled = true;
     status.setAttribute('aria-label', '正在加载打乱图');
     const spinner = document.createElement('span');
-    spinner.className = 'timer-diagram-spinner';
+    spinner.className = 'spinner timer-diagram-spinner';
     status.replaceChildren(spinner);
     status.onclick = () => void updateTimerDiagram(id, scramble, event, orientation);
 
@@ -6821,7 +6874,7 @@ async function openMonthlyRanking(evId, cnName, monthKey = getCurrentMonthKey())
     document.getElementById('monthly-ranking-date-range').innerText = formatMonthlyDateRange(monthKey);
     const list = document.getElementById('monthly-ranking-list');
 
-    list.innerHTML = '<div style="padding: 40px 20px; text-align: center; color: var(--text-muted); font-size: 14px;"><div class="spinner" style="margin: 0 auto 15px auto; width: 30px; height: 30px; border-width: 3px;"></div>载入中...</div>';
+    showLoadingStatus(list);
     navigateTo('monthly-ranking-page', true);
     setMonthlyRankingEntry(evId, cnName, monthKey);
 
@@ -7715,10 +7768,7 @@ async function initHomeData() {
     await ensureChineseCompetitions();
     await fetchCompetitions();
     // 首屏卡片已经可用后，再获取较大的历史文件并生成资讯。
-    ensureHistoryData().then(() => {
-        buildNewsTimeline();
-        if (document.getElementById('news-page').classList.contains('active')) renderNewsPage();
-    }).catch(error => {
+    ensureNewsTimeline().catch(error => {
         console.warn('首页资讯加载失败', error);
         document.getElementById('news-list').textContent = '资讯暂时无法读取，请稍后刷新';
     });
@@ -7985,9 +8035,9 @@ async function openCompetitionDetail(comp) {
     if (competitionAvailabilityTimer) clearInterval(competitionAvailabilityTimer);
     navigateTo('competition-detail-page', true);
     renderCompetitionDetail(comp, null);
-    document.getElementById('competition-detail-schedule').textContent = '载入中...';
-    document.getElementById('competition-detail-people').textContent = '载入中...';
-    document.getElementById('competition-detail-hot-people').textContent = '载入中...';
+    showLoadingStatus(document.getElementById('competition-detail-schedule'));
+    showLoadingStatus(document.getElementById('competition-detail-people'));
+    showLoadingStatus(document.getElementById('competition-detail-hot-people'));
     showCompetitionDetailTab('schedule');
     loadCompetitionWcif(comp);
     const cubingId = comp.alias || comp.id.replace(/([a-z])([A-Z])/g, '$1-$2').replace(/([A-Za-z])(\d{4})$/, '$1-$2');
@@ -8494,11 +8544,29 @@ async function renderCompsPage(){
     if(failed){const retry=document.createElement('button');retry.type='button';retry.className='account-text-link';retry.textContent='重试';retry.onclick=()=>renderCompsPage();status.append(retry);}
 }
 
-function openNewsPage() {
+let newsTimelinePromise;
+
+function ensureNewsTimeline() {
+    if (!newsTimelinePromise) {
+        newsTimelinePromise = Promise.all([ensureHistoryData(), ensureChineseCompetitions()]).then(buildNewsTimeline).catch(error => {
+            newsTimelinePromise = null;
+            throw error;
+        });
+    }
+    return newsTimelinePromise;
+}
+
+async function openNewsPage() {
     navigateTo('news-page', true);
     window.currentNewsPage = 1;
-    if (isHistoryDataReady) renderNewsPage();
-    else document.getElementById('all-news-list').textContent = '正在读取资讯…';
+    const list = document.getElementById('all-news-list');
+    showLoadingStatus(list, '正在读取资讯…');
+    try {
+        await ensureNewsTimeline();
+        if (document.getElementById('news-page').classList.contains('active')) renderNewsPage();
+    } catch {
+        list.textContent = '资讯暂时无法读取，请稍后重试';
+    }
 }
 
 function goToNewsPage(page) {
@@ -8647,7 +8715,7 @@ function renderHomeRecords() {
             item.innerHTML = `
                 <div style="display: flex; align-items: center; gap: 12px; font-size: 14px; font-weight: 600; color: var(--text-main);">
                     <span class="cubing-icon event-${evId}" style="font-size: 18px; color: var(--primary-color); width: 18px; text-align: center;"></span>
-                    <span style="color: var(--text-muted); font-size: 12px; width: 26px;">单次</span>
+                    <span style="font-size: 12px; width: 26px;">单次</span>
                     <span>${bestSingle.name}</span>
                 </div>
                 <div style="font-family: 'SFMono-Regular', Consolas, monospace; font-size: 15px; font-weight: bold; color: var(--primary-color);">
@@ -8667,7 +8735,7 @@ function renderHomeRecords() {
             item.innerHTML = `
                 <div style="display: flex; align-items: center; gap: 12px; font-size: 14px; font-weight: 600; color: var(--text-main);">
                     ${iconHtml}
-                    <span style="color: var(--text-muted); font-size: 12px; width: 26px;">平均</span>
+                    <span style="font-size: 12px; width: 26px;">平均</span>
                     <span>${bestAverage.name}</span>
                 </div>
                 <div style="font-family: 'SFMono-Regular', Consolas, monospace; font-size: 15px; font-weight: bold; color: var(--primary-color);">
@@ -8683,7 +8751,7 @@ function renderHomeRecords() {
         <div class="mini-record-row">
             <div style="display: flex; align-items: center; gap: 12px; font-size: 14px; font-weight: 600; color: var(--text-main);">
                 <div style="font-size: 12px; font-weight: 900; color: var(--primary-color); width: 18px; display: flex; justify-content: center; white-space: nowrap;">全项</div>
-                <span style="color: var(--text-muted); font-size: 12px; width: 26px;">单次</span>
+                <span style="font-size: 12px; width: 26px;">单次</span>
                 <span>孙凯霖（Kailin Sun）</span>
             </div>
             <div style="font-family: 'SFMono-Regular', Consolas, monospace; font-size: 15px; font-weight: bold; color: var(--primary-color);">
@@ -8693,7 +8761,7 @@ function renderHomeRecords() {
         <div class="mini-record-row">
             <div style="display: flex; align-items: center; gap: 12px; font-size: 14px; font-weight: 600; color: var(--text-main);">
                 <span style="width: 18px; display: inline-block;"></span>
-                <span style="color: var(--text-muted); font-size: 12px; width: 26px;">平均</span>
+                <span style="font-size: 12px; width: 26px;">平均</span>
                 <span>郭畅（Chang Guo）</span>
             </div>
             <div style="font-family: 'SFMono-Regular', Consolas, monospace; font-size: 15px; font-weight: bold; color: var(--primary-color);">
@@ -8808,7 +8876,46 @@ function renderTimerDailyStats(){
 window.addEventListener('resize',()=>{if(!document.getElementById('timer-daily-overlay')?.hidden&&timerDailyStats.date)renderTimerDailyStats();});
 
 function applyTimerBackground(){syncTimerContrastButton();if(uiSettings.timerAutoContrast)requestAnimationFrame(()=>adaptTimerTextToBackground());const page=document.getElementById('timer-page');if(!page)return;const image=uiSettings.timerBackgroundEnabled&&timerBackgroundImage;page.classList.toggle('timer-custom-background',!!(image||uiSettings.timerBackgroundColor));page.style.setProperty('--timer-custom-color',uiSettings.timerBackgroundColor||'transparent');page.style.setProperty('--timer-custom-image',image?'url('+JSON.stringify(image)+')':'none');const opacity=Number.isFinite(uiSettings.timerBackgroundOpacity)?uiSettings.timerBackgroundOpacity:100;page.style.setProperty('--timer-background-opacity',opacity/100);const blur=Math.max(0,Math.min(30,Number(uiSettings.timerBackgroundBlur)||0));page.style.setProperty('--timer-background-blur',blur+'px');const blurPercent=Math.round(Math.sqrt(blur/30)*100);document.getElementById('timer-background-blur').value=blurPercent;document.getElementById('timer-background-blur-value').textContent=blurPercent+'%';const field=document.getElementById('color-background-hex');if(field)field.value=(uiSettings.timerBackgroundColor||'#f8fafc').toUpperCase();document.getElementById('color-background-display').style.background=uiSettings.timerBackgroundColor||'#f8fafc';document.getElementById('timer-background-enabled').checked=!!uiSettings.timerBackgroundEnabled;document.getElementById('timer-background-opacity').value=opacity;document.getElementById('timer-background-opacity-value').textContent=opacity+'%';}
-async function importTimerBackground(file){if(!file)return;try{if(!file.type.startsWith('image/'))throw Error('请选择图片文件');const bitmap=await createImageBitmap(file),scale=Math.min(1,1600/Math.max(bitmap.width,bitmap.height)),canvas=document.createElement('canvas');canvas.width=Math.round(bitmap.width*scale);canvas.height=Math.round(bitmap.height*scale);canvas.getContext('2d').drawImage(bitmap,0,0,canvas.width,canvas.height);bitmap.close();const data=canvas.toDataURL('image/jpeg',.82);localStorage.setItem('nbTimerBackgroundImage',data);timerBackgroundImage=data;uiSettings.timerBackgroundEnabled=true;applyTimerBackground();queueTimerOptionSave();}catch(error){alert('背景图片导入失败：'+error.message);}}
+async function prepareBackgroundImage(file) {
+    if (!file.type.startsWith('image/')) throw new Error('请选择图片文件');
+    const bitmap = await globalThis.createImageBitmap?.(file).catch(() => null);
+    const imageUrl = bitmap ? null : URL.createObjectURL(file);
+    const image = bitmap || new Image();
+    try {
+        if (imageUrl) {
+            await new Promise((resolve, reject) => {
+                image.onload = resolve;
+                image.onerror = () => reject(new Error('无法读取这张图片'));
+                image.src = imageUrl;
+            });
+        }
+        const width = image.naturalWidth || image.width;
+        const height = image.naturalHeight || image.height;
+        const scale = Math.min(1, 1600 / Math.max(width, height));
+        const canvas = document.createElement('canvas');
+        canvas.width = Math.max(1, Math.round(width * scale));
+        canvas.height = Math.max(1, Math.round(height * scale));
+        canvas.getContext('2d').drawImage(image, 0, 0, canvas.width, canvas.height);
+        return canvas.toDataURL('image/jpeg', .82);
+    } finally {
+        bitmap?.close();
+        if (imageUrl) URL.revokeObjectURL(imageUrl);
+    }
+}
+
+async function importTimerBackground(file) {
+    if (!file) return;
+    try {
+        const data = await prepareBackgroundImage(file);
+        localStorage.setItem('nbTimerBackgroundImage', data);
+        timerBackgroundImage = data;
+        uiSettings.timerBackgroundEnabled = true;
+        applyTimerBackground();
+        queueTimerOptionSave();
+    } catch (error) {
+        alert('背景图片导入失败：' + error.message);
+    }
+}
 
 function resetTimerBackgroundColor(){delete uiSettings.timerBackgroundColor;applyTimerBackground();document.getElementById('custom-color-btn-text').textContent='#F8FAFC';document.getElementById('native-color-picker').value='#f8fafc';queueTimerOptionSave();}
 
@@ -9149,7 +9256,7 @@ async function recoverDirectorySearch(request) {
     if (local.length || !request.name) return;
 
     const count = document.getElementById('directory-count');
-    count.textContent = '正在查询 WCA 成绩…';
+    showLoadingStatus(count, '正在查询 WCA 成绩…');
     try {
         const id = /^\d{4}[a-z]{4}\d{2}$/.test(request.name) ? request.name.toUpperCase() : null;
         const data = await fetchWcaPerson(id ? '/' + id : '?q=' + encodeURIComponent(request.name));
@@ -9176,7 +9283,7 @@ function renderPlayerDirectory(page = 0) {
     if (local.length) {
         displayDirectoryFallback(local, request, '宁波选手', '');
     } else {
-        document.getElementById('directory-count').textContent = '正在载入选手…';
+        showLoadingStatus(document.getElementById('directory-count'), '正在载入选手…');
     }
 
     try {

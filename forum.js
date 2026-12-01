@@ -104,7 +104,7 @@ function renderForumTopics() {
 function openForum() { renderForumTopics(); navigateTo('forum-page', true); }
 async function loadForumTopics() {
     const sequence = ++forumListSequence;
-    forumEl('forum-list-status').textContent = '正在加载话题…';
+    showLoadingStatus(forumEl('forum-list-status'), '正在加载话题…');
     try {
         const client = await ensureForumClient();
         const session=await client.auth.getSession();forumUser=session.data?.session?.user || null;
@@ -126,8 +126,7 @@ function openForumTopic(topicId) {
     clearForumReplyTarget();
     forumEl('forum-comments').replaceChildren();
     forumEl('forum-comments').closest('.forum-comments-card').hidden=true;
-    forumEl('forum-comments-status').textContent='载入中...';
-    forumEl('forum-comments-status').classList.add('forum-loading');
+    showLoadingStatus(forumEl('forum-comments-status'));
     navigateTo('forum-topic-page', true);
 }
 function setForumReplyTarget(comment) {
@@ -162,7 +161,14 @@ function renderForumComments(comments, likes, readRevision = forumLikeRevision) 
         const reply = forumAction('<path d="M3 4h18v12H9l-6 4V4Z"/>', `回复 ${c.nickname}`, () => setForumReplyTarget(c));
         const menu = forumNode('div', 'forum-comment-menu');
         const more = forumAction('<circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/>', '更多操作', () => {
-            const wasOpen = !menu.hidden; document.querySelectorAll('.forum-comment-menu').forEach(n => n.hidden = true); menu.hidden = wasOpen; more.setAttribute('aria-expanded', String(!wasOpen));
+            toggleForumMenu(menu);
+            if (!menu.hidden) {
+                const composerTop = forumEl('forum-comment-form').getBoundingClientRect().top;
+                const menuRect = menu.getBoundingClientRect();
+                if (menuRect.bottom > composerTop && more.getBoundingClientRect().top > menuRect.height) {
+                    menu.classList.add('opens-up');
+                }
+            }
         }); more.setAttribute('aria-expanded','false'); menu.hidden = true; menu.onclick = e => e.stopPropagation();
         if (forumAdmin || c.author_id && c.author_id === forumUser?.id) {
             const del = forumNode('button', 'forum-delete', '删除'); del.type='button'; del.onclick = () => confirmForumDelete(c); menu.append(del);
@@ -178,7 +184,9 @@ async function loadForumComments() {
     const topicId = activeForumTopic?.id; if (!topicId) return;
     const sequence = ++forumLoadSequence, status = forumEl('forum-comments-status'), readRevision=forumLikeRevision;
     const initial=!forumEl('forum-comments').children.length;
-    status.textContent = initial?'载入中...':'';status.classList.remove('forum-empty');status.classList.toggle('forum-loading',initial);
+    status.classList.remove('forum-empty');
+    if (initial) showLoadingStatus(status);
+    else status.textContent = '';
     try {
         const client = await ensureForumClient();
         const session = await client.auth.getSession(); forumUser = session.data?.session?.user || null;
@@ -195,11 +203,10 @@ async function loadForumComments() {
             cursor = data[data.length - 1].id;
         }
         renderForumComments(comments, stats.data, readRevision);
-        status.classList.remove('forum-loading');
-        status.textContent = comments.length ? '' : '还没有留言，来分享第一个想法吧。';
+            status.textContent = comments.length ? '' : '还没有留言，来分享第一个想法吧。';
         status.classList.toggle('forum-empty',!comments.length);
         await forumSubscribe(topicId, ['forum_activity'], loadForumComments);
-    } catch (error) { if (sequence === forumLoadSequence) {status.classList.remove('forum-loading');status.textContent='留言加载失败，'+forumError(error);} }
+    } catch (error) { if (sequence === forumLoadSequence) {status.textContent='留言加载失败，'+forumError(error);} }
 }
 function forumLikeState(id, stat, readRevision=forumLikeRevision) {
     const key=(forumUser?.id||'guest')+':'+activeForumTopic?.id+':'+id;
@@ -247,7 +254,7 @@ async function syncForumLike(state){
         let recovered=false;
         if(client){try{await readForumLike(client,state);recovered=true;}catch{}}
         state.desired=state.confirmed;state.revision=++forumLikeRevision;paintForumLike(state);
-        if(activeForumTopic?.id===state.topic){const status=forumEl('forum-comments-status');status.classList.remove('forum-loading');status.textContent=recovered?'点赞未能完成，已恢复云端状态，请重试。':'点赞未能同步，已恢复上次确认的状态，请稍后重试。';}
+        if(activeForumTopic?.id===state.topic){const status=forumEl('forum-comments-status');status.textContent=recovered?'点赞未能完成，已恢复云端状态，请重试。':'点赞未能同步，已恢复上次确认的状态，请稍后重试。';}
     }finally{state.running=false;}
 }
 async function submitForumComment(event) {
@@ -263,9 +270,25 @@ async function submitForumComment(event) {
     } catch(error) { forumEl('forum-comments-status').textContent = forumError(error); }
     finally { button.disabled = false; }
 }
+function closeForumMenus() {
+    document.querySelectorAll('.forum-comment-menu:not([hidden])').forEach(menu => {
+        menu.hidden = true;
+        menu.classList.remove('opens-up');
+        menu.previousElementSibling.setAttribute('aria-expanded', 'false');
+    });
+}
+function toggleForumMenu(menu) {
+    const wasOpen = !menu.hidden;
+    closeForumMenus();
+    if (wasOpen) return;
+    menu.hidden = false;
+    menu.previousElementSibling.setAttribute('aria-expanded', 'true');
+}
 function showForumModal(title, content) {
-    document.querySelectorAll('.forum-comment-menu').forEach(n => n.hidden = true);
-    forumModalReturnFocus = document.activeElement; forumEl('forum-modal').classList.toggle('forum-modal-compact',title.startsWith('删除')); forumEl('forum-modal-title').textContent = title;
+    const focused = document.activeElement;
+    forumModalReturnFocus = focused.closest('.forum-comment-menu')?.previousElementSibling ?? focused;
+    closeForumMenus();
+    forumEl('forum-modal').classList.toggle('forum-modal-compact',title.startsWith('删除')); forumEl('forum-modal-title').textContent = title;
     forumEl('forum-modal-content').replaceChildren(content); forumEl('forum-modal').hidden = false;
     forumEl('forum-modal').querySelector('input,textarea,button').focus();
 }
@@ -275,23 +298,26 @@ function closeForumModal() {
     if(forumModalReturnFocus?.id !== 'forum-comment-body' || forumCanSpeak()) forumModalReturnFocus?.focus();
 }
 function forumFormField(form, label, tag = 'input', max = 100, required = true) {
-    const wrapper = forumNode('label','forum-field',label), input = forumNode(tag); input.maxLength = max; input.required = required;
+    const wrapper = forumNode('label','forum-field',label), input = forumNode(tag,'settings-text-input'); input.maxLength = max; input.required = required;
     wrapper.append(input); form.append(wrapper); return input;
 }
 function forumFormActions(form, publish = '发布') {
-    const actions = forumNode('div','forum-modal-actions'), cancel = forumNode('button','btn','取消'), submit = forumNode('button','btn btn-primary',publish);
+    const actions = forumNode('div', 'forum-modal-actions monthly-entry-actions');
+    const cancel = forumNode('button', 'btn btn-outline', '取消');
+    const submit = forumNode('button', 'btn', publish);
     cancel.type='button'; cancel.onclick=closeForumModal; submit.type='submit'; actions.append(cancel,submit); form.append(actions); return submit;
 }
 function forumNotice(title,message){
     const content=forumNode('div');content.append(forumNode('p','',message));
-    const close=forumNode('button','btn','确定');close.type='button';close.onclick=closeForumModal;content.append(close);showForumModal(title,content);
+    const actions=forumNode('div','forum-modal-actions monthly-entry-actions');
+    const close=forumNode('button','btn','确定');close.type='button';close.onclick=closeForumModal;actions.append(close);content.append(actions);showForumModal(title,content);
 }
 function forumTopicMenu(topic){
     const holder=forumNode('div','forum-topic-actions');
     if(!forumAdmin && (!topic.author_id || topic.author_id!==forumUser?.id))return holder;
     const menu=forumNode('div','forum-comment-menu');menu.hidden=true;menu.onclick=e=>e.stopPropagation();
     const more=forumAction('<circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/>','话题操作',()=>{
-        const open=!menu.hidden;document.querySelectorAll('.forum-comment-menu').forEach(n=>n.hidden=true);menu.hidden=open;more.setAttribute('aria-expanded',String(!open));
+        toggleForumMenu(menu);
     });more.setAttribute('aria-expanded','false');
     const del=forumNode('button','forum-delete','');del.type='button';del.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7M14 10v7"/></svg><span>删除话题</span>';del.onclick=()=>confirmForumTopicDelete(topic);menu.append(del);holder.append(more,menu);return holder;
 }
@@ -314,10 +340,10 @@ function forumTagPicker(container, labels, custom = false) {
     }
     labels.forEach(label => add(label)); container.append(strip);
     if(custom) {
-        const button=forumNode('button','forum-tag','＋ 自定义'), input=forumNode('input'); button.type='button'; input.placeholder='自定义标签（回车添加）'; input.maxLength=12; input.hidden=true;
+        const button=forumNode('button','forum-tag','＋ 自定义'), input=forumNode('input','settings-text-input'); button.type='button'; input.placeholder='自定义标签（回车添加）'; input.setAttribute('aria-label','自定义标签'); input.maxLength=12; input.hidden=true;
         strip.append(button); container.append(input);
         button.onclick=() => { input.hidden=false; input.focus(); };
-        input.onkeydown=e=>{ if(e.key==='Enter') { e.preventDefault(); const label=input.value.trim(); if(label && ![...strip.children].some(n=>n.textContent===label)) add(label,true); input.value=''; input.hidden=true; } };
+        input.onkeydown=e=>{ if(e.key==='Enter' && !e.isComposing) { e.preventDefault(); const label=input.value.trim(); if(label && ![...strip.children].some(n=>n.textContent===label)) add(label,true); input.value=''; input.hidden=true; button.focus(); } };
         // Publish also accepts a custom tag still in the field.
         return () => [...new Set([...selected,...(input.value.trim() ? [input.value.trim()] : [])])].slice(0,5);
     }
@@ -369,21 +395,25 @@ async function openForumDeveloper() {
     };showForumModal('开发者身份验证',form);
 }
 async function loadForumReports() {
-    const sequence=++forumReportSequence,status=forumEl('forum-admin-status');status.textContent='正在加载举报…';
+    const sequence=++forumReportSequence,status=forumEl('forum-admin-status');showLoadingStatus(status, '正在加载举报…');
     try{const client=await ensureForumClient();const check=await client.rpc('is_forum_admin');if(check.error)throw check.error;if(check.data!==true)throw {code:'42501'};
         const {data,error}=await client.from('forum_reports').select('*').eq('status','pending').order('created_at',{ascending:false}).limit(100);if(error)throw error;if(sequence!==forumReportSequence)return;
         const fragment=document.createDocumentFragment();for(const report of data||[]){const card=forumNode('article','forum-report');
             card.append(forumNode('strong','',report.nickname),forumNode('p','',report.body),forumNode('p','forum-form-status',`${report.reasons.join('、')} · ${report.details || '无补充说明'}`),forumNode('time','',new Date(report.created_at).toLocaleString('zh-CN')));
-            const actions=forumNode('div','forum-modal-actions'),del=forumNode('button','btn','删除留言及回复'),dismiss=forumNode('button','btn','保留留言');
+            const actions=forumNode('div','forum-modal-actions monthly-entry-actions'),del=forumNode('button','btn','删除留言及回复'),dismiss=forumNode('button','btn btn-outline','保留留言');
             del.onclick=()=>confirmForumDelete({id:report.comment_id},loadForumReports);
             dismiss.onclick=async()=>{dismiss.disabled=true;const result=await client.rpc('forum_resolve_report',{p_report:report.id});if(result.error){status.textContent=forumError(result.error);dismiss.disabled=false;}else loadForumReports();};actions.append(dismiss,del);card.append(actions);fragment.append(card);}
         forumEl('forum-reports').replaceChildren(fragment);status.textContent=data?.length?'':'暂无待审核举报。';
     }catch(error){if(sequence===forumReportSequence)status.textContent=forumError(error);}
 }
 async function exitForumDeveloper(){const client=await ensureForumClient();await client.auth.signOut();forumUser=null;forumAdmin=false;navigateTo('settings-page',true);}
-document.addEventListener('click',e=>{if(!e.target.closest('.forum-comment-actions,.forum-topic-actions'))document.querySelectorAll('.forum-comment-menu').forEach(n=>n.hidden=true);});
+document.addEventListener('click',e=>{if(!e.target.closest('.forum-comment-actions,.forum-topic-actions'))closeForumMenus();});
 document.addEventListener('keydown',e=>{
-    const modal=forumEl('forum-modal');if(!modal || modal.hidden)return;
+    const modal=forumEl('forum-modal');
+    if(!modal || modal.hidden){
+        if(e.key==='Escape')closeForumMenus();
+        return;
+    }
     if(e.key==='Escape'){e.preventDefault();closeForumModal();}
     if(e.key==='Tab'){const items=[...modal.querySelectorAll('button,input,textarea')].filter(n=>!n.hidden&&!n.disabled),first=items[0],last=items[items.length-1];if(e.shiftKey&&document.activeElement===first){e.preventDefault();last.focus();}else if(!e.shiftKey&&document.activeElement===last){e.preventDefault();first.focus();}}
 });
