@@ -57,7 +57,7 @@
 #ce-history-scrollbar .ce-history-scroll-thumb{position:absolute;top:0;left:50%;margin-left:-2px;width:4px;border-radius:4px;background:#94a3b8;touch-action:none;}
 #ce-history-scrollbar:hover .ce-history-scroll-thumb,#ce-history-scrollbar.is-dragging .ce-history-scroll-thumb{background:#64748b;}
 #ce-history-scrollbar:focus-visible{outline:1px solid var(--border-color);outline-offset:1px;}
-.ce-empty{padding:18px 4px;font-size:13px;color:var(--text-muted);text-align:center;}
+.ce-empty{padding:18px 4px;font-size:13px;color:var(--text-main);text-align:center;}
 .ce-history-item + .ce-history-item{margin-top:6px;}
 .ce-history-item{padding:10px 12px;background:var(--bg-color);border-radius:6px;}
 .ce-history-top{display:flex;justify-content:space-between;align-items:center;gap:10px;font-size:15px;line-height:1.5;color:var(--text-muted);}

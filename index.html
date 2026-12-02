@@ -18,8 +18,8 @@
     <link rel="dns-prefetch" href="//aizchgrmejdqwpvpxxui.supabase.co">
     <title>CUBE SPACE</title>
     <link rel="stylesheet" href="https://cdn.cubing.net/v0/css/@cubing/icons/css" media="print" onload="this.media='all'">
-    <link rel="stylesheet" href="style.css?v=1.88.1">
-    <link rel="stylesheet" href="cube_explorer.css?v=shared-loading">
+    <link rel="stylesheet" href="style.css?v=1.90.0-release">
+    <link rel="stylesheet" href="cube_explorer.css?v=1.90.0">
     <link rel="stylesheet" href="formulas/formula_pages.css?v=shared-loading">
     <link rel="stylesheet" href="analysis.css?v=glass-page-readability">
     <link rel="stylesheet" href="my_home/my_home.css?v=shared-loading">
@@ -541,7 +541,7 @@
             </div>
             <div class="ios-setting-group custom-ui-group">
                 <span>版本号</span>
-                <span style="font-size: 14px; color: var(--text-muted); font-weight: 600;">1.88.1</span>
+                <span style="font-size: 14px; color: var(--text-muted); font-weight: 600;">1.90.0</span>
             </div>
             <div class="ios-setting-group custom-ui-group" style="margin-bottom:0"><span>作者</span><span style="font-size:14px;color:var(--text-muted);font-weight:600">b站@泡芙老师k3</span></div>
         </div>
@@ -782,10 +782,16 @@
         </div>
 
         <div class="timer-layout" style="justify-content: center;">
-            <div class="timer-main card active-tab" id="monthly-timer-main-area" style="width: 100%; max-width: 1000px; margin: 0 auto; height: 100%;">
+            <div class="timer-main card active-tab" id="monthly-timer-main-area">
 
-                <div class="timer-stats-panel" id="monthly-stats-panel" style="left: 24px; bottom: 24px; font-size: 16px; line-height: 1.8;">
-                    <!-- JS 动态注入 Attempt 1 等成绩 -->
+                <div id="monthly-stats-wrapper">
+                    <button type="button" id="monthly-manual-toggle" aria-label="输入成绩" title="输入成绩" aria-expanded="false" aria-controls="monthly-manual-modal" onclick="toggleMonthlyManualInput()" disabled>
+                        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <rect x="2" y="5" width="20" height="14" rx="3"/>
+                            <path d="M6 9h.1m3.9 0h.1m3.9 0h.1m3.9 0h.1M6 12h.1m3.9 0h.1m3.9 0h.1m3.9 0h.1M8 15h8"/>
+                        </svg>
+                    </button>
+                    <div id="monthly-stats-panel" aria-label="本轮成绩"></div>
                 </div>
 
                 <div class="scramble-container">
@@ -798,19 +804,7 @@
                 <span id="monthly-event-watermark" class="cubing-icon event-333" aria-hidden="true"></span>
                 <div id="monthly-timer-display" class="timer-display">0.00</div>
 
-                <div class="timer-prompt-text">
-                    <span class="desktop-prompt">
-                        长按空格键启动 · 任意键停止<br>
-                        <span class="prompt-sub">点击 ↓ 键输入成绩</span>
-                    </span>
-                    <span class="mobile-prompt">
-                        长按屏幕启动<br>
-                        <span class="prompt-sub">向下滑动输入成绩</span>
-                    </span>
-                </div>
-
-                <!-- 恢复原版打乱图面板，并将“输入成绩”按钮独立放置在它正上方外侧 -->
-                <div style="position: absolute; right: 24px; bottom: 24px; display: flex; flex-direction: column; gap: 8px; z-index: 15;" id="monthly-scramble-outer-wrapper">
+                <div id="monthly-scramble-outer-wrapper">
                     <div class="timer-scramble-draw-panel" id="monthly-scramble-draw-panel" style="position: relative; right: auto; bottom: auto; margin: 0;">
                         <twisty-player id="monthly-scramble-display" visualization="2D" control-panel="none" background="none"></twisty-player>
                     </div>
@@ -828,41 +822,44 @@
     </div>
 
     <!-- 巅峰月赛：手动输入成绩弹窗 (采用标准的 pk-confirm-card 毛玻璃与圆角风格) -->
-    <div id="monthly-manual-modal" class="edit-score-popup timer-screen-overlay" style="z-index: 2800; position: fixed; display: none;">
-        <div class="card pk-confirm-card" style="width: 320px; max-width: 90%; margin: 0; padding: 20px; box-sizing: border-box; display: flex; flex-direction: column; align-items: center;">
-            <div style="display: flex; align-items: center; justify-content: center; position: relative; margin-bottom: 15px; width: 100%;">
-                <span id="monthly-manual-close" style="position: absolute; left: 0; font-size: 16px; cursor: pointer; padding: 5px; font-weight: bold;" onclick="closeMonthlyManualInput()">✕</span>
-                <h3 style="margin: 0; font-size: 17px; color: var(--text-main);">输入成绩</h3>
-            </div>
+    <div id="monthly-manual-modal" class="edit-score-popup timer-screen-overlay manual-score-overlay" role="dialog" aria-labelledby="monthly-manual-title" style="display: none;">
+        <div class="card pk-confirm-card manual-score-card">
+            <h3 id="monthly-manual-title">输入成绩</h3>
+            <button type="button" id="monthly-manual-close" class="manual-score-close" aria-label="关闭输入成绩" onclick="closeMonthlyManualInput()">×</button>
+            <form class="manual-score-desktop" onsubmit="event.preventDefault(); confirmMonthlyManual()">
+                <input type="text" class="settings-text-input" aria-label="成绩" placeholder="0.00" autocomplete="off" spellcheck="false">
+            </form>
 
-            <input type="text" id="monthly-manual-input" readonly placeholder="0.00" style="width: 100%; text-align: center; font-size: 44px; font-weight: 900; font-family: 'SFMono-Regular', Consolas, monospace; border: none; background: transparent; padding: 0; margin-bottom: 15px; color: var(--text-main); outline: none; box-sizing: border-box;">
+            <div class="manual-score-touch">
+                <input type="text" id="monthly-manual-input" class="manual-score-readout" aria-label="成绩" readonly placeholder="0.00">
 
-            <div class="ios-segment-control" style="width: 100%; margin-bottom: 15px; display: flex;">
-                <div class="ios-segment-btn active" id="manual-pen-none" onclick="setManualPenalty('')" style="flex:1; text-align:center;">无惩罚</div>
-                <div class="ios-segment-btn" id="manual-pen-plus2" onclick="setManualPenalty('+2')" style="flex:1; text-align:center;">+2</div>
-                <div class="ios-segment-btn" id="manual-pen-dnf" onclick="setManualPenalty('DNF')" style="flex:1; text-align:center;">DNF</div>
-            </div>
+                <div class="ios-segment-control" style="width: 100%; margin-bottom: 15px; display: flex;">
+                    <div class="ios-segment-btn active" id="manual-pen-none" onclick="setManualPenalty('')" style="flex:1; text-align:center;">无惩罚</div>
+                    <div class="ios-segment-btn" id="manual-pen-plus2" onclick="setManualPenalty('+2')" style="flex:1; text-align:center;">+2</div>
+                    <div class="ios-segment-btn" id="manual-pen-dnf" onclick="setManualPenalty('DNF')" style="flex:1; text-align:center;">DNF</div>
+                </div>
 
-            <!-- 优化后等宽、矮高度的精致数字键盘 -->
-            <div class="numpad-grid" style="width: 100%; box-sizing: border-box;">
-                <div class="numpad-btn" onclick="manualInput('1')">1</div>
-                <div class="numpad-btn" onclick="manualInput('2')">2</div>
-                <div class="numpad-btn" onclick="manualInput('3')">3</div>
-                <div class="numpad-btn" onclick="manualInput('BACK')">⌫</div>
+                <!-- 优化后等宽、矮高度的精致数字键盘 -->
+                <div class="numpad-grid" style="width: 100%; box-sizing: border-box;">
+                    <div class="numpad-btn" onclick="manualInput('1')">1</div>
+                    <div class="numpad-btn" onclick="manualInput('2')">2</div>
+                    <div class="numpad-btn" onclick="manualInput('3')">3</div>
+                    <div class="numpad-btn" onclick="manualInput('BACK')">⌫</div>
 
-                <div class="numpad-btn" onclick="manualInput('4')">4</div>
-                <div class="numpad-btn" onclick="manualInput('5')">5</div>
-                <div class="numpad-btn" onclick="manualInput('6')">6</div>
-                <div class="numpad-btn" style="font-size: 13px;" onclick="manualInput('CLEAR')">清除</div>
+                    <div class="numpad-btn" onclick="manualInput('4')">4</div>
+                    <div class="numpad-btn" onclick="manualInput('5')">5</div>
+                    <div class="numpad-btn" onclick="manualInput('6')">6</div>
+                    <div class="numpad-btn" style="font-size: 13px;" onclick="manualInput('CLEAR')">清除</div>
 
-                <div class="numpad-btn" onclick="manualInput('7')">7</div>
-                <div class="numpad-btn" onclick="manualInput('8')">8</div>
-                <div class="numpad-btn" onclick="manualInput('9')">9</div>
-                <div class="numpad-btn numpad-confirm" onclick="confirmMonthlyManual()">确认</div>
+                    <div class="numpad-btn" onclick="manualInput('7')">7</div>
+                    <div class="numpad-btn" onclick="manualInput('8')">8</div>
+                    <div class="numpad-btn" onclick="manualInput('9')">9</div>
+                    <div class="numpad-btn numpad-confirm" onclick="confirmMonthlyManual()">确认</div>
 
-                <div class="numpad-btn" onclick="manualInput(':')">:</div>
-                <div class="numpad-btn" onclick="manualInput('0')">0</div>
-                <div class="numpad-btn" onclick="manualInput('.')">.</div>
+                    <div class="numpad-btn" onclick="manualInput(':')">:</div>
+                    <div class="numpad-btn" onclick="manualInput('0')">0</div>
+                    <div class="numpad-btn" onclick="manualInput('.')">.</div>
+                </div>
             </div>
         </div>
     </div>
@@ -977,34 +974,38 @@
     </div>
 
     <!-- NB Timer：手动输入成绩弹窗 -->
-    <div id="nb-manual-modal" class="edit-score-popup" style="z-index: 2800; position: fixed; display: none;">
-        <div class="card pk-confirm-card" style="width: 320px; max-width: 90%; margin: 0; padding: 20px; box-sizing: border-box; display: flex; flex-direction: column; align-items: center;">
-            <div style="display: flex; align-items: center; justify-content: center; position: relative; margin-bottom: 15px; width: 100%;">
-                <span id="nb-manual-close" style="position: absolute; left: 0; font-size: 16px; cursor: pointer; padding: 5px; font-weight: bold;" onclick="closeNbManualInput()">✕</span>
-                <h3 style="margin: 0; font-size: 17px; color: var(--text-main);">输入成绩</h3>
-            </div>
-            <input type="text" id="nb-manual-input" readonly placeholder="0.00" style="width: 100%; text-align: center; font-size: 44px; font-weight: 900; font-family: 'SFMono-Regular', Consolas, monospace; border: none; background: transparent; padding: 0; margin-bottom: 15px; color: var(--text-main); outline: none; box-sizing: border-box;">
-            <div class="ios-segment-control" style="width: 100%; margin-bottom: 15px; display: flex;">
-                <div class="ios-segment-btn active" id="nb-manual-pen-none" onclick="setNbManualPenalty('')" style="flex:1; text-align:center;">无惩罚</div>
-                <div class="ios-segment-btn" id="nb-manual-pen-plus2" onclick="setNbManualPenalty('+2')" style="flex:1; text-align:center;">+2</div>
-                <div class="ios-segment-btn" id="nb-manual-pen-dnf" onclick="setNbManualPenalty('DNF')" style="flex:1; text-align:center;">DNF</div>
-            </div>
-            <div class="numpad-grid" style="width: 100%; box-sizing: border-box;">
-                <div class="numpad-btn" onclick="nbManualInput('1')">1</div>
-                <div class="numpad-btn" onclick="nbManualInput('2')">2</div>
-                <div class="numpad-btn" onclick="nbManualInput('3')">3</div>
-                <div class="numpad-btn" onclick="nbManualInput('BACK')">⌫</div>
-                <div class="numpad-btn" onclick="nbManualInput('4')">4</div>
-                <div class="numpad-btn" onclick="nbManualInput('5')">5</div>
-                <div class="numpad-btn" onclick="nbManualInput('6')">6</div>
-                <div class="numpad-btn" style="font-size: 13px;" onclick="nbManualInput('CLEAR')">清除</div>
-                <div class="numpad-btn" onclick="nbManualInput('7')">7</div>
-                <div class="numpad-btn" onclick="nbManualInput('8')">8</div>
-                <div class="numpad-btn" onclick="nbManualInput('9')">9</div>
-                <div class="numpad-btn numpad-confirm" onclick="confirmNbManual()">确认</div>
-                <div class="numpad-btn" onclick="nbManualInput(':')">:</div>
-                <div class="numpad-btn" onclick="nbManualInput('0')">0</div>
-                <div class="numpad-btn" onclick="nbManualInput('.')">.</div>
+    <div id="nb-manual-modal" class="edit-score-popup timer-screen-overlay manual-score-overlay" role="dialog" aria-labelledby="nb-manual-title" style="display: none;">
+        <div class="card pk-confirm-card manual-score-card">
+            <h3 id="nb-manual-title">输入成绩</h3>
+            <button type="button" id="nb-manual-close" class="manual-score-close" aria-label="关闭输入成绩" onclick="closeNbManualInput()">×</button>
+            <form class="manual-score-desktop" onsubmit="event.preventDefault(); confirmNbManual()">
+                <input type="text" class="settings-text-input" aria-label="成绩" placeholder="0.00" autocomplete="off" spellcheck="false">
+            </form>
+
+            <div class="manual-score-touch">
+                <input type="text" id="nb-manual-input" class="manual-score-readout" aria-label="成绩" readonly placeholder="0.00">
+                <div class="ios-segment-control" style="width: 100%; margin-bottom: 15px; display: flex;">
+                    <div class="ios-segment-btn active" id="nb-manual-pen-none" onclick="setNbManualPenalty('')" style="flex:1; text-align:center;">无惩罚</div>
+                    <div class="ios-segment-btn" id="nb-manual-pen-plus2" onclick="setNbManualPenalty('+2')" style="flex:1; text-align:center;">+2</div>
+                    <div class="ios-segment-btn" id="nb-manual-pen-dnf" onclick="setNbManualPenalty('DNF')" style="flex:1; text-align:center;">DNF</div>
+                </div>
+                <div class="numpad-grid" style="width: 100%; box-sizing: border-box;">
+                    <div class="numpad-btn" onclick="nbManualInput('1')">1</div>
+                    <div class="numpad-btn" onclick="nbManualInput('2')">2</div>
+                    <div class="numpad-btn" onclick="nbManualInput('3')">3</div>
+                    <div class="numpad-btn" onclick="nbManualInput('BACK')">⌫</div>
+                    <div class="numpad-btn" onclick="nbManualInput('4')">4</div>
+                    <div class="numpad-btn" onclick="nbManualInput('5')">5</div>
+                    <div class="numpad-btn" onclick="nbManualInput('6')">6</div>
+                    <div class="numpad-btn" style="font-size: 13px;" onclick="nbManualInput('CLEAR')">清除</div>
+                    <div class="numpad-btn" onclick="nbManualInput('7')">7</div>
+                    <div class="numpad-btn" onclick="nbManualInput('8')">8</div>
+                    <div class="numpad-btn" onclick="nbManualInput('9')">9</div>
+                    <div class="numpad-btn numpad-confirm" onclick="confirmNbManual()">确认</div>
+                    <div class="numpad-btn" onclick="nbManualInput(':')">:</div>
+                    <div class="numpad-btn" onclick="nbManualInput('0')">0</div>
+                    <div class="numpad-btn" onclick="nbManualInput('.')">.</div>
+                </div>
             </div>
         </div>
     </div>
@@ -2117,10 +2118,10 @@
     <script src="timer_history_sort.js?v=1.85.0"></script>
     <script src="timer_history_list.js?v=1.85.0"></script>
     <script src="loading_status.js?v=shared-loading"></script>
-    <script src="main.js?v=monthly-lobby-return"></script>
+    <script src="main.js?v=1.90.0"></script>
     <script src="site_background.js?v=favorites-footer-contrast" defer></script>
     <script src="forum.js?v=shared-loading"></script>
-    <script src="account.js?v=1.88.1"></script>
+    <script src="account.js?v=1.88.3"></script>
     <script src="account_security_question.js?v=shared-loading"></script>
 
 <div id="timer-daily-overlay" class="timer-daily-overlay" role="dialog" aria-modal="true" aria-labelledby="timer-daily-title" hidden onclick="if(event.target===this)closeTimerDailyStats()"><div class="timer-chart-card timer-daily-card"><div class="timer-daily-heading"><h3 id="timer-daily-title">日常统计</h3><button type="button" aria-label="关闭日常统计" onclick="closeTimerDailyStats()">×</button></div><div class="timer-daily-tabs"><span class="timer-daily-thumb" aria-hidden="true"></span><button type="button" data-period="day" onclick="setTimerDailyPeriod('day')">日</button><button type="button" data-period="month" onclick="setTimerDailyPeriod('month')">月</button><button type="button" data-period="year" onclick="setTimerDailyPeriod('year')">年</button></div><div class="timer-daily-date"><button id="timer-daily-prev" type="button" aria-label="上一时间段" onclick="moveTimerDailyPeriod(-1)"><span aria-hidden="true">&lt;</span></button><span id="timer-daily-range"></span><button id="timer-daily-next" type="button" aria-label="下一时间段" onclick="moveTimerDailyPeriod(1)"><span aria-hidden="true">&gt;</span></button></div><div id="timer-daily-chart" class="timer-daily-chart"></div><div class="timer-daily-metrics"><div><span>还原次数</span><strong id="timer-daily-count">0/0</strong></div><div><span>平均</span><strong id="timer-daily-mean">N/A</strong></div><div><span>最快单次</span><strong id="timer-daily-best">-</strong></div><div><span>最慢单次</span><strong id="timer-daily-worst">-</strong></div></div></div></div>

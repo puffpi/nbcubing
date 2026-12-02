@@ -517,6 +517,8 @@ table tbody .table-status-row td {
 .monthly-entry-offline-mode .monthly-entry-confirm,#monthly-entry-offline[hidden],.monthly-entry-offline-continue[hidden]{display:none;}
 #monthly-entry-offline h3{margin:0 0 16px;}
 .monthly-entry-loading{position:absolute;inset:0;justify-content:center;padding:16px;overflow:auto;color:var(--text-main);}
+#formula-case-status > .spinner,
+:is(#monthly-entry-modal, #pk-lookup-loading) .monthly-entry-loading > .spinner { --spinner-size: 32px; }
 .monthly-entry-status{margin:0;font-family:inherit;font-size:15px;font-weight:500;line-height:1.55;overflow-wrap:anywhere;}
 .monthly-entry-loading .monthly-entry-status{font-size:14px;}
 :is(.monthly-entry-actions, .pk-confirm-actions) { display:flex; gap:10px; margin-top:20px; }
@@ -1745,82 +1747,12 @@ table tbody .table-status-row td {
     }
 
     /* 巅峰月赛：利用底部空余空间，让成绩列表和打乱图下沉并完美齐平 */
-    #monthly-stats-panel {
-        bottom: 30px !important;
-        left: 20px !important;
-        margin: 0 !important;
-    }
-
-    /* 核心修复：直接控制外壳 (Wrapper) 的位置 */
-    #monthly-scramble-outer-wrapper {
-        bottom: 30px !important;
-        right: 8px !important;
-    }
-
     #monthly-scramble-draw-panel {
         position: relative !important;
         right: auto !important;
         bottom: auto !important;
     }
 
-    /* =========================================
-   手机端专属：输入成绩卡片贴底与毛玻璃恢复
-   ========================================= */
-    #monthly-manual-modal,
-    #nb-manual-modal {
-        align-items: flex-end !important;
-        padding: 12px !important;
-    }
-
-    #monthly-manual-modal .pk-confirm-card,
-    #nb-manual-modal .pk-confirm-card {
-        width: 100% !important;
-        max-width: 100% !important;
-        padding: 20px 15px !important;
-        margin: 0 !important;
-        border-radius: 18px !important;
-        /* 核心修正：百分之百复刻“参赛确认”卡片的毛玻璃质感 */
-        background: rgba(255, 255, 255, 0.78) !important;
-        backdrop-filter: blur(18px) !important;
-        -webkit-backdrop-filter: blur(18px) !important;
-        border: 1px solid rgba(255, 255, 255, 0.65) !important;
-        box-shadow: 0 12px 35px rgba(0, 0, 0, 0.12), inset 0 1px 1px rgba(255, 255, 255, 0.7) !important;
-    }
-
-    #monthly-manual-modal h3,
-    #nb-manual-modal h3 {
-        font-size: 16px !important;
-    }
-
-    #monthly-manual-modal > div > div:first-child,
-    #nb-manual-modal > div > div:first-child {
-        margin-bottom: 12px !important;
-    }
-
-    #monthly-manual-input,
-    #nb-manual-input {
-        font-size: 38px !important;
-        padding: 0 !important;
-        margin-bottom: 15px !important;
-        background: transparent !important;
-    }
-
-    #monthly-manual-modal .ios-segment-control,
-    #nb-manual-modal .ios-segment-control {
-        margin-bottom: 15px !important;
-    }
-
-    /* 排除确认键，普通按键压缩高度 */
-    #monthly-manual-modal .numpad-btn:not(.numpad-confirm),
-    #nb-manual-modal .numpad-btn:not(.numpad-confirm) {
-        height: 44px !important;
-    }
-
-    /* 核心修正：释放确认键的高度，让它完美撑满分配好的两行空间 */
-    #monthly-manual-modal .numpad-confirm,
-    #nb-manual-modal .numpad-confirm {
-        height: 100% !important;
-    }
 }
 
 /* =========================================
@@ -2332,21 +2264,6 @@ table tbody .table-status-row td {
     inline-size: 66px;
     padding-inline: 0 !important;
     white-space: nowrap;
-}
-
-/* 去除黑色遮罩，恢复默认 */
-#monthly-manual-modal,
-#nb-manual-modal {
-    background: transparent;
-}
-
-/* 全局强制压缩输入成绩的数字大小与间距，保持双端扁平 */
-#monthly-manual-input,
-#nb-manual-input {
-    font-size: 38px !important;
-    padding: 0 !important;
-    margin-bottom: 15px !important;
-    background: transparent !important;
 }
 
 /* =========================================
@@ -3023,6 +2940,8 @@ body {
 ::-webkit-scrollbar { display: none !important; width: 0 !important; height: 0 !important; }
 * { scrollbar-width: none !important; -ms-overflow-style: none !important; }
 
+:root { --navigation-gutter: max(20px, calc(50vw - 600px)); }
+
 /* 2. 导航栏绝对固定，不随页面滑动，且智能计算动态边距完美对齐内容区 */
 .global-nav-header {
     position: fixed !important;
@@ -3034,8 +2953,7 @@ body {
     box-sizing: border-box;
     display: flex !important;
     justify-content: space-between !important;
-    padding-left: max(20px, calc(50vw - 600px)) !important;
-    padding-right: max(20px, calc(50vw - 600px)) !important;
+    padding-inline: var(--navigation-gutter) !important;
 }
 
 /* 3. 子页面下移避开导航栏，屏蔽旧版返回键，并统一扩宽卡片尺寸 */
@@ -3360,10 +3278,7 @@ body:has(#person-page.active) #person-back-top { display: flex; }
 
 @media ((max-width: 768px) or ((pointer: coarse) and (max-width: 1400px))) {
     /* 2. 压缩导航栏两端的全局留白 */
-    .global-nav-header {
-        padding-left: 12px !important;
-        padding-right: 12px !important;
-    }
+    :root { --navigation-gutter: 12px; }
 
     /* 3. 恢复手机端顶部按钮与文字为电脑端大小，只压缩一点间距 */
     .nav-left { gap: 10px !important; }
@@ -3440,8 +3355,6 @@ body:has(#person-page.active) #person-back-top { display: flex; }
     .timer-scramble-draw-panel { bottom: 66px !important; right: 8px !important; z-index: 15 !important; }
 
     /* 巅峰月赛 无底部导航栏，往下极限贴底，仅留 10px 呼吸空间 */
-    #monthly-stats-panel { bottom: 10px !important; left: 20px !important; margin: 0 !important; z-index: 15 !important; }
-    #monthly-scramble-outer-wrapper { bottom: 10px !important; right: 8px !important; z-index: 15 !important; }
 
     /* 4. 成绩查询 PK 页修复：防止卡片过宽挤出屏幕 */
     #search-page .card {
@@ -3734,13 +3647,6 @@ body:has(#person-page.active) #person-back-top { display: flex; }
         bottom: 0 !important;
     }
 
-    #monthly-timer-page.active #monthly-stats-panel {
-        bottom: 12px !important;
-    }
-
-    #monthly-timer-page.active #monthly-scramble-outer-wrapper {
-        bottom: 12px !important;
-    }
 }
 
 @media(max-width:768px){
@@ -4048,14 +3954,70 @@ body:has(#person-page.active) #person-back-top { display: flex; }
     }
     #timer-page.active.long-scramble #timer-event-title { margin-bottom: 7px; }
     #timer-page.active:not(.smart-cube-page) #timer-event-watermark { font-size: clamp(125px, 34vw, 180px); }
-    #timer-page.active #timer-scramble-draw-panel,
-    #monthly-timer-page.active #monthly-scramble-outer-wrapper { right: -3px !important; }
+    #timer-page.active #timer-scramble-draw-panel { right: -3px !important; }
 }
 
 /* Shared NB Timer / monthly timer presentation. */
-#monthly-timer-main-area { box-sizing: border-box !important; height: 100% !important; min-height: 0; }
-#timer-page.active .timer-main:not(.smart-cube-mode) .timer-prompt-text,
-#monthly-timer-page.active .timer-prompt-text { display: none !important; }
+#monthly-timer-main-area {
+    --monthly-bottom-inset: 24px;
+    --monthly-score-inset: 24px;
+    --monthly-diagram-inset: 24px;
+    box-sizing: border-box !important;
+    width: 100%; max-width: 1000px; height: 100% !important; min-height: 0;
+    margin: 0 auto;
+}
+#monthly-timer-page.active :is(#monthly-stats-wrapper, #monthly-scramble-outer-wrapper) {
+    position: absolute;
+    bottom: var(--monthly-bottom-inset);
+    z-index: 15;
+    pointer-events: none;
+}
+#monthly-stats-wrapper {
+    left: var(--monthly-score-inset);
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 8px;
+}
+#monthly-timer-page.active #monthly-stats-panel {
+    --monthly-stats-padding: 8px;
+    display: grid; gap: 10px;
+    padding: var(--monthly-stats-padding);
+    /* Match the space above the first digit, including the line box's leading. */
+    padding-inline-start: calc(var(--monthly-stats-padding) + .52em);
+    border: 1px solid transparent;
+    border-radius: 16px;
+    font: 700 15px/1.75 'SFMono-Regular', Consolas, monospace;
+    color: var(--timer-score-ink, #334155);
+}
+.monthly-attempt-row {
+    display: grid;
+    grid-template-columns: 1ch minmax(9ch, max-content);
+    align-items: baseline;
+    column-gap: 14px;
+}
+.monthly-attempt-row > span { white-space: nowrap; }
+@media (max-width: 375px) {
+    #monthly-scramble-display { width: clamp(108px, calc(100vw - 164px), 180px) !important; }
+}
+#monthly-timer-page.active #monthly-scramble-outer-wrapper {
+    right: var(--monthly-diagram-inset);
+}
+#monthly-manual-toggle {
+    display: grid; place-items: center;
+    width: 40px; height: 40px; padding: 0;
+    border: 1px solid var(--border-color); border-radius: 10px;
+    background: var(--scramble-glass-fill, rgba(248, 250, 252, .65));
+    color: var(--timer-score-ink, #334155);
+    cursor: pointer; pointer-events: auto;
+}
+#monthly-manual-toggle[aria-expanded="true"] { background: #fff; }
+@media not (pointer: fine) {
+    #monthly-manual-toggle[aria-expanded="true"] { visibility: hidden; }
+}
+#monthly-manual-toggle:disabled { opacity: .5; cursor: default; }
+#monthly-manual-modal { pointer-events: none; }
+#timer-page.active .timer-main:not(.smart-cube-mode) .timer-prompt-text { display: none !important; }
 #timer-page.active .timer-main:not(.smart-cube-mode) #timer-display,
 #monthly-timer-page.active #monthly-timer-display {
     position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
@@ -4081,8 +4043,12 @@ body:has(#person-page.active) #person-back-top { display: flex; }
     #monthly-event-watermark { font-size: clamp(150px, 42vw, 210px); }
     #monthly-timer-page.active { padding-bottom: 10px !important; }
     #monthly-timer-page.active .scramble-container { padding-left: 4px !important; padding-right: 4px !important; }
-    #monthly-timer-page.active #monthly-stats-panel { bottom: 8px !important; left: 15px !important; }
-    #monthly-timer-page.active #monthly-scramble-outer-wrapper { bottom: 8px !important; right: -3px !important; }
+    #monthly-timer-main-area {
+        --monthly-bottom-inset: -1px;
+        --monthly-diagram-inset: -3px;
+        --monthly-score-inset: var(--monthly-diagram-inset);
+        overflow: visible !important;
+    }
     #timer-page.active:has(#timer-event-icon.event-minx) #scramble-text,
     #monthly-timer-page.active:has(#monthly-event-watermark.event-minx) #monthly-scramble-text {
         font-size: var(--nb-scramble-font-size, calc(17px * var(--scramble-font-scale, 1))) !important;
@@ -4115,6 +4081,24 @@ body:has(#person-page.active) #person-back-top { display: flex; }
     #monthly-timer-page.active #monthly-timer-title { display: block !important; margin-bottom: 12px; }
     #timer-page.active #scramble-text,
     #monthly-timer-page.active #monthly-scramble-text { max-width: 100%; }
+}
+
+@media (pointer: coarse) and (min-width: 720px) and (max-width: 1400px) and (min-height: 600px) {
+    #monthly-timer-page.active { padding-inline: 0 !important; }
+    #monthly-timer-main-area {
+        --monthly-bottom-inset: 14px;
+        --monthly-score-inset: var(--navigation-gutter);
+        --monthly-diagram-inset: var(--navigation-gutter);
+        max-width: none;
+    }
+    .monthly-attempt-row { column-gap: 8px; }
+}
+
+@media (max-width: 719px), (pointer: coarse) and (max-width: 1400px) and (max-height: 599px) {
+    #monthly-timer-page.active #monthly-stats-panel {
+        --monthly-stats-padding: 12px;
+        font-size: 14px;
+    }
 }
 
 /* NB Challenge uses the same scramble type as NB Timer. */
@@ -4161,8 +4145,6 @@ body:has(#person-page.active) #person-back-top { display: flex; }
     transform: translateX(-50%) rotate(180deg);
 }
 @media ((max-width: 768px) or ((pointer: coarse) and (max-width: 1400px))) {
-    #monthly-timer-page.active #monthly-stats-panel,
-    #monthly-timer-page.active #monthly-scramble-outer-wrapper { bottom: -1px !important; }
     #challenge-page.active .challenge-scramble {
         width: calc(100% - 32px);
     }
@@ -4716,7 +4698,7 @@ body:has(#person-page.active) #person-back-top { display: flex; }
 
 
 /* Wider desktop navigation follows the homepage content edges. */
-@media(min-width:901px) {  body > .global-nav-header { padding-left:max(44px,calc(50vw - 776px)) !important; padding-right:max(44px,calc(50vw - 776px)) !important; } }
+@media(min-width:901px) { :root { --navigation-gutter: max(44px, calc(50vw - 776px)); } }
 @media(max-width:900px) { #home-page #recent-comps-grid { grid-template-columns:repeat(2,minmax(0,1fr)) !important; } }
 @media(max-width:640px) { #home-page #recent-comps-grid { gap:10px !important; } #home-page .comp-card { padding:14px 10px; } #home-page .comp-title { font-size:12px; } #home-page .comp-meta-col { padding-right:0; padding-bottom:0; } #home-page .comp-status-tag { bottom:10px; right:10px; } }
 
@@ -5464,9 +5446,14 @@ body:has(#person-page.active) #person-back-top { display: flex; }
 @media(min-width:769px){#home-page.home-modern .modern-space-stage{right:12px;bottom:4px;opacity:.85;}}
 
 @media(max-width:768px){#timer-page,#monthly-timer-page{background:var(--bg-color)!important;}#timer-page .timer-sidebar,#timer-page .timer-main,#monthly-timer-main-area{background:transparent!important;}#challenge-page .challenge-wrapper{background:#fff!important;}}
-#timer-page.timer-custom-background{isolation:isolate;}
-#timer-page.timer-custom-background:before{content:'';position:absolute;inset:0;z-index:-1;pointer-events:none;background-color:var(--timer-custom-color,transparent);background-image:var(--timer-custom-image,none);background-size:cover;background-position:center;opacity:var(--timer-background-opacity,1);}
-#timer-page.timer-custom-background .timer-sidebar,#timer-page.timer-custom-background .timer-main{background:transparent!important;}
+:is(#timer-page, #monthly-timer-page).timer-custom-background { isolation: isolate; }
+:is(#timer-page, #monthly-timer-page).timer-custom-background::before {
+    content: ''; position: absolute; inset: 0; z-index: -1; pointer-events: none;
+    background-color: var(--timer-custom-color, transparent);
+    background-size: cover; background-position: center;
+    opacity: var(--timer-background-opacity, 1);
+}
+:is(#timer-page, #monthly-timer-page).timer-custom-background :is(.timer-sidebar, .timer-main) { background: transparent !important; }
 :is(#timer-background-import,#site-background-import){width:140px;max-width:100%;min-height:36px;box-sizing:border-box;border:1px solid var(--border-color);border-radius:9px;background:var(--bg-color);color:var(--text-main);padding:6px 11px;text-align:left;cursor:pointer;}
 :is(#color-background-hex,#site-background-hex){width:0;min-width:0;flex:1;height:34px;margin:0;box-sizing:border-box;padding:6px 8px!important;border:1px solid var(--border-color);border-radius:10px;background:var(--bg-color);color:var(--text-main);font:500 14px/20px 'Segoe UI',sans-serif;text-align:left;}
 
@@ -5615,9 +5602,9 @@ body:has(#person-page.active) #person-back-top { display: flex; }
 
 /* Desktop custom backgrounds belong to the two timer cards. */
 @media(min-width:769px) and (pointer:fine) {
- #timer-page.timer-custom-background::before { content:none; }
- #timer-page.timer-custom-background :is(.timer-sidebar,.timer-main) { isolation:isolate; background:var(--card-bg,#fff) !important; }
- #timer-page.timer-custom-background :is(.timer-sidebar,.timer-main)::before {
+ :is(#timer-page, #monthly-timer-page).timer-custom-background::before { content:none; }
+ :is(#timer-page, #monthly-timer-page).timer-custom-background :is(.timer-sidebar,.timer-main) { isolation:isolate; background:var(--card-bg,#fff) !important; }
+ :is(#timer-page, #monthly-timer-page).timer-custom-background :is(.timer-sidebar,.timer-main)::before {
   content:''; position:absolute; inset:0; z-index:-1; pointer-events:none; border-radius:inherit;
   background-color:var(--timer-custom-color,transparent); background-image:var(--timer-custom-image,none);
   background-size:cover; background-position:center; opacity:var(--timer-background-opacity,1);
@@ -5656,18 +5643,22 @@ body:has(#person-page.active) #person-back-top { display: flex; }
  #timer-page.timer-custom-background .timer-sidebar::before { content:none; }
  #timer-page.timer-auto-contrast .timer-sidebar { --text-main:var(--timer-control-main); --text-muted:var(--timer-control-muted); }
 }
-#timer-page.timer-custom-background::before,
-#timer-page.timer-custom-background .timer-main::before { filter:blur(var(--timer-background-blur,0px)); clip-path:inset(0 round 16px); }
+:is(#timer-page, #monthly-timer-page).timer-custom-background::before,
+:is(#timer-page, #monthly-timer-page).timer-custom-background .timer-main::before { filter:blur(var(--timer-background-blur,0px)); clip-path:inset(0 round 16px); }
 
 /* Readable foreground across all mobile timer tabs. */
 #timer-page .timer-history-item .col-id { font-size:inherit; font-weight:400; }
 #timer-page .timer-history-header .col-id { font-size:inherit; align-self:center; }
 #timer-page.timer-auto-contrast .timer-stats-panel,
 #timer-page.timer-auto-contrast .timer-stats-panel > div { color:var(--text-main) !important; text-shadow:none; }
-#timer-page.timer-custom-background::before,
-#timer-page.timer-custom-background .timer-main::before {
+:is(#timer-page, #monthly-timer-page).timer-custom-background::before,
+:is(#timer-page, #monthly-timer-page).timer-custom-background .timer-main::before {
  background-image:linear-gradient(var(--timer-contrast-overlay,transparent),var(--timer-contrast-overlay,transparent)),var(--timer-custom-image,none);
 }
+#monthly-timer-page.timer-custom-background #monthly-timer-main-area {
+    --text-main: var(--timer-adaptive-main, var(--timer-score-ink));
+}
+#monthly-timer-page.timer-custom-background #monthly-timer-title { color: var(--text-main) !important; }
 @media(max-width:768px) {
  #timer-page.timer-custom-background,#timer-page.timer-custom-background::before { border-radius:0 !important; clip-path:inset(0); }
  #timer-page.timer-auto-contrast :is(.timer-history-item,.timer-history-header) > span {
@@ -6030,6 +6021,7 @@ html[data-theme] #site-background-palette,
 html[data-theme] #news-page-picker,
 html[data-theme] .page-btn:not(.active),
 html[data-theme] .discovery-page :is(#d-lab-page, [data-action="prev"], [data-action="next"]),
+html[data-theme] #monthly-stats-panel,
 html[data-theme] :is(.timer-scramble-draw-panel, :is(#monthly-entry-modal, #monthly-exit-modal, #monthly-finish-modal, #monthly-penalty-modal, #post-solve-modal, #pk-modal, #pk-lookup-loading) > .pk-confirm-card, #timer-bluetooth-card, #nb-external-timer-card, #timer-smart-result > .smart-result-card, #smart-analysis-overlay > .smart-analysis-card, #chal-more-dropdown, #timer-page #timer-more-dropdown, :is(#chal-event-popup, #chal-settings-modal, #chal-alert-modal, #challenge-bluetooth-dialog) > :is(.edit-score-content, .cube-appearance-card), #timer-page .timer-bottom-bar, :is(#timer-event-popup, #edit-score-popup, #favorite-solve-dialog, #avg-score-popup, #avg-details-popup, #timer-group-stats-popup, #monthly-manual-modal, #nb-manual-modal, #nb-delete-last-modal, #nb-edit-last-modal, :is(#nb-timing-modal.timer-setting-overlay, #font-select-modal.timer-setting-overlay, #color-picker-modal.timer-setting-overlay), :is(#timer-clear-modal, #timer-import-modal, #timer-export-modal, #timer-dist-modal, #timer-trend-modal, #timer-db-result-modal, #timer-daily-overlay)) > :is(.edit-score-content, .pk-confirm-card, .cube-appearance-card, .timer-daily-card)) {
     --scramble-glass: var(--scramble-glass-fill);
     --scramble-glass-edge: var(--scramble-glass-border);
@@ -6294,8 +6286,107 @@ html[data-theme] #timer-daily-overlay > .timer-daily-card {
 .solve-confirm-time { margin:8px 0; font-size:46px; font-weight:900; color:var(--timer-score-ink); line-height:1; font-variant-numeric:tabular-nums; }
 #monthly-penalty-index { color:var(--timer-score-ink); font-size:14px; font-weight:600; }
 .solve-confirm-card .ios-segment-btn:not(.active) { color:var(--timer-score-ink) !important; }
-:is(#monthly-penalty-modal,#monthly-manual-modal).timer-screen-overlay { will-change:auto; }
-#monthly-manual-modal > .pk-confirm-card { max-height:calc(100dvh - 24px); overflow:auto; }
+#monthly-penalty-modal.timer-screen-overlay { will-change: auto; }
+.manual-score-overlay.timer-screen-overlay {
+    align-items: flex-end !important;
+    padding: 12px !important;
+    will-change: auto;
+}
+.manual-score-card {
+    --manual-card-inset: 15px;
+    position: relative;
+    box-sizing: border-box;
+    display: flex;
+    flex-direction: column;
+    width: min(100%, 420px);
+    max-height: calc(100dvh - 128px);
+    margin: 0;
+    padding: var(--manual-card-inset);
+    overflow: auto;
+    pointer-events: auto;
+}
+.manual-score-card > h3 {
+    margin: 0 0 12px;
+    font-size: 17px;
+    color: var(--timer-score-ink, #334155);
+}
+.manual-score-overlay .manual-score-card .manual-score-close {
+    position: absolute;
+    inset-block-start: var(--manual-card-inset);
+    inset-inline-end: var(--manual-card-inset);
+    display: grid;
+    place-items: center;
+    width: 27.2px;
+    height: 27.2px;
+    padding: 0;
+    border: 0;
+    color: var(--timer-score-ink, #334155);
+    font-size: 26px;
+    font-weight: 400;
+    line-height: 1;
+    background: transparent !important;
+    box-shadow: none !important;
+    transform: none !important;
+    cursor: pointer;
+}
+.manual-score-desktop { display: none; }
+.manual-score-touch .manual-score-readout {
+    box-sizing: border-box;
+    width: 100%;
+    margin: 0 0 15px;
+    padding: 0;
+    border: 0;
+    outline: none;
+    background: transparent;
+    color: var(--timer-score-ink, #334155);
+    text-align: center;
+    font: 900 38px 'SFMono-Regular', Consolas, monospace;
+}
+.manual-score-touch .numpad-btn:not(.numpad-confirm) { height: 44px; }
+.manual-score-touch .numpad-confirm { height: 100%; }
+@media (pointer: coarse) and (min-width: 720px) and (max-width: 1400px) and (min-height: 600px) {
+    #monthly-manual-modal > .manual-score-card { width: 100%; }
+}
+@media (pointer: fine) {
+    .manual-score-overlay.timer-screen-overlay { padding-bottom: clamp(24px, 9dvh, 80px) !important; }
+    .manual-score-card {
+        --manual-card-inset: 20px;
+        width: 320px;
+        max-width: 90%;
+        height: min(216px, calc(100dvh - 48px));
+        max-height: none;
+    }
+    #nb-delete-last-modal > .pk-confirm-card { min-height: 216px; }
+    .manual-score-card > h3 { margin-bottom: 0; }
+    .manual-score-desktop { display: block; margin-top: auto; }
+    .manual-score-desktop input { width: 100%; }
+    .manual-score-touch { display: none; }
+
+    #monthly-manual-modal.manual-score-overlay {
+        align-items: center !important;
+        padding: 12px !important;
+    }
+    #monthly-manual-modal > .manual-score-card {
+        --manual-field-inset: clamp(40px, 7vw, 52px);
+        --manual-card-inset: calc((var(--manual-field-inset) - 27.2px) / 2);
+        width: min(520px, 100%);
+        max-width: 100%;
+        height: auto;
+        padding: var(--manual-field-inset);
+    }
+    #monthly-manual-modal .manual-score-card > h3 {
+        position: absolute;
+        inset-block-start: var(--manual-card-inset);
+        inset-inline: 0;
+    }
+    #monthly-manual-modal .manual-score-desktop input {
+        font-family: 'SFMono-Regular', Consolas, monospace;
+        font-size: clamp(24px, 11vw, 80px);
+        font-weight: 700;
+        line-height: 1.15;
+        text-align: center;
+    }
+}
 :is(#nb-timing-options, .timer-sort-options) > button.chal-event-item { padding:14px 15px; text-align:center; }
 #nb-timing-options > button:disabled,
 #nb-timing-options > button:disabled:hover { cursor:default; background:rgba(0,0,0,.04); color:var(--text-muted); }
@@ -6357,7 +6448,7 @@ html[data-theme] { --timer-segment-surface: #edf1f670; }
     will-change: auto;
 }
 html[data-theme] :is(#edit-score-popup, #favorite-solve-dialog, #monthly-manual-modal, #nb-manual-modal, #nb-edit-last-modal) .ios-segment-control > .ios-segment-btn[id]:not(.active),
-html[data-theme] :is(#delete-last-index, #edit-last-index, #monthly-manual-close, #nb-manual-close) {
+html[data-theme] :is(#delete-last-index, #edit-last-index) {
     color: var(--timer-score-ink) !important;
 }
 :is(#monthly-manual-input,#nb-manual-input)::placeholder {
@@ -6625,6 +6716,7 @@ body:has(:is(#search-page, #ranking-page, #records-page, #comps-page).active) #p
 @media(max-width:768px){#directory-filters #directory-count{width:100%;}}
 
 body:has(#search-page.active) #directory-pk-toggle{display:flex;bottom:calc(max(28px,env(safe-area-inset-bottom)) + 58px);font-family:inherit;font-size:16px;font-weight:600;line-height:1;}
+body:has(#search-page.active) #directory-pk-toggle[aria-pressed="true"] { font-size: 14px; }
 
 #search-page .search-pk-wrapper>.card:not(.combined-history-card){display:none;}
 #directory-filters{position:relative;}
@@ -6662,7 +6754,6 @@ body:has(#search-page.active) #directory-pk-toggle{display:flex;bottom:calc(max(
 #directory-filter-dialog .directory-filter-options button.active,
 #directory-gender-menu button.active{background:#eef3f8;color:var(--text-main);}
 #directory-filters .setting-chevron{transform:rotate(-90deg);transition:transform 200ms ease;}
-body:has(#search-page.active) #directory-pk-toggle{font-size:14px;font-family:inherit;font-weight:600;}
 #search-page .player-directory{margin-top:0;padding-top:18px;padding-bottom:18px;}
 #directory-filters{margin-bottom:10px;}
 @media(prefers-reduced-motion:reduce){#directory-filters .setting-chevron{transition:none;}}
@@ -7445,13 +7536,17 @@ html[data-theme] .challenge-smart-stats { color: #111; }
 
 @media (max-width: 768px), (pointer: coarse) and (max-width: 1400px) {
     /* Extend the same background layer above the timer without moving its controls. */
-    #timer-page.active.timer-custom-background {
+    :is(#timer-page, #monthly-timer-page).active.timer-custom-background {
         --timer-background-top: calc(-1 * var(--timer-nav-offset));
         clip-path: inset(var(--timer-background-top) 0 0);
     }
-    #timer-page.active.timer-custom-background::before {
+    :is(#timer-page, #monthly-timer-page).active.timer-custom-background::before {
         top: var(--timer-background-top);
     }
+}
+
+@media (max-width: 768px), (pointer: coarse) and (max-width: 1400px) {
+    #monthly-timer-page.timer-custom-background::before { clip-path: none; }
 }
 
 .competition-list-date time { white-space: nowrap; }

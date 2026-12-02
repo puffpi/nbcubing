@@ -4954,6 +4954,7 @@ async function updateTimerDiagram(id, scramble, event, orientation) {
 document.addEventListener('keydown', (e) => {
     const activePage = document.querySelector('.page-container.active');
     if (!activePage || activePage.id !== 'timer-page') return;
+    if (e.isComposing || (e.key !== 'Escape' && e.target.closest?.('#nb-manual-modal .manual-score-desktop'))) return;
     if (document.getElementById('timer-group-stats-popup').style.display === 'flex') {
         if (e.key === 'Escape') { e.preventDefault(); closeTimerGroupStats(); }
         return;
@@ -5261,95 +5262,68 @@ document.addEventListener('touchcancel', (e) => {
 // =======================================================
 // 手机端专属：巅峰月赛滑动防误触与卡片触发
 // =======================================================
-let monthlyTouchStartX = 0;
-let monthlyTouchStartY = 0;
-let monthlySwipeAction = null;
+let monthlyTimerTouchId = null;
 
-document.getElementById('monthly-timer-main-area').addEventListener('touchstart', (e) => {
-    const activePage = document.querySelector('.page-container.active');
-    if (!activePage || activePage.id !== 'monthly-timer-page') return;
-    if (!monthlyScrambleReady && monthlyTimerState === 'IDLE') return;
-    const penaltyModal = document.getElementById('monthly-penalty-modal');
-    if (penaltyModal && penaltyModal.style.display === 'flex') return;
-    const isTimerArea = e.target.closest('#monthly-timer-main-area');
-    if (!isTimerArea || monthlyHasFinished) return;
+function monthlyTimingAvailable() {
+    return document.getElementById('monthly-timer-page').classList.contains('active')
+        && monthlyScrambleReady && !monthlyHasFinished && !isMonthlyManualOpen()
+        && document.getElementById('monthly-penalty-modal').style.display !== 'flex'
+        && document.getElementById('monthly-exit-modal').style.display !== 'flex';
+}
 
-    monthlyTouchStartX = e.changedTouches[0].screenX;
-    monthlyTouchStartY = e.changedTouches[0].screenY;
-    monthlySwipeAction = null;
+function beginMonthlyHold() {
+    const display = document.getElementById('monthly-timer-display');
+    monthlyTimerState = 'WAITING';
+    display.classList.add('waiting');
+    monthlyHoldTimeout = setTimeout(() => {
+        if (monthlyTimerState !== 'WAITING') return;
+        monthlyTimerState = 'READY';
+        display.classList.replace('waiting', 'ready');
+    }, 350);
+}
 
+function cancelMonthlyHold() {
+    if (monthlyTimerState !== 'WAITING' && monthlyTimerState !== 'READY') return;
+    clearTimeout(monthlyHoldTimeout);
+    monthlyTimerState = 'IDLE';
+    document.getElementById('monthly-timer-display').classList.remove('waiting', 'ready');
+}
+
+const monthlyTimingSurface = document.getElementById('monthly-timer-main-area');
+monthlyTimingSurface.addEventListener('touchstart', (e) => {
+    if (!monthlyTimingAvailable() || e.target.closest('#monthly-manual-toggle')) return;
     if (monthlyTimerState === 'RUNNING') {
         if (e.cancelable) e.preventDefault();
         stopMonthlyTimer();
-        return;
-    }
-
-    if (monthlyTimerState === 'IDLE') {
-        monthlyTimerState = 'WAITING';
-        const display = document.getElementById('monthly-timer-display');
-        display.classList.add('waiting');
-        monthlyHoldTimeout = setTimeout(() => {
-            if (monthlyTimerState === 'WAITING') {
-                monthlyTimerState = 'READY';
-                display.classList.remove('waiting');
-                display.classList.add('ready');
-            }
-        }, 350);
+    } else if (monthlyTimerState === 'IDLE') {
+        monthlyTimerTouchId = e.changedTouches[0].identifier;
+        beginMonthlyHold();
     }
 }, { passive: false });
 
-document.getElementById('monthly-timer-main-area').addEventListener('touchmove', (e) => {
-    const activePage = document.querySelector('.page-container.active');
-    if (!activePage || activePage.id !== 'monthly-timer-page') return;
-    if (!monthlyScrambleReady && monthlyTimerState === 'IDLE') return;
-    const isTimerArea = e.target.closest('#monthly-timer-main-area');
+function isMonthlyTimingTouch(event) {
+    return monthlyTimerTouchId !== null
+        && Array.from(event.changedTouches).some(touch => touch.identifier === monthlyTimerTouchId);
+}
 
-    if (isTimerArea && (monthlyTimerState === 'WAITING' || monthlyTimerState === 'READY')) {
-        let currentY = e.changedTouches[0].screenY;
-        if (currentY - monthlyTouchStartY > 50) {
-            monthlySwipeAction = 'down';
-            clearTimeout(monthlyHoldTimeout);
-            monthlyTimerState = 'IDLE';
-            document.getElementById('monthly-timer-display').classList.remove('waiting', 'ready');
-        }
-        if (e.cancelable) e.preventDefault();
-    }
+monthlyTimingSurface.addEventListener('touchmove', (e) => {
+    if (isMonthlyTimingTouch(e) && e.cancelable) e.preventDefault();
 }, { passive: false });
 
 document.addEventListener('touchend', (e) => {
-    const activePage = document.querySelector('.page-container.active');
-    if (!activePage || activePage.id !== 'monthly-timer-page') return;
-    if (!monthlyScrambleReady && monthlyTimerState === 'IDLE') return;
-    const penaltyModal = document.getElementById('monthly-penalty-modal');
-    if (penaltyModal && penaltyModal.style.display === 'flex') return;
-    const isTimerArea = e.target.closest('#monthly-timer-main-area');
-
-    if (!isTimerArea) {
-        if (monthlyTimerState === 'WAITING' || monthlyTimerState === 'READY') {
-            clearTimeout(monthlyHoldTimeout);
-            monthlyTimerState = 'IDLE';
-            document.getElementById('monthly-timer-display').classList.remove('waiting', 'ready');
-        }
-        return;
-    }
-
-    if (monthlyHasFinished) return;
-
-    if (monthlySwipeAction === 'down') {
-        openMonthlyManualInput();
-        return;
-    }
-
-    const display = document.getElementById('monthly-timer-display');
-    if (monthlyTimerState === 'WAITING') {
-        clearTimeout(monthlyHoldTimeout);
-        monthlyTimerState = 'IDLE';
-        display.classList.remove('waiting');
-    } else if (monthlyTimerState === 'READY') {
+    if (!isMonthlyTimingTouch(e)) return;
+    monthlyTimerTouchId = null;
+    if (monthlyTimingAvailable() && monthlyTimerState === 'READY') {
         if (e.cancelable) e.preventDefault();
         startMonthlyTimer();
-    }
+    } else cancelMonthlyHold();
 }, { passive: false });
+
+document.addEventListener('touchcancel', (e) => {
+    if (!isMonthlyTimingTouch(e)) return;
+    monthlyTimerTouchId = null;
+    cancelMonthlyHold();
+});
 
 // =========================================
 // NB Challenge 核心逻辑引擎 (含独立赛点/胜利特写系统)
@@ -7165,11 +7139,12 @@ function closeMonthlyExit() {
 function finishMonthlyExit() {
     const destination = monthlyExitDestination || goBack;
     monthlyHasFinished = true;
+    cancelMonthlyHold();
+    monthlyTimerTouchId = null;
     monthlyTimerState = 'IDLE';
     cancelAnimationFrame(monthlyAnimFrame);
-    for (const id of ['monthly-penalty-modal', 'monthly-manual-modal']) {
-        document.getElementById(id).style.display = 'none';
-    }
+    document.getElementById('monthly-penalty-modal').style.display = 'none';
+    closeMonthlyManualInput();
     closeMonthlyExit();
     renderMonthlyList();
     destination();
@@ -7202,7 +7177,7 @@ function confirmMonthlyEntry() {
 
         let displayEl = document.getElementById('monthly-timer-display');
         if(displayEl) {
-            displayEl.innerText = '0.00';
+            displayEl.innerText = formatNbTimerOutput(0);
             displayEl.className = 'timer-display';
         }
 
@@ -7233,6 +7208,7 @@ function renderMonthlyAttemptsList() {
     panel.innerHTML = '';
 
     const format = getEventFormat(currentMonthlyEventTarget);
+    if (monthlyAttempts.length >= format.count) document.getElementById('monthly-manual-toggle').disabled = true;
 
     for (let i = 0; i < format.count; i++) {
         let valStr = '-';
@@ -7241,49 +7217,31 @@ function renderMonthlyAttemptsList() {
             const att = monthlyAttempts[i];
 
             if (att.penalty === '+2') {
-                valStr = formatTimerOutput(att.rawMs + 2000) + '+';
+                valStr = formatNbTimerOutput(att.rawMs + 2000) + '+';
             } else if (att.penalty === 'DNF') {
                 valStr = 'DNF';
             } else if (att.penalty === 'DNS') {
                 valStr = 'DNS';
             } else {
-                valStr = formatTimerOutput(att.rawMs);
+                valStr = formatNbTimerOutput(att.rawMs);
             }
         }
 
         const row = document.createElement('div');
-
-        row.style.marginBottom = '6px';
-        row.style.fontFamily = "'SFMono-Regular', Consolas, monospace";
-
-        row.innerHTML = `
-            <div style="display: flex; align-items: center; gap: 15px;">
-                <span style="
-                    font-size: 18px;
-                    font-weight: bold;
-                    color: var(--text-muted);
-                    width: 24px;
-                    text-align: center;
-                ">
-                    ${i + 1}
-                </span>
-
-                <span style="
-                    font-size: 15px;
-                    font-weight: bold;
-                    color: var(--text-main);
-                ">
-                    ${valStr}
-                </span>
-            </div>
-        `;
-
+        row.className = 'monthly-attempt-row';
+        const index = document.createElement('span');
+        index.textContent = i + 1;
+        const score = document.createElement('span');
+        score.textContent = valStr;
+        row.append(index, score);
         panel.appendChild(row);
     }
 }
 
 async function renderMonthlyScramble(attemptIndex, savedScrambles = null) {
     const request = ++monthlyScrambleRequest, event = currentMonthlyEventTarget;
+    const manualButton = document.getElementById('monthly-manual-toggle');
+    manualButton.disabled = true;
     monthlyScrambleReady = false;
     try {
         const scrambles = savedScrambles ?? (await ensureMonthlyScrambles(event))[event];
@@ -7294,6 +7252,7 @@ async function renderMonthlyScramble(attemptIndex, savedScrambles = null) {
         const scramble = scrambles[attemptIndex];
         currentMonthlyScramble = scramble;
         monthlyScrambleReady = true;
+        manualButton.disabled = false;
         let textEl = document.getElementById('monthly-scramble-text');
         if(textEl) textEl.innerHTML = scramble;
         const monthlyPage = document.getElementById('monthly-timer-page');
@@ -7328,6 +7287,7 @@ async function renderMonthlyScramble(attemptIndex, savedScrambles = null) {
 function startMonthlyTimer() {
     if (!monthlyScrambleReady) { monthlyTimerState = 'IDLE'; return; }
     monthlyTimerState = 'RUNNING';
+    document.getElementById('monthly-manual-toggle').disabled = true;
     const display = document.getElementById('monthly-timer-display');
     display.classList.remove('ready');
     monthlyStartTime = performance.now();
@@ -7335,7 +7295,7 @@ function startMonthlyTimer() {
     function update() {
         if (monthlyTimerState !== 'RUNNING') return;
         let elapsed = Math.floor(performance.now() - monthlyStartTime);
-        display.innerText = formatTimerOutput(elapsed);
+        display.innerText = formatNbTimerOutput(elapsed);
         monthlyAnimFrame = requestAnimationFrame(update);
     }
     requestAnimationFrame(update);
@@ -7345,7 +7305,7 @@ function stopMonthlyTimer() {
     monthlyTimerState = 'IDLE';
     cancelAnimationFrame(monthlyAnimFrame);
     currentMonthlyRawMs = Math.floor(performance.now() - monthlyStartTime);
-    document.getElementById('monthly-timer-display').innerText = formatTimerOutput(currentMonthlyRawMs);
+    document.getElementById('monthly-timer-display').innerText = formatNbTimerOutput(currentMonthlyRawMs);
 
     document.getElementById('monthly-penalty-index').innerText = `#${monthlyAttempts.length + 1}`;
     setMonthlyPenalty('');
@@ -7360,9 +7320,9 @@ function setMonthlyPenalty(pen) {
     else if (pen === 'DNF') document.getElementById('monthly-pen-dnf').classList.add('active');
 
     let simDisp = "";
-    if (pen === '+2') simDisp = formatTimerOutput(currentMonthlyRawMs + 2000) + '+';
+    if (pen === '+2') simDisp = formatNbTimerOutput(currentMonthlyRawMs + 2000) + '+';
     else if (pen === 'DNF') simDisp = 'DNF';
-    else simDisp = formatTimerOutput(currentMonthlyRawMs);
+    else simDisp = formatNbTimerOutput(currentMonthlyRawMs);
     document.getElementById('monthly-penalty-time').innerText = simDisp;
 }
 
@@ -7422,16 +7382,36 @@ function confirmMonthlyPenalty() {
 let currentManualPenalty = '';
 let invalidToastTimer = null;
 
-function openMonthlyManualInput() {
-    if (!monthlyScrambleReady) return;
-    document.getElementById('monthly-manual-input').value = '';
+function isMonthlyManualOpen() {
+    return document.getElementById('monthly-manual-modal').style.display === 'flex';
+}
+
+function toggleMonthlyManualInput() {
+    if (isMonthlyManualOpen()) {
+        closeMonthlyManualInput();
+        return;
+    }
+    if (!monthlyTimingAvailable() || monthlyTimerState !== 'IDLE') return;
     setManualPenalty('');
-    document.getElementById('monthly-manual-modal').style.display = 'flex';
+    openManualScoreCard('monthly-manual-modal');
+    document.getElementById('monthly-manual-toggle').setAttribute('aria-expanded', 'true');
 }
 
 function closeMonthlyManualInput() {
-    document.getElementById('monthly-manual-modal').style.display = 'none';
+    const modal = document.getElementById('monthly-manual-modal');
+    const restoreFocus = modal.contains(document.activeElement);
+    modal.style.display = 'none';
+    const button = document.getElementById('monthly-manual-toggle');
+    button.setAttribute('aria-expanded', 'false');
+    if (restoreFocus) button.focus({ preventScroll: true });
 }
+
+document.addEventListener('click', (event) => {
+    if (!isMonthlyManualOpen() || event.target.closest?.('#monthly-manual-modal, #monthly-manual-toggle, #invalid-input-toast')) return;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    closeMonthlyManualInput();
+}, true);
 
 function setManualPenalty(pen) {
     currentManualPenalty = pen;
@@ -7459,86 +7439,66 @@ function showInvalidInputToast() {
     invalidToastTimer = setTimeout(() => { toast.style.display = 'none'; }, 2000);
 }
 
-// 智能转换输入 (例如 0009.2300 -> 9230ms, 1:9.2 -> 69200ms)
 function parseManualTime(str) {
-    str = str.trim();
-    if (!str) return null;
-    if (!/^[0-9:\.]+$/.test(str)) return null;
+    const time = /^(?:(\d+):)?(\d*)(?:\.(\d*))?$/.exec(str.trim().replaceAll('：', ':'));
+    if (!time || (!time[2] && !time[3])) return null;
+    const [, minutes, seconds, fraction = ''] = time;
+    if (minutes && Number(seconds) >= 60) return null;
+    const ms = Number(minutes || 0) * 60000 + Number(seconds) * 1000 + Number(fraction.slice(0, 3).padEnd(3, '0'));
+    return Number.isSafeInteger(ms) ? ms : null;
+}
 
-    const parts = str.split(':');
-    if (parts.length > 2) return null;
+const manualScoreDesktop = matchMedia('(pointer: fine)');
 
-    let min = 0;
-    let secStr = str;
-
-    if (parts.length === 2) {
-        if (!parts[0] || !parts[1]) return null;
-        min = parseInt(parts[0]);
-        secStr = parts[1];
+function openManualScoreCard(id) {
+    const modal = document.getElementById(id);
+    const desktopInput = modal.querySelector('.manual-score-desktop input');
+    for (const input of modal.querySelectorAll('input')) {
+        input.value = '';
+        input.placeholder = formatNbTimerOutput(0);
     }
+    modal.style.display = 'flex';
+    if (manualScoreDesktop.matches) desktopInput.focus({ preventScroll: true });
+}
 
-    let secParts = secStr.split('.');
-    if (secParts.length > 2) return null;
-
-    let sec = parseInt(secParts[0] || '0');
-    let msStr = secParts[1] || '0';
-
-    if (isNaN(min) || isNaN(sec)) return null;
-    if (parts.length === 2 && sec >= 60) return null;
-
-    msStr = (msStr + '000').substring(0, 3);
-    let ms = parseInt(msStr);
-    if (isNaN(ms)) return null;
-
-    return min * 60000 + sec * 1000 + ms;
+function readManualScore(id, penalty) {
+    const modal = document.getElementById(id);
+    if (modal.style.display !== 'flex') return null;
+    const desktop = manualScoreDesktop.matches;
+    const input = modal.querySelector(desktop ? '.manual-score-desktop input' : '.manual-score-readout');
+    let value = input.value.trim();
+    if (desktop && /^dnf$/i.test(value)) return { rawMs: Infinity, penalty: 'DNF' };
+    if (desktop && value.endsWith('+2')) {
+        penalty = '+2';
+        value = value.slice(0, -2);
+    }
+    if (!value && penalty === 'DNF') return { rawMs: Infinity, penalty };
+    const rawMs = parseManualTime(value);
+    if (rawMs !== null) return { rawMs, penalty };
+    showInvalidInputToast();
+    if (desktop) input.focus({ preventScroll: true });
+    return null;
 }
 
 function confirmMonthlyManual() {
-    const str = document.getElementById('monthly-manual-input').value;
-    let rawMs = 0;
-
-    if (str) {
-        let parsed = parseManualTime(str); // 复用已有的智能时间解析函数
-        if (parsed === null) {
-            showInvalidInputToast();
-            return;
-        }
-        rawMs = parsed;
-    } else {
-        if (currentManualPenalty !== 'DNF') return;
-        rawMs = Infinity; // 输入为空但点击了 DNF 允许放行
-    }
-
-    finishMonthlyAttempt(rawMs, currentManualPenalty);
+    const attempt = readManualScore('monthly-manual-modal', currentManualPenalty);
+    if (!attempt) return;
+    finishMonthlyAttempt(attempt.rawMs, attempt.penalty);
     closeMonthlyManualInput();
 }
 
 // ---------------- 专属按键与触屏控制 ----------------
 document.addEventListener('keydown', (e) => {
-    const activePage = document.querySelector('.page-container.active');
-    if (!activePage || activePage.id !== 'monthly-timer-page') return;
-    if (!monthlyScrambleReady && monthlyTimerState === 'IDLE') return;
-    if (monthlyHasFinished) return;
-
-    const penaltyModal = document.getElementById('monthly-penalty-modal');
-    if (penaltyModal && penaltyModal.style.display === 'flex') return;
-
-    if (monthlyTimerState === 'IDLE') {
-        if (e.code === 'Space') {
-            e.preventDefault();
-            if (document.activeElement) document.activeElement.blur();
-            if (e.repeat) return;
-            monthlyTimerState = 'WAITING';
-            const display = document.getElementById('monthly-timer-display');
-            display.classList.add('waiting');
-            monthlyHoldTimeout = setTimeout(() => {
-                if (monthlyTimerState === 'WAITING') {
-                    monthlyTimerState = 'READY';
-                    display.classList.remove('waiting');
-                    display.classList.add('ready');
-                }
-            }, 350);
-        }
+    if (e.isComposing) return;
+    if (e.key === 'Escape' && isMonthlyManualOpen()) {
+        e.preventDefault();
+        closeMonthlyManualInput();
+        return;
+    }
+    if (!monthlyTimingAvailable() || e.target.closest?.('#monthly-manual-toggle')) return;
+    if (monthlyTimerState === 'IDLE' && e.code === 'Space') {
+        e.preventDefault();
+        if (!e.repeat) beginMonthlyHold();
     } else if (monthlyTimerState === 'RUNNING') {
         e.preventDefault();
         stopMonthlyTimer();
@@ -7546,21 +7506,10 @@ document.addEventListener('keydown', (e) => {
 });
 
 document.addEventListener('keyup', (e) => {
-    const activePage = document.querySelector('.page-container.active');
-    if (!activePage || activePage.id !== 'monthly-timer-page') return;
-    if (!monthlyScrambleReady && monthlyTimerState === 'IDLE') return;
-    if (monthlyHasFinished) return;
-
-    if (e.code === 'Space') {
-        const display = document.getElementById('monthly-timer-display');
-        if (monthlyTimerState === 'WAITING') {
-            clearTimeout(monthlyHoldTimeout);
-            monthlyTimerState = 'IDLE';
-            display.classList.remove('waiting');
-        } else if (monthlyTimerState === 'READY') {
-            startMonthlyTimer();
-        }
-    }
+    if (e.code !== 'Space' || monthlyTimerTouchId !== null) return;
+    if (!document.getElementById('monthly-timer-page').classList.contains('active')) return;
+    if (monthlyTimingAvailable() && monthlyTimerState === 'READY') startMonthlyTimer();
+    else cancelMonthlyHold();
 });
 
 // ================= NB Timer 手动成绩输入引擎 =================
@@ -7576,9 +7525,8 @@ function closeNbDirectionalCards() {
 function openNbManualInput() {
     closeNbDirectionalCards();
     if (!timerScrambleReady) return;
-    document.getElementById('nb-manual-input').value = '';
     setNbManualPenalty('');
-    document.getElementById('nb-manual-modal').style.display = 'flex';
+    openManualScoreCard('nb-manual-modal');
 }
 
 function closeNbManualInput() {
@@ -7605,24 +7553,12 @@ function nbManualInput(val) {
 }
 
 function confirmNbManual() {
-    const str = document.getElementById('nb-manual-input').value;
-    let rawMs = 0;
-
-    if (str) {
-        let parsed = parseManualTime(str); // 复用已有的智能时间解析函数
-        if (parsed === null) {
-            showInvalidInputToast();
-            return;
-        }
-        rawMs = parsed;
-    } else {
-        if (currentNbManualPenalty !== 'DNF') return;
-        rawMs = Infinity;
-    }
+    const attempt = readManualScore('nb-manual-modal', currentNbManualPenalty);
+    if (!attempt) return;
 
     addNbTimerSolve({
-        rawMs: rawMs,
-        penalty: currentNbManualPenalty,
+        rawMs: attempt.rawMs,
+        penalty: attempt.penalty,
         timestamp: getNowFormatted(),
         ftoOrientation: getTimerFtoOrientation() === 'yellow-blue' ? 'yellow-blue' : undefined,
         scramble: currentTimerMode === 'smart' ? '' : getTimerAttemptScramble()
@@ -8944,7 +8880,32 @@ function renderTimerDailyStats(){
 
 window.addEventListener('resize',()=>{if(!document.getElementById('timer-daily-overlay')?.hidden&&timerDailyStats.date)renderTimerDailyStats();});
 
-function applyTimerBackground(){syncTimerContrastButton();if(uiSettings.timerAutoContrast)requestAnimationFrame(()=>adaptTimerTextToBackground());const page=document.getElementById('timer-page');if(!page)return;const image=uiSettings.timerBackgroundEnabled&&timerBackgroundImage;page.classList.toggle('timer-custom-background',!!(image||uiSettings.timerBackgroundColor));page.style.setProperty('--timer-custom-color',uiSettings.timerBackgroundColor||'transparent');page.style.setProperty('--timer-custom-image',image?'url('+JSON.stringify(image)+')':'none');const opacity=Number.isFinite(uiSettings.timerBackgroundOpacity)?uiSettings.timerBackgroundOpacity:100;page.style.setProperty('--timer-background-opacity',opacity/100);const blur=Math.max(0,Math.min(30,Number(uiSettings.timerBackgroundBlur)||0));page.style.setProperty('--timer-background-blur',blur+'px');const blurPercent=Math.round(Math.sqrt(blur/30)*100);document.getElementById('timer-background-blur').value=blurPercent;document.getElementById('timer-background-blur-value').textContent=blurPercent+'%';const field=document.getElementById('color-background-hex');if(field)field.value=(uiSettings.timerBackgroundColor||'#f8fafc').toUpperCase();document.getElementById('color-background-display').style.background=uiSettings.timerBackgroundColor||'#f8fafc';document.getElementById('timer-background-enabled').checked=!!uiSettings.timerBackgroundEnabled;document.getElementById('timer-background-opacity').value=opacity;document.getElementById('timer-background-opacity-value').textContent=opacity+'%';}
+function applyTimerBackground() {
+    syncTimerContrastButton();
+    const image = uiSettings.timerBackgroundEnabled && timerBackgroundImage;
+    const color = uiSettings.timerBackgroundColor;
+    const opacity = Number.isFinite(uiSettings.timerBackgroundOpacity) ? uiSettings.timerBackgroundOpacity : 100;
+    const blur = Math.max(0, Math.min(30, Number(uiSettings.timerBackgroundBlur) || 0));
+    const imageValue = image ? 'url(' + JSON.stringify(image) + ')' : 'none';
+    for (const page of document.querySelectorAll('#timer-page, #monthly-timer-page')) {
+        page.classList.toggle('timer-custom-background', !!(image || color));
+        page.style.setProperty('--timer-custom-color', color || 'transparent');
+        page.style.setProperty('--timer-custom-image', imageValue);
+        page.style.setProperty('--timer-background-opacity', opacity / 100);
+        page.style.setProperty('--timer-background-blur', blur + 'px');
+    }
+    if (uiSettings.timerAutoContrast) requestAnimationFrame(adaptTimerTextToBackground);
+
+    const blurPercent = Math.round(Math.sqrt(blur / 30) * 100);
+    document.getElementById('timer-background-blur').value = blurPercent;
+    document.getElementById('timer-background-blur-value').textContent = blurPercent + '%';
+    const field = document.getElementById('color-background-hex');
+    if (field) field.value = (color || '#f8fafc').toUpperCase();
+    document.getElementById('color-background-display').style.background = color || '#f8fafc';
+    document.getElementById('timer-background-enabled').checked = !!uiSettings.timerBackgroundEnabled;
+    document.getElementById('timer-background-opacity').value = opacity;
+    document.getElementById('timer-background-opacity-value').textContent = opacity + '%';
+}
 async function prepareBackgroundImage(file) {
     if (!file.type.startsWith('image/')) throw new Error('请选择图片文件');
     const bitmap = await globalThis.createImageBitmap?.(file).catch(() => null);
@@ -8991,9 +8952,10 @@ function resetTimerBackgroundColor(){delete uiSettings.timerBackgroundColor;appl
 let timerContrastTask=0;
 let timerDecodedBackground=null,timerDecodedBackgroundSource=null;
 async function adaptTimerTextToBackground() {
- const task=++timerContrastTask,page=document.getElementById('timer-page'),base=getComputedStyle(document.documentElement);
+ const root=document.documentElement;
+ const task=++timerContrastTask,page=document.getElementById('timer-page'),base=getComputedStyle(root);
  const hasBackground=!!(uiSettings.timerBackgroundColor||(uiSettings.timerBackgroundEnabled&&timerBackgroundImage));
- if(!hasBackground||(uiSettings.timerBackgroundOpacity??100)===0){page.classList.remove('timer-auto-contrast');page.style.removeProperty('--timer-contrast-overlay');return;}
+ if(!hasBackground||(uiSettings.timerBackgroundOpacity??100)===0){clearTimerBackgroundContrast();return;}
 
  page.style.setProperty('--timer-control-main',base.getPropertyValue('--text-main'));
  page.style.setProperty('--timer-control-muted',base.getPropertyValue('--text-muted'));
@@ -9011,14 +8973,23 @@ async function adaptTimerTextToBackground() {
  // Preserve the existing palette whenever it is already readable.
  const main=score(defaultMain)>=4.5?defaultMain:score('#ffffff')>score('#17212f')?'#ffffff':'#17212f';
  const muted=main===defaultMain?defaultMuted:main==='#ffffff'?'#ffffff':'#17212f';
- page.style.setProperty('--timer-contrast-overlay',score(main)<4.5?(main==='#ffffff'?'rgba(0,0,0,.38)':'rgba(255,255,255,.22)'):'transparent');
-
- page.style.setProperty('--timer-adaptive-main',main);
+ const overlay=score(main)<4.5?(main==='#ffffff'?'rgba(0,0,0,.38)':'rgba(255,255,255,.22)'):'transparent';
+ for(const surface of document.querySelectorAll('#timer-page, #monthly-timer-page')) {
+     surface.style.setProperty('--timer-contrast-overlay',overlay);
+     surface.style.setProperty('--timer-adaptive-main',main);
+ }
  page.style.setProperty('--timer-adaptive-muted',muted);
  if(!uiSettings.timerAutoContrast&&!Object.prototype.hasOwnProperty.call(uiSettings,'timerFontBeforeAdapt'))uiSettings.timerFontBeforeAdapt=uiSettings.timerFontColor||null;
  uiSettings.timerFontColor=main;syncTimerFontColor();page.classList.add('timer-auto-contrast');uiSettings.timerAutoContrast=true;syncTimerContrastButton();queueTimerOptionSave();
 }
-function resetTimerTextContrast(){delete uiSettings.timerFontBeforeAdapt;delete uiSettings.timerFontColor;syncTimerFontColor();++timerContrastTask;document.getElementById('timer-page').classList.remove('timer-auto-contrast');document.getElementById('timer-page').style.removeProperty('--timer-contrast-overlay');delete uiSettings.timerAutoContrast;syncTimerContrastButton();queueTimerOptionSave();}
+function clearTimerBackgroundContrast() {
+    document.getElementById('timer-page').classList.remove('timer-auto-contrast');
+    for (const surface of document.querySelectorAll('#timer-page, #monthly-timer-page')) {
+        surface.style.removeProperty('--timer-contrast-overlay');
+        surface.style.removeProperty('--timer-adaptive-main');
+    }
+}
+function resetTimerTextContrast(){delete uiSettings.timerFontBeforeAdapt;delete uiSettings.timerFontColor;syncTimerFontColor();++timerContrastTask;clearTimerBackgroundContrast();delete uiSettings.timerAutoContrast;syncTimerContrastButton();queueTimerOptionSave();}
 
 function saveTimerProject(mode,event,smartEvent) {
  try{localStorage.setItem('nbTimerLastProject',JSON.stringify({mode,event,smartEvent,ftoPractice,ftoOrientations}));}catch(e){}
@@ -9176,7 +9147,7 @@ addEventListener('pagehide',()=>{if(timerStoragePending){++timerStorageRevision;
 
 function timerFontDefault(){return uiSettings.timerFontColor||getComputedStyle(document.documentElement).getPropertyValue('--text-main').trim()||'#334155';}
 function syncTimerFontColor(){const p=document.getElementById('timer-page');if(!p)return;const c=timerFontDefault();p.style.setProperty('--timer-font-color',c);p.classList.toggle('timer-manual-color',!!uiSettings.timerFontColor);const f=document.getElementById('color-font-hex');if(f)f.value=c.toUpperCase();const b=document.getElementById('color-font-display');if(b)b.style.background=c;}
-function setTimerFontColor(c){if(!/^#[0-9a-f]{6}$/i.test(c))return;++timerContrastTask;delete uiSettings.timerFontBeforeAdapt;delete uiSettings.timerAutoContrast;uiSettings.timerFontColor=c;const p=document.getElementById('timer-page');p.classList.remove('timer-auto-contrast');p.style.removeProperty('--timer-contrast-overlay');syncTimerFontColor();syncTimerContrastButton();document.getElementById('custom-color-btn-text').textContent=c.toUpperCase();document.getElementById('native-color-picker').value=c;queueTimerOptionSave();}
+function setTimerFontColor(c){if(!/^#[0-9a-f]{6}$/i.test(c))return;++timerContrastTask;delete uiSettings.timerFontBeforeAdapt;delete uiSettings.timerAutoContrast;uiSettings.timerFontColor=c;clearTimerBackgroundContrast();syncTimerFontColor();syncTimerContrastButton();document.getElementById('custom-color-btn-text').textContent=c.toUpperCase();document.getElementById('native-color-picker').value=c;queueTimerOptionSave();}
 document.querySelectorAll('#sidebar-view-settings input[type=range]').forEach(input => {
     const relativeDrag = input.hasAttribute('data-relative-drag');
     let gesture;

@@ -661,7 +661,7 @@ function enterMonthlyRound(data) {
     monthlyAttempts=[...data.attempts,...(data.pending || [])];
     monthlyHasFinished=false;
     monthlyTimerState='IDLE';
-    accountEl('monthly-timer-display').textContent='0.00';
+    accountEl('monthly-timer-display').textContent=formatNbTimerOutput(0);
     accountEl('monthly-timer-display').className='timer-display';
     accountEl('monthly-timer-title').textContent='巅峰月赛 - ' + currentMonthlyEventName;
     accountEl('monthly-event-watermark').className='cubing-icon event-' + currentMonthlyEventTarget;
@@ -691,7 +691,8 @@ async function accountAppendAttempt(rawMs,penalty,modalId){
         }
         saveMonthlyOfflineEntry(row);
         monthlyAttempts.push(attempt);
-        accountEl(modalId).style.display='none';
+        if (modalId === 'monthly-manual-modal') closeMonthlyManualInput();
+        else accountEl(modalId).style.display='none';
         renderMonthlyAttemptsList();
         if (monthlyAttempts.length === row.attempt_count) {
             monthlyHasFinished = true;
@@ -706,9 +707,8 @@ async function accountAppendAttempt(rawMs,penalty,modalId){
 }
 confirmMonthlyPenalty=function(){return accountAppendAttempt(currentMonthlyRawMs,currentMonthlyPen,'monthly-penalty-modal');};
 confirmMonthlyManual=function(){
-    const value=accountEl('monthly-manual-input').value;let ms=value?parseManualTime(value):0;
-    if(ms===null){showInvalidInputToast();return;}if(!value && currentManualPenalty!=='DNF')return;
-    return accountAppendAttempt(ms,currentManualPenalty,'monthly-manual-modal');
+    const attempt = readManualScore('monthly-manual-modal', currentManualPenalty);
+    if (attempt) return accountAppendAttempt(attempt.rawMs, attempt.penalty, 'monthly-manual-modal');
 };
 confirmMonthlyExit=async function(){
     if (accountSaveBusy || !accountActiveEntry) return;
