@@ -6,23 +6,70 @@
         const ui = selector => page.querySelector(selector);
         const fundsButton = ui('.my-home-funds-button');
         const cleanup = ui('[data-my-home-cleanup]');
+        const shopDialog = ui('.my-home-shop');
         const make = (tag, text = '') => {
             const element = document.createElement(tag);
             element.textContent = text;
             return element;
         };
         let state;
+        let shopVisit = 0;
+        let hold;
 
         async function request(section, action, id, quantity, button) {
             const status = ui(`.my-home-${section} [data-management-status]`);
+            const visit = shopVisit;
+            let message;
             button.disabled = true;
             try {
-                status.textContent = await act(action, id, quantity);
+                message = await act(action, id, quantity);
             } catch {
-                status.textContent = '操作未完成，请重试';
+                message = '操作未完成，请重试';
             }
-            status.hidden = false;
+            if (status.closest('dialog').open && (section !== 'shop' || visit === shopVisit)) {
+                status.textContent = message;
+                status.hidden = false;
+            }
             if (state) update(state);
+        }
+
+        function stopHold() {
+            if (!hold) return;
+            clearTimeout(hold.timer);
+            hold = null;
+        }
+
+        function bindStep(button, change) {
+            let repeated = false;
+            button.addEventListener('pointerdown', event => {
+                if (!event.isPrimary || event.button !== 0 || hold || button.disabled) return;
+                repeated = false;
+                button.setPointerCapture(event.pointerId);
+                const press = { button, pointer: event.pointerId, start: performance.now(), timer: 0 };
+                hold = press;
+                const repeat = () => {
+                    if (hold !== press) return;
+                    if (!shopDialog.open || document.hidden || button.disabled) {
+                        stopHold();
+                        return;
+                    }
+                    repeated = true;
+                    change(performance.now() - press.start >= 950 ? 5 : 1);
+                    if (button.disabled) stopHold();
+                    else press.timer = setTimeout(repeat, 70);
+                };
+                press.timer = setTimeout(repeat, 320);
+            });
+            for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) {
+                button.addEventListener(type, event => {
+                    if (hold?.button === button && hold.pointer === event.pointerId) stopHold();
+                });
+            }
+            button.addEventListener('contextmenu', event => event.preventDefault());
+            button.addEventListener('click', event => {
+                if (!repeated || event.detail === 0) change(1);
+                repeated = false;
+            });
         }
 
         function actionRow(container, name, action) {
@@ -52,13 +99,9 @@
         cleanup.addEventListener('click', () => void request('farm', 'clear-dead', null, 0, cleanup));
         const shop = Object.entries(catalog).map(([id, { name, price }]) => {
             const row = actionRow(ui('[data-my-home-shop]'), name, '购买');
-            const quantity = make('input');
-            quantity.type = 'number';
-            quantity.inputMode = 'numeric';
-            quantity.min = '1';
-            quantity.step = '1';
-            quantity.value = '1';
-            quantity.setAttribute('aria-label', name + '购买数量');
+            let quantity = 1;
+            const readout = make('output', String(quantity));
+            readout.setAttribute('aria-label', name + '购买数量');
             row.description.textContent = formatMoney(price) + (id === 'feed' ? ' / 袋' : ' / 只');
             const stepper = make('div');
             stepper.className = 'my-home-quantity';
@@ -67,28 +110,43 @@
             for (const [button, delta, label] of [[minus, -1, '减少'], [plus, 1, '增加']]) {
                 button.type = 'button';
                 button.setAttribute('aria-label', label + name + '购买数量');
-                button.addEventListener('click', () => {
-                    const current = Number.isSafeInteger(quantity.valueAsNumber) ? quantity.valueAsNumber : 1;
-                    quantity.value = Math.max(1, Math.min(Number.MAX_SAFE_INTEGER, current + delta));
+                bindStep(button, amount => {
+                    quantity = Math.max(1, Math.min(Number.MAX_SAFE_INTEGER, quantity + delta * amount));
                     refresh();
                 });
             }
-            stepper.append(minus, quantity, plus);
+            stepper.append(minus, readout, plus);
             row.controls.prepend(stepper);
-            const available = () => Boolean(state) && quantity.validity.valid &&
-                Number.isSafeInteger(quantity.valueAsNumber) && quantity.valueAsNumber <= Math.floor(state.cash / price);
+            const available = () => Boolean(state) && quantity <= Math.floor(state.cash / price);
             row.button.setAttribute('aria-label', '购买' + name);
             row.button.addEventListener('click', () => {
-                if (available()) void request('shop', 'buy', id, quantity.valueAsNumber, row.button);
+                if (available()) void request('shop', 'buy', id, quantity, row.button);
             });
             const refresh = () => {
+                const text = String(quantity);
+                if (readout.value !== text) readout.value = text;
                 row.button.disabled = !available();
-                minus.disabled = !Number.isSafeInteger(quantity.valueAsNumber) || quantity.valueAsNumber <= 1;
-                plus.disabled = quantity.valueAsNumber >= Number.MAX_SAFE_INTEGER;
+                minus.disabled = quantity === 1;
+                plus.disabled = quantity === Number.MAX_SAFE_INTEGER;
             };
-            quantity.addEventListener('input', refresh);
             refresh();
-            return refresh;
+            return {
+                refresh,
+                reset() {
+                    quantity = 1;
+                    refresh();
+                }
+            };
+        });
+        shopDialog.addEventListener('close', () => {
+            ++shopVisit;
+            stopHold();
+            shopDialog.querySelector('[data-management-status]').hidden = true;
+            for (const item of shop) item.reset();
+        });
+        window.addEventListener('blur', stopHold);
+        document.addEventListener('visibilitychange', () => {
+            if (document.hidden) stopHold();
         });
 
         const moneyRules = ui('[data-money-rules]');
@@ -118,7 +176,7 @@
                 description.textContent = `${count(population)} 只 · ${formatMoney(animals[id].price / 2)} / 只`;
                 button.disabled = population === 0;
             }
-            for (const refresh of shop) refresh();
+            for (const item of shop) item.refresh();
         }
 
         return { update };

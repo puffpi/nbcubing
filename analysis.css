@@ -196,11 +196,17 @@
 
 #insight-page.discovery-page{padding-top:84px!important;}
 
-/* Preserve the original muted text on controls and metrics with their own surface. */
+/* Preserve the muted text on the source picker and the comparison header. */
 #insight-page { --analysis-nested-muted: var(--text-muted); }
 #insight-page :is(.d-card, .d-dialog) { --text-muted: var(--text-main); }
-#insight-page :is(.d-metric, .d-source-picker, .inline-picker-menu, .d-segment, .d-half-table > div:first-child) {
+#insight-page :is(.d-source-picker, .inline-picker-menu, .d-half-table > div:first-child) {
     --text-muted: var(--analysis-nested-muted);
+}
+#insight-page .d-summary .d-metric {
+    background: color-mix(in srgb, var(--scramble-glass-fill) 60%, transparent);
+    border-color: var(--scramble-glass-edge);
+    -webkit-backdrop-filter: var(--scramble-glass-filter);
+    backdrop-filter: var(--scramble-glass-filter);
 }
 
 .discovery-page .d-lab-top :is(#d-lab-source, [data-action=timer], .d-source-tools .d-btn) {

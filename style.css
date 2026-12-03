@@ -2745,6 +2745,7 @@ table.table-historical th:nth-child(8) { width: 42% !important; } /* 比赛与�
     border-color: #cbd5e1;
 }
 .comp-card:focus-visible { outline: 3px solid #83b6ee; outline-offset: 3px; }
+#competition-detail-page { --text-muted: var(--text-main); }
 .competition-detail-layout { width: min(1200px, 100%); margin: 0 auto 48px; display: grid; grid-template-columns: minmax(0, 1.75fr) minmax(300px, 1fr); gap: 18px; align-items: start; }
 .competition-detail-layout .card { margin: 0; box-sizing: border-box; }
 .competition-detail-layout [hidden] { display: none !important; }
@@ -2785,6 +2786,7 @@ table.table-historical th:nth-child(8) { width: 42% !important; } /* 比赛与�
 .competition-detail-fallback-link { display: inline-block; margin-top: 9px; color: #517aab; font-weight: 700; text-decoration: none; }
 .competition-detail-fallback-link:hover { color: #315f98; }
 .competition-detail-people input { box-sizing: border-box; width: 100%; border: 1px solid var(--border-color); border-radius: 8px; padding: 9px 10px; font: inherit; }
+.competition-detail-people input::placeholder { color: var(--text-main); opacity: 1; }
 .competition-detail-people-list { max-height: 320px; overflow-y: auto; margin-top: 9px; }
 .competition-detail-person { display: grid; grid-template-columns: 28px minmax(0,1fr) auto; gap: 8px; align-items: center; width: 100%; border: 0; border-bottom: 1px solid var(--border-color); background: transparent; padding: 8px 0; text-align: left; font: inherit; color: var(--text-main); cursor: pointer; }
 .competition-detail-person > span:first-child { color: var(--text-main); }
@@ -2822,7 +2824,7 @@ table.table-historical th:nth-child(8) { width: 42% !important; } /* 比赛与�
 .competition-detail-person-score { text-align: center; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .competition-detail-person-columns { display: grid; grid-template-columns: 58px minmax(0,1fr) auto; gap: 16px; padding: 12px 0 8px; border-bottom: 1px solid var(--border-color); color: var(--text-muted); font-size: 14px; font-weight: 700; }
 .competition-detail-person-columns button { border: 0; background: none; color: var(--text-muted); font: inherit; text-align: center; cursor: pointer; }
-.competition-detail-person-columns button.active { color: var(--text-main); }
+.competition-detail-person-columns button.active { text-decoration: underline; text-underline-offset: 3px; }
 .competition-detail-person-events { display: flex; justify-content: flex-end; align-items: center; flex-wrap: wrap; gap: 5px; }
 .competition-detail-hot-person { display: flex; justify-content: space-between; align-items: center; gap: 10px; border-bottom: 1px solid var(--border-color); padding: 9px 0; font-size: 13px; color: var(--text-main); }
 .competition-detail-hot-person:last-child { border-bottom: 0; }
@@ -6105,7 +6107,7 @@ html[data-theme] #pk-result-page thead th {
     from { top: 10px; }
     to { top: 0; }
 }
-#ranking-page.active.ranking-restored { animation: none; }
+:is(#ranking-page, #records-page).active.table-view-restored { animation: none; }
 @media (prefers-reduced-motion: reduce) {
     .page-container.active { animation: none !important; }
     :is(#table-body, #records-tbody).ranking-transition-in tr { animation: none; }
@@ -6668,7 +6670,7 @@ html[data-theme] #home-page.home-modern .monthly-orbit > svg {
 #home-page.home-modern .home-content-wrapper{grid-template-rows:210px 210px 210px auto auto;}
 #home-page.home-modern #recent-comps-grid{grid-template-columns:repeat(3,minmax(0,1fr))!important;}
 #home-page.home-modern #recent-comps-grid>.comp-card:nth-child(n+7){display:none;}
-:is(#settings-page,#about-page,#pk-result-page,#comps-page,#cca-comps-page,#ranking-page,#records-page,#search-page,
+:is(#settings-page,#about-page,#pk-result-page,#comps-page,#cca-comps-page,#competition-detail-page,#ranking-page,#records-page,#search-page,
     #monthly-page,#forum-page,.formula-page){padding-top:84px!important;}
 @media(max-width:900px){#home-page.home-modern .home-board{grid-template-columns:minmax(0,1fr);}#home-page.home-modern .home-content-wrapper{grid-template-rows:340px 190px 190px auto;}}
 @media(max-width:768px){#home-page.home-modern .home-events{display:none;}}

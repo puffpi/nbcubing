@@ -801,15 +801,17 @@ let formulaCaseRequest = 0;
 let formulaCategoryRequest = 0;
 let resumeFormulaCategory = null;
 
+const playerSourceTables = { 'ranking-page': 'table-body', 'records-page': 'records-tbody' };
+
 function navigateTo(pageId, isForward = false) {
     if (pageId !== 'monthly-timer-page' && requestMonthlyExit(() => navigateTo(pageId, isForward))) return;
     const currentPage = document.querySelector('.page-container.active');
     if (isForward && currentPage) {
         const entry = { id: currentPage.id, scrollY: window.scrollY };
-        if (pageId === 'person-page' && currentPage.id === 'ranking-page') {
-            const body = document.getElementById('table-body');
+        if (pageId === 'person-page' && playerSourceTables[currentPage.id]) {
+            const body = document.getElementById(playerSourceTables[currentPage.id]);
             if (body.firstElementChild && !body.firstElementChild.classList.contains('table-status-row')) {
-                entry.rankingView = {
+                entry.tableView = {
                     firstRow: body.firstElementChild,
                     scrollLeft: body.closest('.table-responsive').scrollLeft
                 };
@@ -846,12 +848,12 @@ function goBack() {
 
     if (historyStack.length > 0) {
         const prevState = historyStack.pop();
-        const rankingView = prevState.rankingView;
-        const rankingBody = rankingView && document.getElementById('table-body');
-        const restoreRanking = !!rankingBody && rankingBody.firstElementChild === rankingView.firstRow;
-        const tableReady = showPage(prevState.id, restoreRanking);
-        if (restoreRanking) {
-            rankingBody.closest('.table-responsive').scrollLeft = rankingView.scrollLeft;
+        const tableView = prevState.tableView;
+        const body = tableView && document.getElementById(playerSourceTables[prevState.id]);
+        const restoreTable = !!body && body.firstElementChild === tableView.firstRow;
+        const tableReady = showPage(prevState.id, restoreTable);
+        if (restoreTable) {
+            body.closest('.table-responsive').scrollLeft = tableView.scrollLeft;
         }
         window.scrollTo({ top: prevState.scrollY, left: 0, behavior: 'instant' });
         const restoredY = window.scrollY;
@@ -913,8 +915,8 @@ function renderTableAfterEntry(page, tbodyId, render, { completeWhenHidden = fal
     );
 }
 
-function showPage(pageId, restoreRanking = false) {
-    if (pageId !== 'monthly-timer-page' && requestMonthlyExit(() => showPage(pageId, restoreRanking))) return;
+function showPage(pageId, restoreTable = false) {
+    if (pageId !== 'monthly-timer-page' && requestMonthlyExit(() => showPage(pageId, restoreTable))) return;
     if(pageId!=='timer-page'){const popup=document.getElementById('timer-event-popup');if(popup){popup.style.display='none';popup.classList.remove('popup-fade-out');}}
 
     if (pageId !== 'timer-page') document.getElementById('timer-group-stats-popup').style.display = 'none';
@@ -939,11 +941,12 @@ function showPage(pageId, restoreRanking = false) {
     }
     if (pageId !== 'timer-page' && typeof resetInspection === 'function') resetInspection();
     const page = document.getElementById(pageId);
-    if (pageId === 'ranking-page') {
-        page.classList.toggle('ranking-restored', restoreRanking);
-        if (restoreRanking) document.getElementById('table-body').classList.remove('ranking-transition-in');
+    const tableBodyId = playerSourceTables[pageId];
+    if (tableBodyId) {
+        page.classList.toggle('table-view-restored', restoreTable);
+        if (restoreTable) document.getElementById(tableBodyId).classList.remove('ranking-transition-in');
     }
-    const hasDeferredTable = ['ranking-page', 'records-page', 'comps-page'].includes(pageId);
+    const hasDeferredTable = Boolean(tableBodyId) || pageId === 'comps-page';
     if (enteringPage || !hasDeferredTable) {
         document.querySelectorAll('.page-container.active').forEach(activePage => activePage.classList.remove('active'));
         void page.offsetWidth;
@@ -953,10 +956,10 @@ function showPage(pageId, restoreRanking = false) {
     if (enteringPage && pageId === 'monthly-page' && previousPage?.id === 'monthly-ranking-page') {
         void renderMonthlyList();
     }
-    if (enteringPage && pageId === 'ranking-page' && !restoreRanking) {
-        return renderTableAfterEntry(page, 'table-body', () => updateRanking(false));
+    if (enteringPage && tableBodyId && !restoreTable) {
+        const render = pageId === 'ranking-page' ? updateRanking : generateRecords;
+        return renderTableAfterEntry(page, tableBodyId, () => render(false));
     }
-    if (enteringPage && pageId === 'records-page') return renderTableAfterEntry(page, 'records-tbody', () => generateRecords(false));
     if (enteringPage && pageId === 'comps-page') {
         document.getElementById('comps-list-status').textContent = '';
         page.querySelector('.pagination-controls').replaceChildren();

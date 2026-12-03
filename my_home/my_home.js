@@ -1462,7 +1462,7 @@
         showLoading();
         const three = loadHomeScript(assetUrl('../vendor/three.min.js', 'r128'), () => !!window.THREE);
         const scripts = [
-            ['world', 'World'], ['ranch', 'Ranch'], ['management', 'Management'], ['landmarks', 'Landmarks'],
+            ['world', 'World'], ['ranch', 'Ranch'], ['management', 'Management', '1.91.0'], ['landmarks', 'Landmarks'],
             ['daylight', 'Daylight', 'daylight-preview'], ['sky', 'Sky', '1.81.0'], ['water', 'Water', '1.81.0'],
             ['celestial', 'Celestial'], ['clouds', 'Clouds'], ['controls', 'Controls', '1.82.0']
         ].map(([file, factory, version]) => loadHomeScript(assetUrl(`my_home_${file}.js`, version),

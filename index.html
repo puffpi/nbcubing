@@ -18,11 +18,11 @@
     <link rel="dns-prefetch" href="//aizchgrmejdqwpvpxxui.supabase.co">
     <title>CUBE SPACE</title>
     <link rel="stylesheet" href="https://cdn.cubing.net/v0/css/@cubing/icons/css" media="print" onload="this.media='all'">
-    <link rel="stylesheet" href="style.css?v=1.90.0-release">
+    <link rel="stylesheet" href="style.css?v=1.91.0">
     <link rel="stylesheet" href="cube_explorer.css?v=1.90.0">
     <link rel="stylesheet" href="formulas/formula_pages.css?v=shared-loading">
-    <link rel="stylesheet" href="analysis.css?v=glass-page-readability">
-    <link rel="stylesheet" href="my_home/my_home.css?v=shared-loading">
+    <link rel="stylesheet" href="analysis.css?v=1.91.0">
+    <link rel="stylesheet" href="my_home/my_home.css?v=1.91.0">
 </head>
 <body>
 
@@ -320,11 +320,7 @@
     </div>
 
     <!-- 单场赛事详情：进入后才请求远端资料 -->
-    <div id="competition-detail-page" class="page-container">
-        <div class="page-header">
-            <button onclick="goBack()">返回上一页</button>
-            <h2>赛事详情</h2>
-        </div>
+    <div id="competition-detail-page" class="page-container" aria-labelledby="competition-detail-name">
         <div class="competition-detail-layout">
             <div class="card competition-detail-hero">
                 <div class="competition-detail-title-row"><h2 id="competition-detail-name"></h2><div class="competition-detail-links">
@@ -541,7 +537,7 @@
             </div>
             <div class="ios-setting-group custom-ui-group">
                 <span>版本号</span>
-                <span style="font-size: 14px; color: var(--text-muted); font-weight: 600;">1.90.0</span>
+                <span style="font-size: 14px; color: var(--text-muted); font-weight: 600;">1.91.0</span>
             </div>
             <div class="ios-setting-group custom-ui-group" style="margin-bottom:0"><span>作者</span><span style="font-size:14px;color:var(--text-muted);font-weight:600">b站@泡芙老师k3</span></div>
         </div>
@@ -2118,7 +2114,7 @@
     <script src="timer_history_sort.js?v=1.85.0"></script>
     <script src="timer_history_list.js?v=1.85.0"></script>
     <script src="loading_status.js?v=shared-loading"></script>
-    <script src="main.js?v=1.90.0"></script>
+    <script src="main.js?v=1.91.0"></script>
     <script src="site_background.js?v=favorites-footer-contrast" defer></script>
     <script src="forum.js?v=shared-loading"></script>
     <script src="account.js?v=1.88.3"></script>
@@ -2144,7 +2140,7 @@
     <script src="timer_smart.js?v=shape-mod-projects&amp;feed=1.75.2"></script>
     <script src="timer_bluetooth.js?v=1.70.0"></script>
     <script src="challenge_smart.js?v=1.69.0-gan-timing"></script>
-    <script src="my_home/my_home.js?v=home-load-retry" defer></script>
+    <script src="my_home/my_home.js?v=1.91.0" defer></script>
     <script src="timer_score_favorites.js?v=1.85.0"></script>
     <script src="formulas/formula_favorites.js?v=shared-loading"></script>
 </body>
