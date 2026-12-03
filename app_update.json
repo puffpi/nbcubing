@@ -1,6 +1,6 @@
 {
-    "versionCode":  58,
-    "versionName":  "1.90.0",
+    "versionCode":  59,
+    "versionName":  "1.90.1",
     "apkUrl":  "https://www.pgyer.com/cubespace-android",
-    "notes":  "同步网站 1.90.0，更新家园、NB Timer 成绩收藏与排序，以及网站背景设置。应用背景延伸至状态栏和底部导航栏，并改进旧成绩迁移。"
+    "notes":  "修复安卓页面滚动时顶部状态栏和底部手势栏出现白条的问题。"
 }
