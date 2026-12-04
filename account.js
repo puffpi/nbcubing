@@ -2,7 +2,7 @@
 const accountDeviceStorage = 'nbAccountDeviceProfile';
 let accountProfile = readAccountDeviceProfile(), accountMonthly = new Map(), accountActiveEntry = null;
 let accountAuthClient = null, accountRefreshSequence = 0, accountSaveBusy = false;
-let accountRefreshTask = null, accountIdentityRevision = 0;
+let accountRefreshTask = null, accountIdentityRevision = 0, accountDeveloperCheck = null;
 let accountNicknameTimer = null;
 let accountPageDestination = {page:'account'};
 const accountEl = id => document.getElementById(id);
@@ -40,7 +40,10 @@ async function accountClient() {
             if (event === 'SIGNED_OUT' && accountProfile) clearAccountDevice();
             if (session?.user && session.user.id !== forumUser?.id) {
                 forumAdmin = false;
-                syncForumDeveloperEntry(true);
+                if (session.user.id !== accountProfile?.user_id) {
+                    accountDeveloperCheck = null;
+                    setForumDeveloperAccess(null, false);
+                }
             }
             setTimeout(async () => {
                 try { await refreshAccount(); } catch { /* explicit actions show errors */ }
@@ -49,7 +52,45 @@ async function accountClient() {
     }
     return client;
 }
-function accountWelcome(){return accountProfile?.wca_id==='2024GUOC01' && forumAdmin ? '欢迎开发者2024GUOC01登录' : `欢迎用户${accountProfile?.nickname || ''}登录`;}
+function accountWelcome(){return forumDeveloperProfileMatches() && forumDeveloperUserId === accountProfile.user_id ? '欢迎开发者2024GUOC01登录' : `欢迎用户${accountProfile?.nickname || ''}登录`;}
+// Recover the access entry from the same persisted session, independently of monthly data.
+function recoverAccountDeveloperAccess() {
+    const owner = accountProfile?.user_id;
+    if (!owner || accountProfile.wca_id !== forumDeveloperWcaId) return;
+    if (accountDeveloperCheck?.owner === owner) return accountDeveloperCheck.promise;
+    const check = { owner };
+    accountDeveloperCheck = check;
+    const stillCurrent = () => accountDeveloperCheck === check &&
+        accountProfile?.user_id === owner && accountProfile.wca_id === forumDeveloperWcaId;
+    check.promise = (async () => {
+        for (const delay of [0, 1200, 3500]) {
+            if (delay) await new Promise(resolve => setTimeout(resolve, delay));
+            if (!stillCurrent()) return;
+            try {
+                const client = await accountClient();
+                const { data, error } = await accountSession(client);
+                if (error) throw error;
+                if (!stillCurrent()) return;
+                const user = data?.session?.user;
+                if (!user && delay !== 3500) throw new Error('账号会话暂未恢复');
+                if (!user || user.is_anonymous || user.id !== owner) {
+                    setForumDeveloperAccess(null, false);
+                    return;
+                }
+                const permission = await client.rpc('is_forum_admin', {}, { get: true });
+                if (permission.error) throw permission.error;
+                if (!stillCurrent()) return;
+                forumUser = user;
+                setForumDeveloperAccess(owner, permission.data === true);
+                accountEl('account-profile-title').textContent = accountWelcome();
+                return;
+            } catch (error) {
+                if (delay === 3500 && stillCurrent()) console.warn('账号权限检查暂不可用', error);
+            }
+        }
+    })().finally(() => { if (accountDeveloperCheck === check) accountDeveloperCheck = null; });
+    return check.promise;
+}
 async function accountSession(client){
     let timer;
     try{return await Promise.race([client.auth.getSession(),new Promise((_,reject)=>{timer=setTimeout(()=>reject(new DOMException('账号状态检查超时','TimeoutError')),35000);})]);}
@@ -107,16 +148,7 @@ async function refreshAccountOnce(revision) {
     }
     forumUser=user || null;
     showAccountIdentity();
-    if (user && !user.is_anonymous) void client.rpc('is_forum_admin').then(admin => {
-        if (sequence !== accountRefreshSequence || revision !== accountIdentityRevision) return;
-        if (admin.error) {
-            console.warn('账号权限检查暂不可用', admin.error);
-            return;
-        }
-        forumAdmin = admin.data === true;
-        syncForumDeveloperEntry(!forumAdmin);
-        if (accountProfile) accountEl('account-profile-title').textContent = accountWelcome();
-    }).catch(error => console.warn('账号权限检查暂不可用', error));
+    void recoverAccountDeveloperAccess();
     if (profile) {
         const range = getMonthlyLeaderboardRange(getCurrentMonthKey());
         const result = await client.from('account_monthly_entries').select('*').gte('created_at',range.start).lt('created_at',range.end).order('created_at',{ascending:false});
@@ -230,6 +262,8 @@ function clearAccountDevice() {
     saveAccountDeviceProfile(null);
     const store=readMonthlyOffline();store.owner=null;try{saveMonthlyOffline(store);}catch{}
     accountProfile=null;accountMonthly.clear();accountActiveEntry=null;forumUser=null;forumAdmin=false;
+    accountDeveloperCheck = null;
+    setForumDeveloperAccess(null, false);
     uiSettings.username='';uiSettings.wcaId='';saveTimerData();showAccountIdentity();
 }
 async function accountSignOut(){
@@ -481,6 +515,7 @@ async function flushMonthlyOffline() {
 }
 window.addEventListener('online', () => void flushMonthlyOffline());
 window.addEventListener('online', () => {
+    void recoverAccountDeveloperAccess();
     if (accountProfile) void refreshAccount().catch(error => console.warn('账号自动恢复暂不可用',error));
 });
 window.addEventListener('storage', event => {
@@ -488,7 +523,11 @@ window.addEventListener('storage', event => {
     ++accountIdentityRevision;
     clearAccountDevice();
 });
-document.addEventListener('visibilitychange', () => { if (!document.hidden) void flushMonthlyOffline(); });
+document.addEventListener('visibilitychange', () => {
+    if (document.hidden) return;
+    void flushMonthlyOffline();
+    if (accountEl('settings-page').classList.contains('active')) void recoverAccountDeveloperAccess();
+});
 markMonthlyParticipated=function(){/* Completion is committed by the database RPC. */};
 syncMonthlyResultToCloud=function(){/* RPC commits the leaderboard with the last attempt. */};
 uploadWeeklyResult=async function(){throw new Error('月赛成绩只能通过已登录账号逐次提交。');};
@@ -775,6 +814,7 @@ async function initializeAccountFromLocation(){
         } catch { /* A fresh online session can restore the complete profile. */ }
     }
     if (accountProfile) showAccountIdentity();
+    void recoverAccountDeveloperAccess();
     try{await refreshAccount();}catch(error){console.warn('账号自动恢复暂不可用',error);}
 }
 
@@ -851,7 +891,7 @@ function renderAccountDashboard(){
  const historyRounds=Object.values(history||{}).flat(),dates=historyRounds.map(r=>String(r.date)).filter(d=>/^\d{4}-\d{2}-\d{2}$/.test(d)).sort();
  if(dates.length&&dates.length===historyRounds.length){const date=d=>d.split('-').map(Number).join('.'),career=adNode('p','ad-career');career.append(adNode('span','ad-career-label','参赛经历：'),adNode('time','',date(dates[0])),adNode('span','ad-career-separator',' ~ '),adNode('time','',date(dates.at(-1))));identity.append(career);}
  const links=adNode('div','ad-links');for(const [name,url] of [['WCA',`https://www.worldcubeassociation.org/persons/${p.person.wca_id}`],['粗饼',`https://cubing.com/results/person/${p.person.wca_id}`]]){const a=adNode('a','ad-link',`↗ ${name}`);a.href=url;a.target='_blank';a.rel='noopener noreferrer';links.append(a);}identity.append(links);
- if(!publicProfileView&&typeof forumAdmin!=='undefined'&&forumAdmin&&accountProfile?.wca_id==='2024GUOC01')identity.append(adNode('p','ad-welcome','欢迎开发者登录'));
+ if(!publicProfileView&&forumDeveloperProfileMatches()&&forumDeveloperUserId===accountProfile.user_id)identity.append(adNode('p','ad-welcome','欢迎开发者登录'));
  const identityLine=adNode('div','ad-identity-line');identityLine.append(identity.querySelector('.ad-id'));const welcome=identity.querySelector('.ad-welcome');if(welcome)identityLine.append(welcome);identity.insertBefore(identityLine,identity.querySelector('.ad-career')||identity.querySelector('.ad-links'));
  const summary=adNode('div','ad-summary');for(const [value,label] of [[getCountryName(p.person.country_iso2),'地区'],[p.person.gender==='m'?'男':p.person.gender==='f'?'女':'其他','性别'],[p.competition_count??p.competition_ids?.length??0,'参赛次数'],[events.length,'参赛项目']]){const stat=adNode('div','ad-stat');stat.append(adNode('strong','',String(value)),adNode('span','',label));summary.append(stat);}hero.append(identity,summary);
  const actions=adNode('div','ad-account-actions');actions.append(adButton('返回首页',()=>goHome()));if(!publicProfileView)actions.append(adButton('退出登录',()=>accountSignOut()));hero.append(actions);

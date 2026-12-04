@@ -18,7 +18,7 @@
     <link rel="dns-prefetch" href="//aizchgrmejdqwpvpxxui.supabase.co">
     <title>CUBE SPACE</title>
     <link rel="stylesheet" href="https://cdn.cubing.net/v0/css/@cubing/icons/css" media="print" onload="this.media='all'">
-    <link rel="stylesheet" href="style.css?v=1.97.2">
+    <link rel="stylesheet" href="style.css?v=1.98.0">
     <link rel="stylesheet" href="cube_explorer.css?v=1.90.0">
     <link rel="stylesheet" href="formulas/formula_pages.css?v=shared-loading">
     <link rel="stylesheet" href="analysis.css?v=1.94.0">
@@ -537,7 +537,7 @@
             </div>
             <div class="ios-setting-group custom-ui-group">
                 <span>版本号</span>
-                <span style="font-size: 14px; color: var(--text-muted); font-weight: 600;">1.97.2</span>
+                <span style="font-size: 14px; color: var(--text-muted); font-weight: 600;">1.98.0</span>
             </div>
             <div class="ios-setting-group custom-ui-group" style="margin-bottom:0"><span>作者</span><span style="font-size:14px;color:var(--text-muted);font-weight:600">b站@泡芙老师k3</span></div>
         </div>
@@ -783,7 +783,6 @@
     <div id="monthly-timer-page" class="page-container">
         <!-- 将宽度精确设为 1050px，完美匹配下方卡片的真实外轮廓宽度 -->
         <div class="page-header" style="z-index: 100; min-height: 44px; padding: 0; max-width: 1050px; margin: 24px auto 30px auto; width: 100%; align-items: flex-start;">
-            <button onclick="goBack()" style="position: relative; left: 0; top: 0; margin: 0;">返回上一页</button>
         </div>
 
         <div class="timer-layout" style="justify-content: center;">
@@ -1078,9 +1077,8 @@
          NB Timer 计时器页面
     ========================================= -->
     <div id="timer-page" class="page-container">
-        <!-- 移除了标题文字，保留返回按钮并限制最小高度，彻底解决横向挤压和滚轮问题 -->
+        <!-- 保留计时器顶部的布局留白 -->
         <div class="page-header" style="z-index: 100; min-height: 44px; padding: 0;">
-            <button onclick="goBack()">返回上一页</button>
         </div>
 
         <div class="timer-layout">
@@ -1676,28 +1674,7 @@
          成绩查询 & PK 对战页面 (等宽重构版)
     ========================================= -->
     <div id="search-page" class="page-container search-page-fixed">
-        <!-- 利用 wrapper 实现三个卡片绝对等宽 -->
-        <div class="search-pk-wrapper">
-<input type="hidden" id="search-input"><div id="autocomplete-search" hidden></div>
-            <!-- 选手PK模块 -->
-            <div class="card">
-                <div style="font-size: 15px; color: var(--text-main); margin-bottom: 16px; font-weight: bold; text-align: center;">选手成绩 PK</div>
-                <!-- 核心修改：在这里加上了 class="pk-battle-inputs" -->
-                <div class="pk-battle-inputs" style="display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 15px;">
-                    <div class="pk-input-wrapper" style="margin: 0; flex: 1;">
-                        <input type="text" id="pk-input-a" class="pk-input settings-text-input" placeholder="输入选手 A" autocomplete="off" style="width: 100%;">
-                        <div id="autocomplete-a" class="autocomplete-list"></div>
-                    </div>
-                    <div class="pk-vs" style="margin: 0; flex-shrink: 0; font-size: 20px;">VS</div>
-                    <div class="pk-input-wrapper" style="margin: 0; flex: 1;">
-                        <input type="text" id="pk-input-b" class="pk-input settings-text-input" placeholder="输入选手 B" autocomplete="off" style="width: 100%;">
-                        <div id="autocomplete-b" class="autocomplete-list"></div>
-                    </div>
-                </div>
-                <button class="search-pk-btn" onclick="handlePkClick()">开始对比</button>
-            </div>
-
-        </div>
+        <input type="hidden" id="search-input"><div id="autocomplete-search" hidden></div>
 <section class="card player-directory"><form id="directory-filters" onsubmit="event.preventDefault();submitDirectorySearch()"><h3 id="directory-count">选手列表</h3><input id="directory-country" type="hidden" value="CN"><button type="button" class="directory-filter" id="directory-country-button" onclick="openDirectoryFilter('country')"><span>中国</span><span class="setting-chevron-wrap" aria-hidden="true"><svg class="setting-chevron" viewBox="0 0 20 20" width="16" height="16"><path d="m8 5 5 5-5 5"/></svg></span></button><input id="directory-gender" type="hidden" value=""><button type="button" class="directory-filter" id="directory-gender-button" onclick="openDirectoryFilter('gender')"><span>全部</span><span class="setting-chevron-wrap" aria-hidden="true"><svg class="setting-chevron" viewBox="0 0 20 20" width="16" height="16"><path d="m8 5 5 5-5 5"/></svg></span></button><div class="directory-name-pair"><input class="settings-text-input" id="directory-name" placeholder="姓名或 WCA ID" aria-label="选手姓名或WCA ID"><span class="directory-vs">VS</span><input class="settings-text-input" id="directory-name-b" placeholder="选手 B" aria-label="选手B"><div id="directory-autocomplete-a" class="autocomplete-list directory-pk-suggestions"></div><div id="directory-autocomplete-b" class="autocomplete-list directory-pk-suggestions"></div></div><button class="directory-search pk-cancel-btn" type="submit">搜索</button></form><div class="directory-table-wrap"><table><thead><tr><th>姓名</th><th>WCA ID</th><th>地区</th><th>性别</th></tr></thead><tbody id="directory-rows"></tbody></table></div><div class="directory-pages news-compact-pagination"></div></section>
     </div>
 
@@ -1756,7 +1733,6 @@
 
     <div id="person-page" class="page-container">
         <div class="page-header">
-            <button onclick="goBack()">返回上一页</button>
             <div>
                 <h2 id="person-title-name" style="margin-bottom: 0;">选手姓名</h2>
                 <div id="person-title-wcaid" style="color: var(--text-muted); font-size: 16px; margin-top: 4px; font-weight: 500;">WCA ID</div>
@@ -2123,10 +2099,10 @@
     <script src="timer_history_sort.js?v=1.85.0"></script>
     <script src="timer_history_list.js?v=1.94.0"></script>
     <script src="loading_status.js?v=shared-loading"></script>
-    <script src="main.js?v=1.97.1"></script>
+    <script src="main.js?v=1.98.0"></script>
     <script src="site_background.js?v=favorites-footer-contrast" defer></script>
-    <script src="forum.js?v=1.97.0"></script>
-    <script src="account.js?v=1.97.0"></script>
+    <script src="forum.js?v=1.98.0"></script>
+    <script src="account.js?v=1.98.0"></script>
     <script src="account_security_question.js?v=shared-loading"></script>
 
 <div id="timer-daily-overlay" class="timer-daily-overlay" role="dialog" aria-modal="true" aria-labelledby="timer-daily-title" hidden onclick="if(event.target===this)closeTimerDailyStats()"><div class="timer-chart-card timer-daily-card"><div class="timer-daily-heading"><h3 id="timer-daily-title">日常统计</h3><button type="button" aria-label="关闭日常统计" onclick="closeTimerDailyStats()">×</button></div><div class="timer-daily-tabs"><span class="timer-daily-thumb" aria-hidden="true"></span><button type="button" data-period="day" onclick="setTimerDailyPeriod('day')">日</button><button type="button" data-period="month" onclick="setTimerDailyPeriod('month')">月</button><button type="button" data-period="year" onclick="setTimerDailyPeriod('year')">年</button></div><div class="timer-daily-date"><button id="timer-daily-prev" type="button" aria-label="上一时间段" onclick="moveTimerDailyPeriod(-1)"><span aria-hidden="true">&lt;</span></button><span id="timer-daily-range"></span><button id="timer-daily-next" type="button" aria-label="下一时间段" onclick="moveTimerDailyPeriod(1)"><span aria-hidden="true">&gt;</span></button></div><div id="timer-daily-chart" class="timer-daily-chart"></div><div class="timer-daily-metrics"><div><span>还原次数</span><strong id="timer-daily-count">0/0</strong></div><div><span>平均</span><strong id="timer-daily-mean">N/A</strong></div><div><span>最快单次</span><strong id="timer-daily-best">-</strong></div><div><span>最慢单次</span><strong id="timer-daily-worst">-</strong></div></div></div></div>

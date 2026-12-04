@@ -147,37 +147,6 @@ h1, h2, h3 {
     margin: 5px 0 0 0;
 }
 
-/* 返回按钮：加大尺寸，严格锁死绝对左上角 */
-.page-header > button {
-    position: absolute;
-    left: 0;
-    top: 0; /* 取消 50% 居中，死死钉在左上角，确保所有页面高度一致 */
-    transform: none; /* 移除位移扯动 */
-
-    background: rgba(148, 163, 184, 0.15);
-    backdrop-filter: blur(12px);
-    -webkit-backdrop-filter: blur(12px);
-    border: 1px solid rgba(255, 255, 255, 0.6);
-    color: var(--text-main);
-
-    /* 核心修改：尺寸大幅度增加 */
-    padding: 12px 24px;
-    font-size: 16px;
-    border-radius: 12px;
-
-    font-weight: 600;
-    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.03), inset 0 1px 1px rgba(255, 255, 255, 0.5);
-    cursor: pointer;
-    transition: var(--transition);
-    z-index: 10;
-}
-
-.page-header > button:hover {
-    background: rgba(148, 163, 184, 0.25);
-    box-shadow: 0 6px 16px rgba(0, 0, 0, 0.06), inset 0 1px 1px rgba(255, 255, 255, 0.8);
-    transform: scale(1.02); /* 仅放大，不位移 */
-}
-
 /* =========================================
    个人主页专属排版修复
    ========================================= */
@@ -399,9 +368,6 @@ tbody tr:hover .action-btn, body.pk-mode .action-btn { opacity: 1; }
    PK 系统专属样式
    ========================================= */
 .pk-inputs-container { display: flex; justify-content: center; align-items: flex-start; gap: 15px; flex-wrap: wrap; margin-bottom: 20px; }
-.pk-input-wrapper { position: relative; flex: 1; min-width: 200px; width: 100%; }
-.pk-input { width: 100%; box-sizing: border-box; padding: 12px 16px; font-size: 16px; border-radius: 8px; border: 1px solid #dee2e6; outline: none; transition: var(--transition); text-align: center; }
-.pk-input:focus { border-color: var(--primary-color); box-shadow: 0 0 0 3px rgba(71, 85, 105, 0.15); }
 .autocomplete-list { position: absolute; top: 100%; left: 0; right: 0; background: white; border: 1px solid #dee2e6; border-radius: 8px; max-height: 250px; overflow-y: auto; z-index: 1000; box-shadow: 0 4px 12px rgba(0,0,0,0.1); margin-top: 5px; display: none; text-align: left; }
 .autocomplete-item { padding: 12px 16px; cursor: pointer; transition: background 0.2s; font-size: 15px; border-bottom: 1px solid #f0f0f0; color: var(--text-main); display: flex; justify-content: space-between; align-items: center; }
 .autocomplete-item:last-child { border-bottom: none; }
@@ -582,16 +548,6 @@ table tbody .table-status-row td {
     }
     .page-header h2, .page-header h3, #person-title-name {
         margin-top: 0px !important;
-    }
-
-    .page-header > button {
-        padding: 8px 16px !important;
-        font-size: 14px;
-        top: 0;
-        transform: none;
-    }
-    .page-header > button:hover {
-        transform: none;
     }
 
     th, td { white-space: nowrap; padding: 12px 10px; font-size: 13px; }
@@ -1072,7 +1028,7 @@ table tbody .table-status-row td {
 
 .edit-btn-copy {
     align-self: flex-start;
-    background: rgba(148, 163, 184, 0.15);
+    background: var(--timer-secondary-button-bg);
     border: none; border-radius: 8px;
     padding: 6px 12px; font-size: 12px; font-weight: 600; color: var(--text-main);
     cursor: pointer; margin-bottom: 12px; transition: all 0.2s;
@@ -1085,7 +1041,8 @@ table tbody .table-status-row td {
     margin-bottom: 24px; line-height: 1.5; word-break: break-word;
 }
 :root {
-    --timer-secondary-button-bg: rgba(148, 163, 184, .15);
+    --timer-secondary-button-bg: rgba(148, 163, 184, .25);
+    --timer-project-idle-bg: rgba(0, 0, 0, .03);
     --timer-secondary-button-hover: rgba(148, 163, 184, .25);
 }
 .edit-popup-actions { display: flex; gap: 10px; width: 100%; justify-content: space-between; }
@@ -1891,7 +1848,7 @@ table tbody .table-status-row td {
 }
 .chal-event-item {
     display: flex; flex-direction: column; align-items: center; padding: 10px 5px;
-    border-radius: 10px; cursor: pointer; background: rgba(0,0,0,0.03); color: var(--text-main); transition: all 0.2s;
+    border-radius: 10px; cursor: pointer; background: var(--timer-project-idle-bg); color: var(--text-main); transition: all 0.2s;
 }
 .chal-event-item:hover { background: rgba(0,0,0,0.08); }
 .chal-event-item.active { background: var(--primary-color); color: white; box-shadow: 0 4px 10px rgba(0,0,0,0.1); }
@@ -2970,7 +2927,6 @@ body {
 /* 3. 子页面下移避开导航栏，屏蔽旧版返回键，并统一扩宽卡片尺寸 */
 .page-container { padding: 85px 20px 50px 20px !important; }
 .page-header { padding: 0 !important; margin-top: 0 !important; margin-bottom: 20px !important; }
-.page-header > button { display: none !important; }
 
 .list-page-container,
 #ranking-page .card,
@@ -3094,37 +3050,6 @@ body:has(#person-page.active) #person-back-top { display: flex; }
     #formula-replay { font-size: 23px; }
     .formula-variant { grid-template-columns: 76px minmax(0, 1fr); gap: 12px; padding: 17px 18px; }
 }
-
-/* 5. 成绩查询 & PK 页面等宽排版 */
-.search-pk-wrapper {
-    width: 100%;
-    max-width: 750px !important;
-    margin: 0 auto !important;
-    display: flex;
-    flex-direction: column;
-    gap: 20px;
-}
-.search-pk-wrapper .card {
-    width: 100% !important;
-    max-width: 100% !important;
-    box-sizing: border-box !important;
-    margin-bottom: 0 !important;
-    padding: 25px 30px !important;
-}
-.search-pk-btn {
-    background: rgba(148, 163, 184, 0.15) !important;
-    color: var(--text-main) !important;
-    border: none !important;
-    width: 100% !important;
-    padding: 14px 0 !important;
-    font-size: 15px !important;
-    font-weight: 600 !important;
-    border-radius: 10px !important;
-    cursor: pointer !important;
-    transition: all 0.2s !important;
-    display: block !important;
-}
-.search-pk-btn:hover { background: rgba(148, 163, 184, 0.25) !important; }
 
 /* 6. 赛事卡片与极端柔和的红黄绿状态标签 */
 .comp-card { position: relative; opacity: 1 !important; background: #ffffff !important; }
@@ -3382,15 +3307,6 @@ body:has(#person-page.active) #person-back-top { display: flex; }
         box-sizing: border-box !important;
     }
 
-    .pk-battle-inputs {
-        flex-direction: column !important;
-        gap: 12px !important;
-    }
-
-    .pk-battle-inputs .pk-input-wrapper {
-        width: 100% !important;
-    }
-
     .pk-vs {
         margin: 5px 0 !important;
         transform: rotate(90deg) !important;
@@ -3482,7 +3398,7 @@ body:has(#person-page.active) #person-back-top { display: flex; }
 .timer-smart-group-title { grid-column: 1 / -1; color: var(--text-muted); font-size: var(--timer-picker-control-font-size); font-weight: 700; margin: 2px 0 -2px; align-self: end; }
 :is(#timer-event-popup, #chal-event-popup) .chal-event-grid .timer-smart-disabled {
     color: var(--text-muted) !important;
-    background: rgba(148, 163, 184, .15) !important;
+    background: var(--timer-secondary-button-bg) !important;
     cursor: default;
 }
 .timer-maple-icon { position: relative; min-width: 1em; }
@@ -5193,7 +5109,7 @@ body:has(#forum-developer-page.active) #forum-modal button:is(:hover, :active) {
 #timer-display.smart-abort-warning{color:#d99b22!important;}#timer-display.smart-abort-ready{color:#e05263!important;}
 .smart-gesture-description{font-size:13px;color:var(--text-main);font-weight:600;white-space:nowrap;}
 .smart-result-actions .smart-result-analysis:disabled,:is(#edit-score-popup, #favorite-solve-dialog) #edit-smart-analysis:disabled{color:#8794a5;cursor:default;filter:none;transition:none;}
-.smart-result-actions .smart-result-analysis:disabled:hover{background:#edf1f6;color:#8794a5;filter:none;}:is(#edit-score-popup, #favorite-solve-dialog) #edit-smart-analysis:disabled:hover{background:rgba(148,163,184,.15);}
+.smart-result-actions .smart-result-analysis:disabled:hover{background:#edf1f6;color:#8794a5;filter:none;}:is(#edit-score-popup, #favorite-solve-dialog) #edit-smart-analysis:disabled:hover{background:var(--timer-secondary-button-bg);}
 @media(max-width:768px){.smart-analysis-table th,.smart-analysis-table th:nth-child(n){width:calc(100% / 6);}.smart-analysis-table th:first-child,.smart-analysis-table td:first-child{padding-left:10px;}.smart-analysis-table th:last-child,.smart-analysis-table td:last-child{padding-right:10px;}.smart-analysis-summary{transform:translateX(-6px);}}
 @media(min-width:380px) and (max-width:768px){.smart-analysis-orbit{margin-left:28px;}.smart-analysis-chart{grid-template-columns:52% minmax(0,1fr);}}
 @media(max-width:768px){.smart-analysis-table th,.smart-analysis-table td{padding-left:2px;padding-right:2px;}.smart-analysis-table th:first-child,.smart-analysis-table td:first-child{padding-left:8px;}.smart-analysis-table th:last-child,.smart-analysis-table td:last-child{padding-right:8px;}.smart-analysis-table td{font-size:11.5px;}}
@@ -5663,11 +5579,11 @@ body:has(#forum-developer-page.active) #forum-modal button:is(:hover, :active) {
 }
 @media(prefers-reduced-motion:reduce){#home-page.home-modern .monthly-orbit i,#home-page.home-modern .monthly-orbit svg{transition:none;}}
 
-/* Desktop custom backgrounds belong to the two timer cards. */
+/* On desktop, only the main timer surface uses the custom background. */
 @media(min-width:769px) and (pointer:fine) {
  :is(#timer-page, #monthly-timer-page).timer-custom-background::before { content:none; }
- :is(#timer-page, #monthly-timer-page).timer-custom-background :is(.timer-sidebar,.timer-main) { isolation:isolate; background:var(--card-bg,#fff) !important; }
- :is(#timer-page, #monthly-timer-page).timer-custom-background :is(.timer-sidebar,.timer-main)::before {
+ :is(#timer-page, #monthly-timer-page).timer-custom-background .timer-main { isolation:isolate; background:var(--card-bg,#fff) !important; }
+ :is(#timer-page, #monthly-timer-page).timer-custom-background .timer-main::before {
   content:''; position:absolute; inset:0; z-index:-1; pointer-events:none; border-radius:inherit;
   background-color:var(--timer-custom-color,transparent); background-image:var(--timer-custom-image,none);
   background-size:cover; background-position:center; opacity:var(--timer-background-opacity,1);
@@ -5703,7 +5619,6 @@ body:has(#forum-developer-page.active) #forum-modal button:is(:hover, :active) {
 
 /* Desktop sidebar stays on its original surface and palette. */
 @media(min-width:769px) and (pointer:fine) {
- #timer-page.timer-custom-background .timer-sidebar::before { content:none; }
  #timer-page.timer-auto-contrast .timer-sidebar { --text-main:var(--timer-control-main); --text-muted:var(--timer-control-muted); }
 }
 :is(#timer-page, #monthly-timer-page).timer-custom-background::before,
@@ -5977,10 +5892,10 @@ html[data-theme] .news-picker-pages .page-btn:not(.active):hover {
     -webkit-overflow-scrolling: touch;
 }
 .timer-group-stats-overview { --timer-group-stats-gap: 10px; width: 100%; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--timer-group-stats-gap); margin: 0 0 var(--timer-group-stats-gap); }
-.timer-group-stats-overview > div { padding: 8px 6px; text-align: center; border-radius: 10px; background: var(--timer-secondary-button-bg); }
+.timer-group-stats-overview > div { padding: 8px 6px; text-align: center; border-radius: 10px; background: rgba(148, 163, 184, .15); }
 .timer-group-stats-overview dt { font-size: 14px; }
 .timer-group-stats-overview dd { margin: 4px 0 0; font-size: 17px; font-weight: 700; font-variant-numeric: tabular-nums; }
-.timer-group-stats-table { width: 100%; margin: 0; table-layout: fixed; border-collapse: separate; border-spacing: 0; border-radius: 10px; overflow: hidden; background: var(--timer-secondary-button-bg); color: var(--timer-score-ink); font-size: 14px; text-align: center; font-variant-numeric: tabular-nums; }
+.timer-group-stats-table { width: 100%; margin: 0; table-layout: fixed; border-collapse: separate; border-spacing: 0; border-radius: 10px; overflow: hidden; background: rgba(148, 163, 184, .15); color: var(--timer-score-ink); font-size: 14px; text-align: center; font-variant-numeric: tabular-nums; }
 #timer-group-stats-popup .timer-group-stats-table th { width: 25%; white-space: normal; overflow-wrap: anywhere; }
 #timer-group-stats-popup .timer-group-stats-table :is(th, td) { padding: 8px 4px; border: 0 !important; border-radius: 0 !important; background: transparent !important; color: inherit; text-transform: none; }
 #timer-group-stats-popup .timer-group-stats-table tbody :is(th, td) { border-top: 1px solid var(--border-color) !important; }
@@ -6337,20 +6252,21 @@ html[data-theme] #cube-explorer-page .ce-history-item {
     cursor: pointer;
 }
 .background-palette-actions .background-palette-reset[hidden] { display: none; }
-.background-palette-actions > :is(label, .background-palette-reset) { background: rgba(148, 163, 184, .15); }
+.background-palette-actions > :is(label, .background-palette-reset) { background: var(--timer-secondary-button-bg); }
 .background-palette-actions > :is(label, .background-palette-reset):hover { background: rgba(148, 163, 184, .25); }
 @media (min-width: 769px) and (pointer: fine) {
     #timer-page.active {
         animation: glassPageEnter .8s cubic-bezier(.25, .8, .25, 1);
     }
     html[data-theme] #timer-page .timer-sidebar,
-    html[data-theme] #timer-page.timer-custom-background .timer-sidebar {
+    html[data-theme] #timer-page.timer-custom-background :is(.timer-sidebar, .timer-main) {
         isolation: isolate;
         background: transparent !important;
         border-color: var(--scramble-glass-border) !important;
         box-shadow: 0 8px 24px rgba(0, 0, 0, .06);
     }
-    html[data-theme] #timer-page .timer-sidebar::before {
+    html[data-theme] #timer-page .timer-sidebar::before,
+    html[data-theme] #timer-page.timer-custom-background .timer-main::after {
         content: '';
         position: absolute;
         inset: 0;
@@ -6361,6 +6277,8 @@ html[data-theme] #cube-explorer-page .ce-history-item {
         -webkit-backdrop-filter: blur(12px);
         backdrop-filter: blur(12px);
     }
+    /* The custom image stays above the glass and below the timer controls. */
+    html[data-theme] #timer-page.timer-custom-background .timer-main::after { z-index: -2; }
 }
 html[data-theme] #home-page.home-modern :is(.home-intro, .modern-feature),
 html[data-theme] #timer-daily-overlay > .timer-daily-card {
@@ -6495,7 +6413,7 @@ html[data-theme] #timer-daily-overlay > .timer-daily-card {
 #timer-page .timer-bottom-bar .timer-tab-btn { color: var(--timer-score-ink); opacity: .76; }
 #timer-page .timer-bottom-bar .timer-tab-btn.active { opacity: 1; }
 #timer-smart-result .smart-result-stats span { opacity: 1; }
-#timer-smart-result .smart-result-stats,
+#timer-smart-result .smart-result-stats { background: rgba(148, 163, 184, .15); color: var(--text-main); }
 #timer-smart-result .smart-result-actions :is(.edit-btn-confirm, .smart-result-analysis) {
     background: var(--timer-secondary-button-bg);
     color: var(--text-main);
@@ -6768,9 +6686,6 @@ html[data-theme] #home-page.home-modern .monthly-orbit > svg {
 #home-page.home-modern .home-left-board>section{width:100%;box-sizing:border-box;align-self:stretch;}
 /* Search workspace and alphabetic player directory. */
 #search-page.search-page-fixed{height:auto!important;min-height:100dvh;overflow:visible!important;max-width:1600px!important;padding-inline:24px!important;padding-bottom:24px!important;box-sizing:border-box;}
-#search-page .search-pk-wrapper{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr));width:100%!important;max-width:none!important;gap:20px;}
-#search-page .search-pk-wrapper>.card{width:auto!important;max-width:none!important;margin:0!important;min-width:0;box-sizing:border-box;}
-#search-page .combined-history-card{grid-column:1/-1;}
 .player-directory{margin-top:20px;}
 #directory-filters{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:18px;}
 #directory-filters h3{margin:0 0 4px;font-size:17px;}#directory-count{font-size:13px;color:var(--text-muted);}
@@ -6778,8 +6693,7 @@ html[data-theme] #home-page.home-modern .monthly-orbit > svg {
 .directory-table-wrap{overflow-x:auto;}.player-directory table{width:100%;text-align:left;}.player-directory th,.player-directory td{padding:14px 12px;border-bottom:1px solid var(--border-color);text-align:left;}.player-directory td:first-child{font-weight:600;}.player-directory td button{padding:6px 12px;margin:2px 6px 2px 0;border-radius:9px;cursor:pointer;font:inherit;font-size:13px;}
 .directory-pages{margin-top:20px;}.directory-pages button:disabled{opacity:.4;cursor:default;}
 #search-page :is(.directory-search,.player-directory td button):hover{transform:none!important;}
-@media(max-width:768px){#search-page .search-pk-wrapper{grid-template-columns:minmax(0,1fr);}#search-page.search-page-fixed{padding-inline:14px!important;padding-bottom:20px!important;}#directory-filters input{width:100%;}#directory-filters select{flex:1;min-width:0;}.player-directory{padding:14px!important;}.player-directory table{min-width:650px;}}
-#search-page .search-pk-wrapper{grid-template-columns:minmax(0,1fr);max-width:100%!important;}
+@media(max-width:768px){#search-page.search-page-fixed{padding-inline:14px!important;padding-bottom:20px!important;}#directory-filters input{width:100%;}#directory-filters select{flex:1;min-width:0;}.player-directory{padding:14px!important;}.player-directory table{min-width:650px;}}
 #search-page{margin-left:auto!important;margin-right:auto!important;}
 #directory-filters .directory-filter,#directory-filters #directory-name{width:180px;flex:0 0 180px;text-align:left;}
 #directory-filters #directory-name{order:0;}
@@ -6809,7 +6723,6 @@ body:has(:is(#search-page, #ranking-page, #records-page, #comps-page).active) #p
 body:has(#search-page.active) #directory-pk-toggle{display:flex;bottom:calc(max(28px,env(safe-area-inset-bottom)) + 58px);font-family:inherit;font-size:16px;font-weight:600;line-height:1;}
 body:has(#search-page.active) #directory-pk-toggle[aria-pressed="true"] { font-size: 14px; }
 
-#search-page .search-pk-wrapper>.card:not(.combined-history-card){display:none;}
 #directory-filters{position:relative;}
 .directory-name-pair{display:grid;grid-template-columns:minmax(0,1fr) 0fr 0fr;align-items:center;width:180px;flex:0 0 180px;transition:width .2s ease,flex-basis .2s ease,grid-template-columns .2s ease;}
 #directory-filters .directory-name-pair input{width:100%;min-width:0;flex:none;}
@@ -7745,7 +7658,7 @@ html[data-theme] .challenge-smart-stats { color: #111; }
     display: grid;
     min-width: 0;
     border-radius: 10px;
-    background: var(--timer-secondary-button-bg);
+    background: var(--timer-project-idle-bg);
 }
 #timer-event-popup .timer-event-actions :is(#timer-practice-trigger, #timer-practice-back),
 #timer-event-popup .timer-event-actions > .edit-btn-confirm {

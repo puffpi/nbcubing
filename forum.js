@@ -537,15 +537,21 @@ function openForumReport(target, kind) {
     showForumModal(topic ? '举报话题' : '举报留言', form);
 }
 const forumDeveloperWcaId = '2024GUOC01';
+let forumDeveloperUserId = null;
 
 function forumDeveloperProfileMatches(userId = forumUser?.id) {
     return Boolean(userId && accountProfile?.user_id === userId &&
         accountProfile.wca_id === forumDeveloperWcaId);
 }
 
+function setForumDeveloperAccess(userId, allowed) {
+    forumDeveloperUserId = allowed ? userId : null;
+    syncForumDeveloperEntry(!allowed);
+}
+
 function syncForumDeveloperEntry(accessRevoked = false) {
     const allowedProfile = forumDeveloperProfileMatches();
-    forumEl('forum-developer-entry').hidden = !(allowedProfile && forumAdmin);
+    forumEl('forum-developer-entry').hidden = !(allowedProfile && forumDeveloperUserId === forumUser?.id);
     if ((!allowedProfile || accessRevoked) && forumEl('forum-developer-page').classList.contains('active')) {
         goBack();
     }
@@ -559,7 +565,7 @@ window.addEventListener('account-identity-changed', () => {
 });
 
 async function openForumDeveloper(button) {
-    if (!forumDeveloperProfileMatches() || !forumAdmin) return;
+    if (!forumDeveloperProfileMatches() || forumDeveloperUserId !== forumUser?.id) return;
     button.disabled = true;
     const inSettings = () => forumEl('settings-page').classList.contains('active');
     try {
@@ -568,15 +574,14 @@ async function openForumDeveloper(button) {
         if (error) throw error;
         const user = data.session?.user;
         if (!user || user.is_anonymous || !forumDeveloperProfileMatches(user.id)) {
-            forumAdmin = false;
-            syncForumDeveloperEntry();
+            setForumDeveloperAccess(null, false);
             return;
         }
         const check = await client.rpc('is_forum_admin');
         if (check.error) throw check.error;
         if (forumUser?.id !== user.id || !forumDeveloperProfileMatches(user.id)) return;
         forumAdmin = check.data === true;
-        syncForumDeveloperEntry();
+        setForumDeveloperAccess(user.id, forumAdmin);
         if (!inSettings()) return;
         if (!forumAdmin) {
             forumNotice('开发者模式', '当前登录的本站账号没有举报审核权限。');
@@ -606,7 +611,7 @@ async function loadForumReports() {
         if (check.error) throw check.error;
         if (check.data !== true) {
             forumAdmin = false;
-            syncForumDeveloperEntry(true);
+            setForumDeveloperAccess(null, false);
             return;
         }
         const { data, error } = await client.from('forum_reports')

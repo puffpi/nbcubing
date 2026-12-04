@@ -464,8 +464,6 @@ function setupAutocomplete(inputId, dropdownId, onSelectCallback, enabled = () =
 }
 
 document.addEventListener("DOMContentLoaded", () => {
-    setupAutocomplete('pk-input-a', 'autocomplete-a');
-    setupAutocomplete('pk-input-b', 'autocomplete-b');
     setupAutocomplete('search-input', 'autocomplete-search', (wcaId) => {
         showPerson(wcaId);
     });
@@ -975,6 +973,9 @@ function showPage(pageId, restoreTable = false) {
         page.querySelector('.pagination-controls').replaceChildren();
         return renderTableAfterEntry(page, 'all-comps-grid', renderCompsPage);
     }
+    if (enteringPage && pageId === 'settings-page' && typeof recoverAccountDeveloperAccess === 'function') {
+        void recoverAccountDeveloperAccess();
+    }
     if (pageId === 'timer-page') syncTimerFontSizeControls();
     if (pageId === 'challenge-page' && previousPage?.id !== pageId && chalCategory === 'smart') ChallengeSmart.enter();
     if (pageId === 'cube-explorer-page') window.CubeExplorer?.enter();
@@ -1120,19 +1121,15 @@ function openPkPage() {
     openSearchPage();
 }
 
-// 全新合并版的历史渲染引擎
-async function handlePkClick() {
-    const valA = document.getElementById('pk-input-a').value.trim();
-    const valB = document.getElementById('pk-input-b').value.trim();
-    if (!valA || !valB) return alert('请在两边都输入想要对战的选手姓名或 WCA ID！');
+async function compareDirectoryPlayers(idA, idB) {
 
     let playerA, playerB;
     try {
         await showPkLookupLoading();
-        playerA = await resolvePlayerAsync(valA, '左边选手A');
+        playerA = await resolvePlayerAsync(idA, '左边选手A');
         if (!playerA) return;
         if (document.getElementById('pk-lookup-loading').hidden) await showPkLookupLoading();
-        playerB = await resolvePlayerAsync(valB, '右边选手B');
+        playerB = await resolvePlayerAsync(idB, '右边选手B');
         if (!playerB) return;
     } finally {
         hidePkLookupLoading();
@@ -1173,8 +1170,6 @@ function renderSearchHistory() {
 // 统跳合并后的页面
 function openSearchPage() {
     document.getElementById('search-input').value = '';
-    document.getElementById('pk-input-a').value = '';
-    document.getElementById('pk-input-b').value = '';
     navigateTo('search-page');
     void loadPlayerDirectory();
 }
@@ -9449,9 +9444,7 @@ async function submitDirectorySearch() {
         if (!idA || !stillCurrent()) return;
         const idB = await directoryPlayerId(b, '选手 B');
         if (!idB || !stillCurrent()) return;
-        document.getElementById('pk-input-a').value = idA;
-        document.getElementById('pk-input-b').value = idB;
-        await handlePkClick();
+        await compareDirectoryPlayers(idA, idB);
     } finally {
         hidePkLookupLoading();
         button.disabled = false;

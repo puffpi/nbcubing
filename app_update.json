@@ -1,6 +1,6 @@
 {
-    "versionCode":  63,
-    "versionName":  "1.97.3",
+    "versionCode":  64,
+    "versionName":  "1.98.0",
     "apkUrl":  "https://www.pgyer.com/cubespace-android",
-    "notes":  "退出和更新弹窗在同一画面绘制毛玻璃与 60% 黑色遮罩。覆盖升级后通过已有登录会话自动恢复开发者入口。"
+    "notes":  "统一半透明蓝灰按钮配色，更新 NB Timer 的毛玻璃背景和练习切换底座，清理旧返回入口及旧 PK 表单。"
 }
