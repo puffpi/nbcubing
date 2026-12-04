@@ -1,6 +1,6 @@
 {
-    "versionCode":  62,
-    "versionName":  "1.97.2",
+    "versionCode":  63,
+    "versionName":  "1.97.3",
     "apkUrl":  "https://www.pgyer.com/cubespace-android",
-    "notes":  "论坛回复框跟随键盘，返回列表保留浏览位置。收紧 NB Timer 数码管段间距，加深提示文字，修复开发者入口闪烁和退出、更新弹窗初次显示跳变。"
+    "notes":  "退出和更新弹窗在同一画面绘制毛玻璃与 60% 黑色遮罩。覆盖升级后通过已有登录会话自动恢复开发者入口。"
 }
