@@ -1,6 +1,6 @@
 {
-    "versionCode":  60,
-    "versionName":  "1.91.0",
+    "versionCode":  61,
+    "versionName":  "1.95.0",
     "apkUrl":  "https://www.pgyer.com/cubespace-android",
-    "notes":  "系统栏直接显示应用画面。家园商店支持长按加减，修复宁波纪录返回跳动，并更新赛事详情和成绩分析的显示。"
+    "notes":  "优化 NB Timer 长成绩列表和赛事返回，更新论坛举报审核及同账号跨设备隐藏，退出和更新提示改用毛玻璃卡片。"
 }

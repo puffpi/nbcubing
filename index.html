@@ -18,10 +18,10 @@
     <link rel="dns-prefetch" href="//aizchgrmejdqwpvpxxui.supabase.co">
     <title>CUBE SPACE</title>
     <link rel="stylesheet" href="https://cdn.cubing.net/v0/css/@cubing/icons/css" media="print" onload="this.media='all'">
-    <link rel="stylesheet" href="style.css?v=1.91.0">
+    <link rel="stylesheet" href="style.css?v=1.95.0-dialogs">
     <link rel="stylesheet" href="cube_explorer.css?v=1.90.0">
     <link rel="stylesheet" href="formulas/formula_pages.css?v=shared-loading">
-    <link rel="stylesheet" href="analysis.css?v=1.91.0">
+    <link rel="stylesheet" href="analysis.css?v=1.94.0">
     <link rel="stylesheet" href="my_home/my_home.css?v=1.91.0">
 </head>
 <body>
@@ -139,7 +139,7 @@
     </header>
 
     <!-- 宁波魔方首页 -->
-    <div id="home-page" class="page-container home-modern" style="padding: 0; max-width: 100%; min-height: calc(100vh - 64px); overflow-y: auto; overflow-x: hidden;">
+    <div id="home-page" class="page-container home-modern" style="padding: 0; max-width: 100%; min-height: calc(100vh - 64px);">
 
         <div class="home-content-wrapper">
             <section class="home-intro" aria-labelledby="home-heading">
@@ -215,7 +215,7 @@
             </section>
 
             <button class="modern-feature modern-formulas" type="button" onclick="openFormulaLibrary()"><span class="modern-eyebrow">ALGORITHM · METHOD</span><span class="modern-kicker">公式 · 方法</span><span class="modern-formula-library" aria-hidden="true"><span class="modern-formula-sheet sheet-back"></span><span class="modern-formula-sheet sheet-middle"></span><span class="modern-formula-sheet sheet-front"><small>CFOP</small><b>R U R′ U′</b><span class="formula-page-lines"><i></i><i></i></span></span></span></button>
-            <div class="home-board">
+            <div class="home-board" hidden>
             <div class="home-left-board"><section class="home-section home-events">
                 <div class="section-header">
                     <h3 class="section-title">赛事日程</h3>
@@ -253,8 +253,8 @@
             <section class="competition-filter-card" aria-label="赛事筛选">
                 <div class="competition-search">
                     <div class="competition-year-field"><select id="comps-year" hidden><option value="">全部年份</option></select><div class="inline-picker"><button type="button" id="comps-year-trigger" class="inline-picker-trigger" aria-label="筛选年份" aria-expanded="false" onclick="toggleCompetitionYear()"><span id="comps-year-value">全部年份</span><span class="setting-chevron-wrap" aria-hidden="true"><svg class="setting-chevron" viewBox="0 0 20 20" width="16" height="16"><path d="m8 5 5 5-5 5"/></svg></span></button><div class="inline-picker-menu" hidden></div></div></div>
-                    <label><input aria-label="城市" id="comps-city" type="search" placeholder="输入城市" oninput="filterCompetitionList()"></label>
-                    <label><input aria-label="比赛名称" id="comps-name" type="search" placeholder="输入比赛名称" oninput="filterCompetitionList()"></label>
+                    <label><input class="settings-text-input" aria-label="城市" id="comps-city" type="search" placeholder="输入城市" oninput="filterCompetitionList()"></label>
+                    <label><input class="settings-text-input" aria-label="比赛名称" id="comps-name" type="search" placeholder="输入比赛名称" oninput="filterCompetitionList()"></label>
                     <button type="button" class="btn btn-outline pk-start-btn" onclick="resetCompetitionFilters()">重置</button>
                 </div>
                 <div id="comps-event-filters" class="competition-event-picker" aria-label="筛选比赛项目"></div>
@@ -263,7 +263,7 @@
                     <p id="comps-list-status" role="status"></p>
                     <div class="competition-list-links">
                         <a class="competition-site-link" href="https://www.worldcubeassociation.org/" target="_blank" rel="noopener noreferrer" aria-label="世界魔方协会官网" title="世界魔方协会官网"><img src="image/wca-site-icon.png" alt="" width="22" height="22"></a>
-                        <a class="competition-site-link" href="https://cubing.com/" target="_blank" rel="noopener noreferrer" aria-label="粗饼官网" title="粗饼官网"><img src="image/cubing-site-icon.png" alt="" width="22" height="22"></a>
+                        <a class="competition-site-link" href="https://cubing.com/" target="_blank" rel="noopener noreferrer" aria-label="粗饼官网" title="粗饼官网"><img class="competition-cubing-icon" src="image/cubing-site-icon.png" alt="" width="22" height="22"></a>
                     </div>
                 </div>
             </section>
@@ -277,8 +277,8 @@
             <section class="competition-filter-card" aria-label="赛事筛选">
                 <form class="competition-search" onsubmit="event.preventDefault()" onreset="document.getElementById('cca-year-value').textContent = '全部年份'">
                     <div class="competition-year-field"><div class="inline-picker"><button type="button" id="cca-year-trigger" class="inline-picker-trigger" aria-expanded="false" onclick="toggleCcaCompetitionYear()"><span id="cca-year-value">全部年份</span><span class="setting-chevron-wrap" aria-hidden="true"><svg class="setting-chevron" viewBox="0 0 20 20" width="16" height="16"><path d="m8 5 5 5-5 5"/></svg></span></button><div class="inline-picker-menu" hidden></div></div></div>
-                    <label><input aria-label="城市" type="search" placeholder="输入城市"></label>
-                    <label><input aria-label="比赛名称" type="search" placeholder="输入比赛名称"></label>
+                    <label><input class="settings-text-input" aria-label="城市" type="search" placeholder="输入城市"></label>
+                    <label><input class="settings-text-input" aria-label="比赛名称" type="search" placeholder="输入比赛名称"></label>
                     <button type="reset" class="btn btn-outline pk-start-btn">重置</button>
                 </form>
                 <div class="competition-event-picker" aria-label="CCA 赛事项目">
@@ -324,12 +324,12 @@
         <div class="competition-detail-layout">
             <div class="card competition-detail-hero">
                 <div class="competition-detail-title-row"><h2 id="competition-detail-name"></h2><div class="competition-detail-links">
-                    <a id="competition-detail-wca-link" class="competition-detail-logo-link" target="_blank" rel="noopener noreferrer" title="WCA 官方页面" aria-label="WCA 官方页面">WCA ↗</a>
-                    <a id="competition-detail-cubing-link" class="competition-detail-logo-link" target="_blank" rel="noopener noreferrer" title="粗饼中文页面" aria-label="粗饼中文页面">粗饼 ↗</a>
+                    <a id="competition-detail-wca-link" class="competition-site-link" target="_blank" rel="noopener noreferrer" title="WCA 官方页面" aria-label="WCA 官方页面"><img src="image/wca-site-icon.png" alt="" width="22" height="22"></a>
+                    <a id="competition-detail-cubing-link" class="competition-site-link" target="_blank" rel="noopener noreferrer" title="粗饼中文页面" aria-label="粗饼中文页面"><img class="competition-cubing-icon" src="image/cubing-site-icon.png" alt="" width="22" height="22"></a>
                 </div></div>
                 <div class="competition-detail-highlights">
-                    <div><span aria-hidden="true">📅</span><strong id="competition-detail-date"></strong></div>
-                    <div><span aria-hidden="true">📍</span><strong id="competition-detail-city"></strong></div>
+                    <div><strong id="competition-detail-date"></strong></div>
+                    <div><strong id="competition-detail-city"></strong></div>
                     <div><span aria-hidden="true">◉</span><strong id="competition-detail-capacity">待公布</strong></div>
                 </div>
                 <div class="competition-detail-venue-line"><strong id="competition-detail-venue">场馆待公布</strong><span id="competition-detail-address"></span></div>
@@ -340,7 +340,7 @@
                     <div id="competition-detail-events" class="competition-detail-events"></div>
                 </div>
                 <div class="card competition-detail-section" id="competition-detail-content-section">
-                    <div class="competition-detail-tabs" role="tablist" aria-label="赛事内容"><button id="competition-detail-schedule-tab" class="active" type="button" role="tab" aria-selected="true" onclick="showCompetitionDetailTab('schedule')">比赛赛程</button><button id="competition-detail-people-tab" type="button" role="tab" aria-selected="false" onclick="showCompetitionDetailTab('people')">参赛选手</button></div>
+                    <div class="competition-detail-tabs" role="tablist" aria-label="赛事内容"><button id="competition-detail-schedule-tab" class="active" type="button" role="tab" aria-selected="true" onclick="showCompetitionDetailTab('schedule')">赛程</button><button id="competition-detail-people-tab" type="button" role="tab" aria-selected="false" onclick="showCompetitionDetailTab('people')">选手</button></div>
                     <div id="competition-detail-schedule" class="competition-detail-schedule" role="tabpanel"><span class="loading-text" role="status"><span class="spinner" aria-hidden="true"></span>载入中...</span></div>
                     <div id="competition-detail-people" class="competition-detail-people" role="tabpanel" hidden><span class="loading-text" role="status"><span class="spinner" aria-hidden="true"></span>载入中...</span></div>
                 </div>
@@ -362,11 +362,7 @@
     </div>
 
     <!-- 全量资讯列表页面 -->
-    <div id="news-page" class="page-container">
-        <div class="page-header">
-            <button onclick="goBack()">返回上一页</button>
-            <h2>新闻资讯</h2>
-        </div>
+    <div id="news-page" class="page-container" aria-label="新闻资讯">
         <div class="list-page-container" style="max-width: 800px;">
             <div id="all-news-list"></div>
             <div class="pagination-controls">
@@ -535,9 +531,13 @@
                 <span>关于本站</span>
                 <button type="button" class="cube-appearance-picker" onclick="navigateTo('about-page', true)"><span>查看</span><span class="setting-chevron-wrap" aria-hidden="true"><svg class="setting-chevron" viewBox="0 0 20 20" width="16" height="16" aria-hidden="true"><path d="m8 5 5 5-5 5"/></svg></span></button>
             </div>
+            <div id="forum-developer-entry" class="ios-setting-group custom-ui-group" hidden>
+                <span>开发者模式</span>
+                <button type="button" class="cube-appearance-picker" aria-label="进入开发者模式" onclick="openForumDeveloper(this)"><span>进入</span><span class="setting-chevron-wrap" aria-hidden="true"><svg class="setting-chevron" viewBox="0 0 20 20" width="16" height="16"><path d="m8 5 5 5-5 5"/></svg></span></button>
+            </div>
             <div class="ios-setting-group custom-ui-group">
                 <span>版本号</span>
-                <span style="font-size: 14px; color: var(--text-muted); font-weight: 600;">1.91.0</span>
+                <span style="font-size: 14px; color: var(--text-muted); font-weight: 600;">1.95.0</span>
             </div>
             <div class="ios-setting-group custom-ui-group" style="margin-bottom:0"><span>作者</span><span style="font-size:14px;color:var(--text-muted);font-weight:600">b站@泡芙老师k3</span></div>
         </div>
@@ -583,17 +583,17 @@
         <section class="card account-card">
             <div id="account-signed-in" hidden><h3 id="account-profile-title"></h3><p>论坛与月赛数据已绑定此账号。</p><div class="account-actions"><button class="btn" onclick="goHome()">返回首页</button><button class="btn btn-outline" onclick="accountSignOut()">退出登录</button></div></div>
             <form id="account-login-form" class="account-auth-form" onsubmit="submitAccountForm(event)">
-                <label>姓名<input name="name" maxlength="120" required autocomplete="name"></label>
-                <label>WCA ID<input name="wcaId" minlength="10" maxlength="10" required placeholder="2009ZEMD01" autocapitalize="characters" spellcheck="false"></label>
+                <label>姓名<input class="settings-text-input" name="name" maxlength="120" required autocomplete="name"></label>
+                <label>WCA ID<input class="settings-text-input" name="wcaId" minlength="10" maxlength="10" required placeholder="2009ZEMD01" autocapitalize="characters" spellcheck="false"></label>
                 <div class="account-actions"><button type="submit" class="btn">继续</button></div>
             </form>
             <form id="account-legacy-password-form" class="account-auth-form" onsubmit="submitLegacyAccountPassword(event)" hidden>
-                <label>原账号密码<input name="password" type="password" maxlength="128" required autocomplete="current-password"></label>
+                <label>原账号密码<input class="settings-text-input" name="password" type="password" maxlength="128" required autocomplete="current-password"></label>
                 <div class="account-actions"><button type="button" class="btn btn-outline" onclick="closeAccountQuestion()">返回</button><button type="submit" class="btn">继续</button></div>
             </form>
             <form id="account-question-form" class="account-auth-form" onsubmit="submitAccountQuestion(event)" hidden>
-                <label><span id="account-question-label">输入问题</span><input name="question" maxlength="120" required></label>
-                <label><span id="account-answer-label">设置答案</span><input name="answer" type="password" maxlength="128" required aria-describedby="account-question-help"></label>
+                <label><span id="account-question-label">输入问题</span><input class="settings-text-input" name="question" maxlength="120" required></label>
+                <label><span id="account-answer-label">设置答案</span><input class="settings-text-input" name="answer" type="password" maxlength="128" required aria-describedby="account-question-help"></label>
                 <p id="account-question-help" hidden>答案至少 8 个字符，请使用只有你知道的内容。</p>
                 <div class="account-actions"><button type="button" class="btn btn-outline" onclick="closeAccountQuestion()">返回</button><button type="submit" class="btn">保存并登录</button></div>
             </form>
@@ -615,8 +615,10 @@
     <div id="forum-topic-page" class="page-container">
         <div class="forum-shell">
             <article class="card forum-topic-detail"><div id="forum-topic-menu" class="forum-topic-detail-menu"></div><h3 id="forum-topic-title"></h3><p id="forum-topic-body"></p><div class="forum-topic-footer"><span id="forum-topic-tag"></span></div></article>
-            <div id="forum-comments-status" role="status" aria-live="polite"></div>
-            <section class="card forum-comments-card" hidden><div id="forum-comments"></div></section>
+            <section class="card forum-comments-card">
+                <div id="forum-comments-status" role="status" aria-live="polite"></div>
+                <div id="forum-comments"></div>
+            </section>
         </div>
         <form id="forum-comment-form" onsubmit="submitForumComment(event)">
             <div id="forum-reply-target" hidden><span></span><button type="button" onclick="clearForumReplyTarget()" aria-label="取消回复">×</button></div>
@@ -624,13 +626,25 @@
         </form>
     </div>
 
-    <div id="forum-developer-page" class="page-container">
-        <div class="page-header"><h2>开发者模式</h2></div>
-        <section class="card forum-shell"><div class="forum-admin-heading"><h3>举报审核</h3><button class="btn" onclick="loadForumReports()">刷新</button><button class="btn" onclick="exitForumDeveloper()">退出验证</button></div><p id="forum-admin-status" role="status"></p><div id="forum-reports"></div></section>
+    <div id="forum-developer-page" class="page-container" aria-labelledby="forum-review-title">
+        <section class="card forum-shell forum-review-card">
+            <div class="forum-admin-heading">
+                <h3 id="forum-review-title">举报审核</h3>
+                <button id="forum-reports-refresh" type="button" aria-label="刷新举报" title="刷新举报" onclick="loadForumReports()">
+                    <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10a8 8 0 1 1 1 8M4 4v6h6" transform="translate(24 0) scale(-1 1)" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                </button>
+            </div>
+            <p id="forum-admin-status" role="status"></p>
+            <div id="forum-reports"></div>
+        </section>
     </div>
     <div id="forum-modal" class="forum-modal" hidden>
         <div class="forum-modal-card" role="dialog" aria-modal="true" aria-labelledby="forum-modal-title" tabindex="-1"><div class="forum-modal-heading"><h3 id="forum-modal-title"></h3><button type="button" aria-label="关闭" onclick="closeForumModal()">×</button></div><div id="forum-modal-content"></div></div>
     </div>
+    <dialog id="forum-report-notice" class="forum-modal-card" aria-labelledby="forum-report-notice-title" aria-describedby="forum-report-notice-text">
+        <div class="forum-modal-heading"><h3 id="forum-report-notice-title">通知</h3><button type="button" aria-label="关闭" autofocus>×</button></div>
+        <p id="forum-report-notice-text"></p>
+    </dialog>
 
     <div id="cube-appearance-modal" class="cube-appearance-overlay" hidden onclick="closeCubeAppearanceModal(event)">
         <div class="cube-appearance-card" role="dialog" aria-modal="true" aria-labelledby="cube-appearance-title">
@@ -741,16 +755,11 @@
     </div>
 
     <!-- 7. 巅峰月赛 排行榜页面 -->
-    <div id="monthly-ranking-page" class="page-container">
-        <div style="max-width: 650px; margin: 0 auto;">
-            <div class="page-header" style="padding: 0;">
-                <button onclick="goBack()">返回上一页</button>
-                <div>
-                    <h2 id="monthly-ranking-title" style="margin-bottom: 5px;">月赛排行榜</h2>
-                    <div id="monthly-ranking-date-range" class="monthly-date-range"></div>
-                </div>
-            </div>
-        </div>
+    <div id="monthly-ranking-page" class="page-container" aria-labelledby="monthly-ranking-title">
+        <header class="card page-intro-card">
+            <h2 id="monthly-ranking-title">月赛排行榜</h2>
+            <div id="monthly-ranking-date-range" class="monthly-date-range"></div>
+        </header>
         <section id="monthly-ranking-entry" class="card monthly-ranking-entry" aria-labelledby="monthly-ranking-entry-title" hidden>
             <div class="monthly-ranking-entry-header" onclick="toggleMonthlyRankingWeeks(event)">
                 <button id="monthly-ranking-entry-title" type="button" aria-expanded="false" aria-controls="monthly-ranking-weeks">
@@ -1676,12 +1685,12 @@
                 <!-- 核心修改：在这里加上了 class="pk-battle-inputs" -->
                 <div class="pk-battle-inputs" style="display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 15px;">
                     <div class="pk-input-wrapper" style="margin: 0; flex: 1;">
-                        <input type="text" id="pk-input-a" class="pk-input" placeholder="输入选手 A" autocomplete="off" style="width: 100%;">
+                        <input type="text" id="pk-input-a" class="pk-input settings-text-input" placeholder="输入选手 A" autocomplete="off" style="width: 100%;">
                         <div id="autocomplete-a" class="autocomplete-list"></div>
                     </div>
                     <div class="pk-vs" style="margin: 0; flex-shrink: 0; font-size: 20px;">VS</div>
                     <div class="pk-input-wrapper" style="margin: 0; flex: 1;">
-                        <input type="text" id="pk-input-b" class="pk-input" placeholder="输入选手 B" autocomplete="off" style="width: 100%;">
+                        <input type="text" id="pk-input-b" class="pk-input settings-text-input" placeholder="输入选手 B" autocomplete="off" style="width: 100%;">
                         <div id="autocomplete-b" class="autocomplete-list"></div>
                     </div>
                 </div>
@@ -1689,7 +1698,7 @@
             </div>
 
         </div>
-<section class="card player-directory"><form id="directory-filters" onsubmit="event.preventDefault();submitDirectorySearch()"><h3 id="directory-count">选手列表</h3><input id="directory-country" type="hidden" value="CN"><button type="button" class="directory-filter" id="directory-country-button" onclick="openDirectoryFilter('country')"><span>中国</span><span class="setting-chevron-wrap" aria-hidden="true"><svg class="setting-chevron" viewBox="0 0 20 20" width="16" height="16"><path d="m8 5 5 5-5 5"/></svg></span></button><input id="directory-gender" type="hidden" value=""><button type="button" class="directory-filter" id="directory-gender-button" onclick="openDirectoryFilter('gender')"><span>全部</span><span class="setting-chevron-wrap" aria-hidden="true"><svg class="setting-chevron" viewBox="0 0 20 20" width="16" height="16"><path d="m8 5 5 5-5 5"/></svg></span></button><div class="directory-name-pair"><input id="directory-name" placeholder="姓名或 WCA ID" aria-label="选手姓名或WCA ID"><span class="directory-vs">VS</span><input id="directory-name-b" placeholder="选手 B" aria-label="选手B"><div id="directory-autocomplete-a" class="autocomplete-list directory-pk-suggestions"></div><div id="directory-autocomplete-b" class="autocomplete-list directory-pk-suggestions"></div></div><button class="directory-search pk-cancel-btn" type="submit">搜索</button></form><div class="directory-table-wrap"><table><thead><tr><th>姓名</th><th>WCA ID</th><th>地区</th><th>性别</th></tr></thead><tbody id="directory-rows"></tbody></table></div><div class="directory-pages news-compact-pagination"></div></section>
+<section class="card player-directory"><form id="directory-filters" onsubmit="event.preventDefault();submitDirectorySearch()"><h3 id="directory-count">选手列表</h3><input id="directory-country" type="hidden" value="CN"><button type="button" class="directory-filter" id="directory-country-button" onclick="openDirectoryFilter('country')"><span>中国</span><span class="setting-chevron-wrap" aria-hidden="true"><svg class="setting-chevron" viewBox="0 0 20 20" width="16" height="16"><path d="m8 5 5 5-5 5"/></svg></span></button><input id="directory-gender" type="hidden" value=""><button type="button" class="directory-filter" id="directory-gender-button" onclick="openDirectoryFilter('gender')"><span>全部</span><span class="setting-chevron-wrap" aria-hidden="true"><svg class="setting-chevron" viewBox="0 0 20 20" width="16" height="16"><path d="m8 5 5 5-5 5"/></svg></span></button><div class="directory-name-pair"><input class="settings-text-input" id="directory-name" placeholder="姓名或 WCA ID" aria-label="选手姓名或WCA ID"><span class="directory-vs">VS</span><input class="settings-text-input" id="directory-name-b" placeholder="选手 B" aria-label="选手B"><div id="directory-autocomplete-a" class="autocomplete-list directory-pk-suggestions"></div><div id="directory-autocomplete-b" class="autocomplete-list directory-pk-suggestions"></div></div><button class="directory-search pk-cancel-btn" type="submit">搜索</button></form><div class="directory-table-wrap"><table><thead><tr><th>姓名</th><th>WCA ID</th><th>地区</th><th>性别</th></tr></thead><tbody id="directory-rows"></tbody></table></div><div class="directory-pages news-compact-pagination"></div></section>
     </div>
 
     <div id="cube-explorer-page" class="page-container">
@@ -2112,12 +2121,12 @@
     <script src="dc_timer_import.js?v=1.48.2"></script>
     <script src="my_home/my_home_feed.js?v=1.75.35"></script>
     <script src="timer_history_sort.js?v=1.85.0"></script>
-    <script src="timer_history_list.js?v=1.85.0"></script>
+    <script src="timer_history_list.js?v=1.94.0"></script>
     <script src="loading_status.js?v=shared-loading"></script>
-    <script src="main.js?v=1.91.0"></script>
+    <script src="main.js?v=1.94.0"></script>
     <script src="site_background.js?v=favorites-footer-contrast" defer></script>
-    <script src="forum.js?v=shared-loading"></script>
-    <script src="account.js?v=1.88.3"></script>
+    <script src="forum.js?v=1.95.0"></script>
+    <script src="account.js?v=1.95.0"></script>
     <script src="account_security_question.js?v=shared-loading"></script>
 
 <div id="timer-daily-overlay" class="timer-daily-overlay" role="dialog" aria-modal="true" aria-labelledby="timer-daily-title" hidden onclick="if(event.target===this)closeTimerDailyStats()"><div class="timer-chart-card timer-daily-card"><div class="timer-daily-heading"><h3 id="timer-daily-title">日常统计</h3><button type="button" aria-label="关闭日常统计" onclick="closeTimerDailyStats()">×</button></div><div class="timer-daily-tabs"><span class="timer-daily-thumb" aria-hidden="true"></span><button type="button" data-period="day" onclick="setTimerDailyPeriod('day')">日</button><button type="button" data-period="month" onclick="setTimerDailyPeriod('month')">月</button><button type="button" data-period="year" onclick="setTimerDailyPeriod('year')">年</button></div><div class="timer-daily-date"><button id="timer-daily-prev" type="button" aria-label="上一时间段" onclick="moveTimerDailyPeriod(-1)"><span aria-hidden="true">&lt;</span></button><span id="timer-daily-range"></span><button id="timer-daily-next" type="button" aria-label="下一时间段" onclick="moveTimerDailyPeriod(1)"><span aria-hidden="true">&gt;</span></button></div><div id="timer-daily-chart" class="timer-daily-chart"></div><div class="timer-daily-metrics"><div><span>还原次数</span><strong id="timer-daily-count">0/0</strong></div><div><span>平均</span><strong id="timer-daily-mean">N/A</strong></div><div><span>最快单次</span><strong id="timer-daily-best">-</strong></div><div><span>最慢单次</span><strong id="timer-daily-worst">-</strong></div></div></div></div>

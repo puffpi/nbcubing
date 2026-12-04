@@ -1,7 +1,7 @@
 (() => {
     'use strict';
 
-    const chunkSize = 64;
+    const scrollBuffer = 24;
     const entities = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' };
     const escape = value => String(value ?? '-').replace(/[&<>"]/g, character => entities[character]);
 
@@ -20,9 +20,6 @@
             cell('col-stat', record.stat2Str, record.isStat2Pb, 2) + '</div>';
     }
 
-    function chunk(rows, size) {
-        return `<div class="timer-history-chunk" style="--timer-history-rows:${size}">${rows}</div>`;
-    }
 
     window.createTimerHistoryList = (list, track, openRecord) => {
         const thumb = track.firstElementChild;
@@ -30,10 +27,15 @@
         let requested = null, displayed = null;
         let scrollRange = 0, thumbTravel = 0, rowHeight = 40;
         let drag = null, scrollFrame = 0;
-        let ordered = null, renderedStart = -1, renderedEnd = -1, hasSorted = false, sortFrame = 0;
+        let ordered = null, renderedStart = 0, renderedEnd = 0, viewportHeight = 0, sortFrame = 0;
+        const before = document.createElement('div');
+        const after = document.createElement('div');
+        const rows = document.createElement('div');
+        before.setAttribute('aria-hidden', 'true');
+        after.setAttribute('aria-hidden', 'true');
+        list.replaceChildren(before, rows, after);
         const sort = window.createTimerHistorySort(() => {
             if (!requested) return;
-            hasSorted = true;
             requested = { ...requested, mode: sort.mode };
             refreshAfterSorting();
         });
@@ -62,22 +64,38 @@
             });
         }
 
-        function renderSortedWindow(top = list.scrollTop) {
-            if (!ordered) return;
-            const first = Math.floor(top / rowHeight / chunkSize) * chunkSize;
-            const start = Math.max(0, first - chunkSize);
-            const end = Math.min(ordered.length, first + 2 * chunkSize +
-                Math.ceil(list.clientHeight / rowHeight / chunkSize) * chunkSize);
-            if (start === renderedStart && end === renderedEnd) return;
+        function rowMarkup(records, start, end) {
+            let markup = '';
+            for (let position = start; position < end; position++) {
+                const index = ordered ? ordered[position] : position;
+                markup += row(records[index], records.length - index);
+            }
+            return markup;
+        }
+
+        function renderWindow(top = list.scrollTop, reset = false) {
+            if (!displayed) return;
+            const { records } = displayed;
+            const first = Math.floor(top / rowHeight);
+            const last = Math.min(records.length, Math.ceil((top + viewportHeight) / rowHeight));
+            if (!reset && first >= renderedStart && last <= renderedEnd &&
+                (renderedStart === 0 || first - renderedStart >= scrollBuffer / 2) &&
+                (renderedEnd === records.length || renderedEnd - last >= scrollBuffer / 2)) return;
+
+            const start = Math.max(0, first - scrollBuffer);
+            const end = Math.min(records.length, last + scrollBuffer);
+            if (reset || start >= renderedEnd || end <= renderedStart) {
+                rows.innerHTML = rowMarkup(records, start, end);
+            } else {
+                for (let i = renderedStart; i < start; i++) rows.firstElementChild.remove();
+                for (let i = renderedEnd; i > end; i--) rows.lastElementChild.remove();
+                if (start < renderedStart) rows.insertAdjacentHTML('afterbegin', rowMarkup(records, start, renderedStart));
+                if (end > renderedEnd) rows.insertAdjacentHTML('beforeend', rowMarkup(records, renderedEnd, end));
+            }
+            before.style.height = (start * rowHeight) + 'px';
+            after.style.height = ((records.length - end) * rowHeight) + 'px';
             renderedStart = start;
             renderedEnd = end;
-            const { records } = displayed;
-            const rows = [];
-            for (let position = start; position < end; position++) {
-                const index = ordered[position];
-                rows.push(row(records[index], records.length - index));
-            }
-            list.innerHTML = chunk('', start) + rows.join('') + chunk('', ordered.length - end);
         }
 
         function moveThumb() {
@@ -86,9 +104,16 @@
             if (!track.hidden) thumb.style.transform = `translateY(${top / scrollRange * thumbTravel}px)`;
         }
 
+        function scrollTo(top) {
+            const target = Math.max(0, Math.min(scrollRange, top));
+            if (displayed === requested) renderWindow(target);
+            list.scrollTop = target;
+            moveThumb();
+        }
+
         function resizeScrollbar() {
-            const height = list.clientHeight;
-            scrollRange = Math.max(0, list.scrollHeight - height);
+            const height = viewportHeight;
+            scrollRange = Math.max(0, (displayed?.length ?? 0) * rowHeight - height);
             track.hidden = !height || scrollRange <= 1;
             track.setAttribute('aria-valuemax', String(Math.round(scrollRange)));
             if (!track.hidden) {
@@ -100,35 +125,26 @@
         }
 
         function refresh() {
-            if (sortFrame || !requested || !list.clientHeight) return;
-            rowHeight = parseFloat(getComputedStyle(list).getPropertyValue('--timer-history-row-height')) || 40;
-            if (displayed !== requested) {
+            if (sortFrame || !requested) return;
+            const height = list.clientHeight;
+            if (!height) return;
+
+            const nextRowHeight = parseFloat(getComputedStyle(list).getPropertyValue('--timer-history-row-height')) || 40;
+            const resized = viewportHeight !== height || rowHeight !== nextRowHeight;
+            const rowHeightChanged = rowHeight !== nextRowHeight;
+            const currentRow = list.scrollTop / rowHeight;
+            viewportHeight = height;
+            rowHeight = nextRowHeight;
+
+            if (displayed !== requested || resized) {
                 const { records, key, mode } = requested;
                 const sameView = displayed?.key === key && displayed.mode === mode;
-                const top = sameView ? Math.min(list.scrollTop, Math.max(0, records.length * rowHeight - list.clientHeight)) : 0;
+                const top = sameView ? Math.min(currentRow * rowHeight, Math.max(0, records.length * rowHeight - height)) : 0;
+                const dataChanged = displayed !== requested;
+                if (dataChanged) ordered = mode === 'default' ? null : sort.order(records);
                 displayed = requested;
-                if (mode !== 'default' || (hasSorted && records.length > 3 * chunkSize)) {
-                    ordered = mode === 'default' ? records.map((_, index) => index) : sort.order(records);
-                    renderedStart = renderedEnd = -1;
-                    renderSortedWindow(top);
-                } else {
-                    ordered = null;
-                    const blocks = [];
-                    let start = 0;
-                    let size = records.length % chunkSize || chunkSize;
-                    while (start < records.length) {
-                        const end = start + size;
-                        const rows = [];
-                        for (let index = start; index < end; index++) rows.push(row(records[index], records.length - index));
-                        blocks.push(chunk(rows.join(''), size));
-                        start = end;
-                        size = chunkSize;
-                    }
-                    list.innerHTML = blocks.join('');
-                }
-                list.scrollTop = top;
-            } else {
-                renderSortedWindow();
+                renderWindow(top, dataChanged || rowHeightChanged);
+                if (list.scrollTop !== top) list.scrollTop = top;
             }
             resizeScrollbar();
         }
@@ -138,35 +154,46 @@
             const groupChanged = key !== requested?.key;
             sort.setGroup(key);
             requested = { key, records, revision, length: records.length, mode: sort.mode };
-            if (sortFrame || (hasSorted && groupChanged)) {
+            if (sortFrame || (sort.mode !== 'default' && groupChanged)) {
                 refreshAfterSorting();
                 return;
             }
-            if (!ordered && sort.mode === 'default' && displayed?.mode === 'default' &&
-                displayed.key === key && displayed.records === records && displayed.revision === previousRevision &&
-                records.length === displayed.length + 1) {
-                const markup = row(records[0], records.length);
-                const size = records.length % chunkSize || chunkSize;
-                if (size === 1 || !list.firstElementChild) {
-                    list.insertAdjacentHTML('afterbegin', chunk(markup, 1));
+
+            if (previousRevision && sort.mode === 'default' && displayed?.key === key &&
+                displayed.mode === 'default' && displayed.records === records &&
+                displayed.revision === previousRevision && records.length === displayed.length + 1 &&
+                list.clientHeight === viewportHeight && viewportHeight > 0) {
+                const top = list.scrollTop;
+                renderedEnd++;
+                if (renderedStart === 0) {
+                    rows.insertAdjacentHTML('afterbegin', rowMarkup(records, 0, 1));
                 } else {
-                    list.firstElementChild.insertAdjacentHTML('afterbegin', markup);
-                    list.firstElementChild.style.setProperty('--timer-history-rows', size);
+                    renderedStart++;
+                    before.style.height = (renderedStart * rowHeight) + 'px';
                 }
                 displayed = requested;
-                if (list.clientHeight) resizeScrollbar();
+                // Keep an older solve in place when a new result arrives.
+                const target = top ? top + rowHeight : 0;
+                if (!target && renderedEnd > Math.ceil(viewportHeight / rowHeight) + scrollBuffer) {
+                    rows.lastElementChild.remove();
+                    renderedEnd--;
+                    after.style.height = ((records.length - renderedEnd) * rowHeight) + 'px';
+                }
+                list.scrollTop = target;
+                resizeScrollbar();
                 return;
             }
+
             refresh();
         }
 
         list.tabIndex = 0;
         list.setAttribute('aria-label', '成绩列表，可上下滚动');
         list.addEventListener('scroll', () => {
+            if (displayed === requested) renderWindow();
             if (scrollFrame) return;
             scrollFrame = requestAnimationFrame(() => {
                 scrollFrame = 0;
-                if (displayed === requested) renderSortedWindow();
                 moveThumb();
             });
         }, { passive: true });
@@ -183,7 +210,7 @@
             event.stopPropagation();
             if (event.target !== thumb) {
                 const offset = event.clientY - track.getBoundingClientRect().top - thumb.offsetHeight / 2;
-                list.scrollTop = offset / thumbTravel * scrollRange;
+                scrollTo(offset / thumbTravel * scrollRange);
             }
             drag = { id: event.pointerId, y: event.clientY, top: list.scrollTop };
             track.setPointerCapture(event.pointerId);
@@ -194,8 +221,7 @@
             if (drag?.id !== event.pointerId || !thumbTravel || track.hidden) return;
             event.preventDefault();
             event.stopPropagation();
-            list.scrollTop = drag.top + (event.clientY - drag.y) / thumbTravel * scrollRange;
-            moveThumb();
+            scrollTo(drag.top + (event.clientY - drag.y) / thumbTravel * scrollRange);
         });
         const endDrag = event => {
             if (drag?.id !== event.pointerId) return;
@@ -208,7 +234,7 @@
         track.addEventListener('wheel', event => {
             event.preventDefault();
             event.stopPropagation();
-            list.scrollTop += event.deltaY * (event.deltaMode === 1 ? rowHeight : event.deltaMode === 2 ? list.clientHeight : 1);
+            scrollTo(list.scrollTop + event.deltaY * (event.deltaMode === 1 ? rowHeight : event.deltaMode === 2 ? list.clientHeight : 1));
         }, { passive: false });
         track.addEventListener('keydown', event => {
             const delta = { ArrowDown: rowHeight, ArrowUp: -rowHeight, PageDown: list.clientHeight,
@@ -216,8 +242,7 @@
             if (delta === undefined && !['Home', 'End'].includes(event.key)) return;
             event.preventDefault();
             event.stopPropagation();
-            list.scrollTop = event.key === 'Home' ? 0 : event.key === 'End' ? scrollRange : list.scrollTop + delta;
-            moveThumb();
+            scrollTo(event.key === 'Home' ? 0 : event.key === 'End' ? scrollRange : list.scrollTop + delta);
         });
 
         if (typeof ResizeObserver === 'function') new ResizeObserver(refresh).observe(list);

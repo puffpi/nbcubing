@@ -108,7 +108,8 @@ function preloadTimerDiagram() {
 
 async function ensureHistoryData() {
     if (historyDataPromise) return historyDataPromise;
-    historyDataPromise = fetch('data/history_data.json?v=' + new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Shanghai' }))
+    historyDataPromise = fetch('data/history_data.json?v=' + new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Shanghai' }),
+        { signal: AbortSignal.timeout(12000) })
         .then(response => {
             if (!response.ok) throw new Error(`历史数据请求失败：HTTP ${response.status}`);
             return response.json();
@@ -176,7 +177,7 @@ let chineseCompetitionsPromise = null;
 
 function ensureChineseCompetitions() {
     if (chineseCompetitionsPromise) return chineseCompetitionsPromise;
-    chineseCompetitionsPromise = fetch('data/competitions_zh.json?v=3').then(async response => {
+    chineseCompetitionsPromise = fetch('data/competitions_zh.json?v=3', { signal: AbortSignal.timeout(8000) }).then(async response => {
         if (!response.ok) throw new Error(`赛事缓存请求失败：HTTP ${response.status}`);
         const competitions = await response.json();
         chineseCompsById = new Map(competitions.map(comp => [comp.id, comp]));
@@ -801,19 +802,27 @@ let formulaCaseRequest = 0;
 let formulaCategoryRequest = 0;
 let resumeFormulaCategory = null;
 
-const playerSourceTables = { 'ranking-page': 'table-body', 'records-page': 'records-tbody' };
+const tablePageBodies = {
+    'ranking-page': 'table-body',
+    'records-page': 'records-tbody',
+    'comps-page': 'all-comps-grid'
+};
+const tableScrollContainer = body => body.closest('.table-responsive, .competition-table-scroll');
 
 function navigateTo(pageId, isForward = false) {
     if (pageId !== 'monthly-timer-page' && requestMonthlyExit(() => navigateTo(pageId, isForward))) return;
     const currentPage = document.querySelector('.page-container.active');
     if (isForward && currentPage) {
         const entry = { id: currentPage.id, scrollY: window.scrollY };
-        if (pageId === 'person-page' && playerSourceTables[currentPage.id]) {
-            const body = document.getElementById(playerSourceTables[currentPage.id]);
+        const returningToList = currentPage.id === 'comps-page'
+            ? pageId === 'competition-detail-page'
+            : pageId === 'person-page' && tablePageBodies[currentPage.id];
+        if (returningToList) {
+            const body = document.getElementById(tablePageBodies[currentPage.id]);
             if (body.firstElementChild && !body.firstElementChild.classList.contains('table-status-row')) {
                 entry.tableView = {
                     firstRow: body.firstElementChild,
-                    scrollLeft: body.closest('.table-responsive').scrollLeft
+                    scrollLeft: tableScrollContainer(body).scrollLeft
                 };
             }
         }
@@ -849,11 +858,12 @@ function goBack() {
     if (historyStack.length > 0) {
         const prevState = historyStack.pop();
         const tableView = prevState.tableView;
-        const body = tableView && document.getElementById(playerSourceTables[prevState.id]);
-        const restoreTable = !!body && body.firstElementChild === tableView.firstRow;
+        const body = tableView && document.getElementById(tablePageBodies[prevState.id]);
+        const restoreTable = !!body && (body.firstElementChild === tableView.firstRow ||
+            (prevState.id === 'comps-page' && body.firstElementChild && !body.firstElementChild.classList.contains('table-status-row')));
         const tableReady = showPage(prevState.id, restoreTable);
         if (restoreTable) {
-            body.closest('.table-responsive').scrollLeft = tableView.scrollLeft;
+            tableScrollContainer(body).scrollLeft = tableView.scrollLeft;
         }
         window.scrollTo({ top: prevState.scrollY, left: 0, behavior: 'instant' });
         const restoredY = window.scrollY;
@@ -922,7 +932,7 @@ function showPage(pageId, restoreTable = false) {
     if (pageId !== 'timer-page') document.getElementById('timer-group-stats-popup').style.display = 'none';
     const previousPage = document.querySelector('.page-container.active');
     const enteringPage = previousPage?.id !== pageId;
-    if (enteringPage && previousPage?.id === 'comps-page') ++competitionListSequence;
+    if (enteringPage && previousPage?.id === 'comps-page' && pageId !== 'competition-detail-page') ++competitionListSequence;
     if (previousPage?.classList.contains('discovery-page') && previousPage.id !== pageId) window.Discovery?.leave();
     if (previousPage && previousPage.id !== pageId && (inlinePkState || pendingPkPlayerB)) cancelInlinePK();
     if (previousPage?.id === 'cube-explorer-page' && pageId !== previousPage.id) window.CubeExplorer?.leave();
@@ -941,12 +951,12 @@ function showPage(pageId, restoreTable = false) {
     }
     if (pageId !== 'timer-page' && typeof resetInspection === 'function') resetInspection();
     const page = document.getElementById(pageId);
-    const tableBodyId = playerSourceTables[pageId];
+    const tableBodyId = tablePageBodies[pageId];
     if (tableBodyId) {
         page.classList.toggle('table-view-restored', restoreTable);
         if (restoreTable) document.getElementById(tableBodyId).classList.remove('ranking-transition-in');
     }
-    const hasDeferredTable = Boolean(tableBodyId) || pageId === 'comps-page';
+    const hasDeferredTable = Boolean(tableBodyId);
     if (enteringPage || !hasDeferredTable) {
         document.querySelectorAll('.page-container.active').forEach(activePage => activePage.classList.remove('active'));
         void page.offsetWidth;
@@ -956,11 +966,11 @@ function showPage(pageId, restoreTable = false) {
     if (enteringPage && pageId === 'monthly-page' && previousPage?.id === 'monthly-ranking-page') {
         void renderMonthlyList();
     }
-    if (enteringPage && tableBodyId && !restoreTable) {
+    if (enteringPage && tableBodyId && pageId !== 'comps-page' && !restoreTable) {
         const render = pageId === 'ranking-page' ? updateRanking : generateRecords;
         return renderTableAfterEntry(page, tableBodyId, () => render(false));
     }
-    if (enteringPage && pageId === 'comps-page') {
+    if (enteringPage && pageId === 'comps-page' && !restoreTable) {
         document.getElementById('comps-list-status').textContent = '';
         page.querySelector('.pagination-controls').replaceChildren();
         return renderTableAfterEntry(page, 'all-comps-grid', renderCompsPage);
@@ -3970,6 +3980,9 @@ async function loadEditScramblePreview(record, puzzleEvent, unsupported, preview
     });
     try {
         await Promise.race([cancelledOrTimedOut, (async () => {
+            // Let the result and loading indicator paint before initializing the preview.
+            await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+            checkCurrent();
             await ensureTwistyPlayer();
             checkCurrent();
             await customElements.whenDefined('twisty-player');
@@ -5613,7 +5626,7 @@ function openChalSettingsModal(type) {
     } else if (type === 'winScore') {
         titleEl.innerText = '设置胜利得分';
         bodyEl.innerHTML = `
-            <input type="number" id="chal-input-winscore" class="chal-number-input" min="1" step="1" inputmode="numeric" aria-label="胜利得分" value="${chalWinScore}">`;
+            <input type="number" id="chal-input-winscore" class="chal-number-input settings-text-input" min="1" step="1" inputmode="numeric" aria-label="胜利得分" value="${chalWinScore}">`;
         confirmBtn.onclick = () => {
             let val = parseInt(document.getElementById('chal-input-winscore').value);
             if (!isNaN(val) && val > 0) chalWinScore = val;
@@ -5633,7 +5646,7 @@ function openChalSettingsModal(type) {
             </div>
             <div class="chal-handicap-amount">
                 <span>让</span>
-                <input type="number" id="chal-handicap-seconds" class="chal-number-input" min="0.01" max="120" step="0.01" value="${secondsValue}" inputmode="decimal" aria-label="让秒数">
+                <input type="number" id="chal-handicap-seconds" class="chal-number-input settings-text-input" min="0.01" max="120" step="0.01" value="${secondsValue}" inputmode="decimal" aria-label="让秒数">
                 <span>秒</span>
             </div>`;
         confirmBtn.onclick = () => {
@@ -5652,9 +5665,9 @@ function openChalSettingsModal(type) {
         titleEl.innerText = '手动调整比分';
         bodyEl.innerHTML = `
             <div class="chal-score-inputs">
-                <label>上屏玩家<input type="number" id="chal-input-top" class="chal-number-input" min="0" step="1" inputmode="numeric" value="${chalScoreTop}"></label>
+                <label>上屏玩家<input type="number" id="chal-input-top" class="chal-number-input settings-text-input" min="0" step="1" inputmode="numeric" value="${chalScoreTop}"></label>
                 <span aria-hidden="true">:</span>
-                <label>下屏玩家<input type="number" id="chal-input-bot" class="chal-number-input" min="0" step="1" inputmode="numeric" value="${chalScoreBottom}"></label>
+                <label>下屏玩家<input type="number" id="chal-input-bot" class="chal-number-input settings-text-input" min="0" step="1" inputmode="numeric" value="${chalScoreBottom}"></label>
             </div>`;
         confirmBtn.onclick = () => {
             let t = parseInt(document.getElementById('chal-input-top').value);
@@ -7741,9 +7754,7 @@ if (typeof window.hasHomeEngineInit === 'undefined') {
     window.originalInitData = initData;
     initData = async function() {
         await window.originalInitData();
-        if (isDataReady) {
-            initHomeData();
-        }
+        void initHomeData();
     };
 }
 
@@ -7772,14 +7783,22 @@ async function initHomeData() {
         }
     });
 
-    renderHomeRecords();
-    await ensureChineseCompetitions();
-    await fetchCompetitions();
-    // 首屏卡片已经可用后，再获取较大的历史文件并生成资讯。
-    ensureNewsTimeline().catch(error => {
-        console.warn('首页资讯加载失败', error);
-        document.getElementById('news-list').textContent = '资讯暂时无法读取，请稍后刷新';
-    });
+    const competitions = ensureChineseCompetitions().then(fetchCompetitions);
+    const newsList = document.getElementById('news-list');
+    let news;
+    if (isDataReady) {
+        renderHomeRecords();
+        news = ensureNewsTimeline().catch(error => {
+            console.warn('首页资讯加载失败', error);
+            newsList.textContent = '资讯暂时无法读取，请稍后刷新';
+        });
+    } else {
+        document.getElementById('mini-records-list').textContent = '纪录暂时无法读取，请稍后刷新';
+        newsList.textContent = '资讯暂时无法读取，请稍后刷新';
+    }
+    // Keep the first screen available and reveal the three data sections together.
+    await Promise.all([competitions, news]);
+    document.querySelector('#home-page .home-board').hidden = false;
 }
 
 // ---------------- 1. 赛事引擎 ----------------
@@ -7798,7 +7817,8 @@ async function fetchCompetitions() {
         if (!competitions.length) {
             const year = new Date().getFullYear();
             const responses = await Promise.allSettled([year, year + 1].map(y =>
-                fetch(`https://wca-api.cubing.com/competition/search?countryId=China&year=${y}&skip=0&take=100`)
+                fetch(`https://wca-api.cubing.com/competition/search?countryId=China&year=${y}&skip=0&take=100`,
+                    { signal: AbortSignal.timeout(8000) })
                     .then(response => response.ok ? response.json() : Promise.reject(new Error(`赛事接口 ${response.status}`)))
             ));
             competitions = responses.flatMap(result => result.status === 'fulfilled' ? result.value.data : [])
@@ -7830,8 +7850,7 @@ async function fetchCompetitions() {
             return;
         }
 
-        grid.innerHTML = '';
-        displayComps.forEach(comp => grid.appendChild(createCompCard(comp, false)));
+        grid.replaceChildren(...displayComps.map(comp => createCompCard(comp, false)));
 
     } catch (e) {
         grid.innerHTML = '<div style="color: #e63946; font-size: 14px;">赛事数据拉取失败，请检查网络连接</div>';
@@ -8246,10 +8265,17 @@ function renderCompetitionEventFilters(eventIds) {
     const add = (id, label) => {
         const button = document.createElement('button');
         button.type = 'button';
-        button.className = `competition-detail-event-filter${competitionPeopleEventFilter === id ? ' active' : ''}`;
+        button.className = 'records-event-tab';
+        button.classList.toggle('active', competitionPeopleEventFilter === id);
+        button.setAttribute('aria-pressed', String(competitionPeopleEventFilter === id));
         button.title = label;
         button.setAttribute('aria-label', label);
-        if (id) button.append(competitionEventIcon(id));
+        if (id) {
+            const icon = document.createElement('span');
+            icon.className = 'cubing-icon event-' + id;
+            icon.setAttribute('aria-hidden', 'true');
+            button.append(icon);
+        }
         else button.textContent = '全部';
         button.onclick = () => { competitionPeopleEventFilter = id; competitionPeopleSortType = competitionSingleRankEvents.has(id) ? 'single' : 'average'; loadCompetitionPeople(); };
         filter.appendChild(button);
@@ -8289,6 +8315,7 @@ function loadCompetitionPeople(wcif = activeCompetitionWcif) {
     count.className = 'competition-detail-people-count';
     const search = document.createElement('input');
     search.type = 'search';
+    search.className = 'settings-text-input';
     search.placeholder = '搜索选手姓名或 WCA ID';
     search.setAttribute('aria-label', '搜索参赛选手');
     search.value = previousSearch;
@@ -8490,11 +8517,12 @@ async function loadCompetitionListMetadata(comp){
 }
 let competitionHighlightedId = null;
 function paintCompetitionList(){
-    const grid=document.getElementById('all-comps-grid'),data=filteredCompetitionList();grid.replaceChildren();
+    const grid=document.getElementById('all-comps-grid'),data=filteredCompetitionList(),rows=document.createDocumentFragment();
     window.currentCompsPage=Math.min(window.currentCompsPage,Math.max(1,Math.ceil(data.length/window.COMPS_PER_PAGE)));
     const start=(window.currentCompsPage-1)*window.COMPS_PER_PAGE;
     for(const comp of data.slice(start,start+window.COMPS_PER_PAGE)){
         const row=document.createElement('tr');
+        row.dataset.competitionId = comp.id;
         row.classList.toggle('competition-row-highlight', comp.id === competitionHighlightedId);
         row.addEventListener('click', () => {
             if (!matchMedia('(hover: none)').matches) return;
@@ -8510,9 +8538,10 @@ function paintCompetitionList(){
                 const separator=document.createElement('span');separator.className='competition-list-date-separator';separator.textContent=' 至 ';
                 const end=document.createElement('time');end.textContent=comp.end_date;cell.append(separator,end);
             }
-        }else cell.textContent=value;row.append(cell);if(index===1){const statusCell=document.createElement('td'),badge=document.createElement('span'),status=competitionStatus(comp);badge.className=`comp-status-tag ${status.className}`;badge.textContent=status.text;statusCell.append(badge);row.append(statusCell);}});grid.append(row);
+        }else cell.textContent=value;row.append(cell);if(index===1){const statusCell=document.createElement('td'),badge=document.createElement('span'),status=competitionStatus(comp);badge.className=`comp-status-tag ${status.className}`;badge.textContent=status.text;statusCell.append(badge);row.append(statusCell);}});rows.append(row);
     }
-    if(!data.length){const row=grid.insertRow(),cell=row.insertCell();cell.colSpan=6;cell.textContent='没有符合条件的比赛。';cell.className='competition-empty';}
+    if(!data.length){const row=document.createElement('tr'),cell=row.insertCell();cell.colSpan=6;cell.textContent='没有符合条件的比赛。';cell.className='competition-empty';rows.append(row);}
+    grid.replaceChildren(rows);
     const pager=document.querySelector('#comps-page .pagination-controls');pager.classList.add('news-compact-pagination');pager.innerHTML=renderCompactPager(window.currentCompsPage,Math.max(1,Math.ceil(data.length/window.COMPS_PER_PAGE)),'goToCompsPage','openCompsPagePicker');
     return data;
 }
@@ -8542,12 +8571,26 @@ async function renderCompsPage(){
             catch { failed++; }
             finished++;
             if (sequence === competitionListSequence && finished % 8 === 0) {
-                showCount(paintCompetitionList().length, pending.length - finished);
+                showCount(data.length, pending.length - finished);
             }
         }
     }));
     if (sequence !== competitionListSequence) return;
-    showCount(paintCompetitionList().length);
+    const updated = filteredCompetitionList();
+    const rows = document.getElementById('all-comps-grid').rows;
+    const shown = updated.slice(start, start + window.COMPS_PER_PAGE);
+    if (filteringByEvent && (shown.length !== rows.length ||
+        shown.some((comp, index) => rows[index].dataset.competitionId !== comp.id))) {
+        paintCompetitionList();
+    } else {
+        shown.forEach((comp, index) => {
+            const venue = [comp.venue, comp.venueAddress].filter(Boolean).join(' · ');
+            const text = venue || (Array.isArray(comp.eventIds) ? '地点待公布' : '地点暂未读取');
+            const cell = rows[index].cells[5];
+            if (cell.textContent !== text) cell.textContent = text;
+        });
+    }
+    showCount(updated.length);
     if (failed) status.append(`；${failed} 场赛事资料暂时无法读取${filteringByEvent ? '，未纳入项目筛选' : ''}。`);
     if(failed){const retry=document.createElement('button');retry.type='button';retry.className='account-text-link';retry.textContent='重试';retry.onclick=()=>renderCompsPage();status.append(retry);}
 }
@@ -8586,11 +8629,10 @@ function goToNewsPage(page) {
 
 function renderNewsPage() {
     const list = document.getElementById('all-news-list');
-    list.innerHTML = '';
     const start = (window.currentNewsPage - 1) * window.NEWS_PER_PAGE;
     const end = start + window.NEWS_PER_PAGE;
     const pageData = window.allNewsData.slice(start, end);
-    pageData.forEach(news => list.appendChild(createNewsCard(news, true)));
+    list.replaceChildren(...pageData.map(news => createNewsCard(news, true)));
 
     const controlsWrap = document.querySelector('#news-page .pagination-controls');
     const total=Math.max(1,Math.ceil(window.allNewsData.length/window.NEWS_PER_PAGE)),current=window.currentNewsPage;
@@ -8657,9 +8699,9 @@ function buildNewsTimeline() {
     window.allNewsData.reverse();
 
     const list = document.getElementById('news-list');
-    list.innerHTML = '';
     const topNews = window.allNewsData.slice(0, 12);
-    topNews.forEach(news => list.appendChild(createNewsCard(news, false)));
+    if (topNews.length) list.replaceChildren(...topNews.map(news => createNewsCard(news, false)));
+    else list.textContent = '暂无资讯';
 }
 
 function createNewsCard(news, isFullPage) {
@@ -9052,8 +9094,8 @@ function openNewsPagePicker(kind='news'){
 }
 function openSharedPagePicker(total,current,onJump){
  let dialog=document.getElementById('news-page-picker');
- if(!dialog){dialog=document.createElement('dialog');dialog.id='news-page-picker';dialog.className='news-page-picker';document.body.append(dialog);}
- dialog.innerHTML='<div class="news-picker-heading"><h3>前往页码</h3><button type="button" aria-label="关闭">×</button></div><form><label for="news-page-input">输入页码（1–'+total+'）</label><div class="news-picker-input"><input id="news-page-input" type="number" min="1" max="'+total+'" step="1" required value="'+current+'"><button class="btn" type="submit">前往</button></div></form><div class="news-picker-pages" aria-label="快捷页码"></div>';
+ if(!dialog){dialog=document.createElement('dialog');dialog.id='news-page-picker';dialog.className='news-page-picker';dialog.setAttribute('aria-labelledby','news-picker-title');document.body.append(dialog);}
+ dialog.innerHTML='<div class="news-picker-heading"><h3 id="news-picker-title">前往页码</h3><button type="button" aria-label="关闭">×</button></div><form><label for="news-page-input">输入页码（1–'+total+'）</label><div class="news-picker-input"><input id="news-page-input" class="settings-text-input" type="number" inputmode="numeric" min="1" max="'+total+'" step="1" required value="'+current+'"><button class="btn" type="submit">前往</button></div></form><div class="news-picker-pages" aria-label="快捷页码"></div>';
  dialog.querySelector('.news-picker-heading button').onclick=()=>dialog.close();
  const jump=n=>{dialog.close();onJump(n);};
  dialog.querySelector('form').onsubmit=e=>{e.preventDefault();const input=dialog.querySelector('input');if(input.reportValidity())jump(Number(input.value));};
@@ -9368,7 +9410,7 @@ function openDirectoryFilter(type){
  document.getElementById('directory-gender-menu')?.remove();
  const dialog=document.createElement('div');dialog.id='directory-filter-dialog';dialog.setAttribute('role','region');document.getElementById('directory-filters').append(dialog);dialog.close=()=>dialog.remove();
  dialog.replaceChildren();const list=document.createElement('div');list.className='directory-filter-options';
- const regions=[['Asia','亚洲'],['Europe','欧洲'],['Africa','非洲'],['North America','北美洲'],['South America','南美洲'],['Oceania','大洋洲'],['Antarctica','南极洲']];const options=type==='gender'?[['','全部'],['m','男'],['f','女']]:[['','世界'],...regions.map(([k,v])=>['@'+k,v]),...directoryCountries.filter(r=>/^[A-Z]{2}$/.test(r[0])&&!/^Multiple Countries/i.test(r[1])).slice().sort((a,b)=>a[1].localeCompare(b[1],'en')).map(r=>[r[0],getCountryName(r[0])===r[0]?(new Intl.DisplayNames(['zh-CN'],{type:'region'}).of(r[0])||r[1]):getCountryName(r[0])])];for(const [index,[value,label]] of options.entries()){if(type==='country'&&(index===1||index===8)){const divider=document.createElement('hr');list.append(divider);}const button=document.createElement('button');button.type='button';button.textContent=label;button.classList.toggle('active',document.getElementById('directory-'+type).value===value);button.onclick=()=>{document.getElementById('directory-'+type).value=value;document.getElementById('directory-'+type+'-button').querySelector('span').textContent=label;dialog.close();};list.append(button);}if(type==='country'){const search=document.createElement('input');search.type='search';search.placeholder='输入地区';search.className='directory-region-search';search.setAttribute('aria-label','输入地区');const applySearch=()=>{const query=search.value.trim().toLowerCase();for(const button of list.querySelectorAll('button'))button.hidden=!button.textContent.toLowerCase().includes(query);for(const line of list.querySelectorAll('hr'))line.hidden=!!query;};const form=document.createElement('div');form.className='directory-region-form';search.addEventListener('keydown',e=>{if(e.key==='Enter')e.preventDefault();});search.addEventListener('input',applySearch);form.append(search);dialog.append(form);}dialog.append(list);const anchor=document.getElementById('directory-country-button').getBoundingClientRect(),parent=document.getElementById('directory-filters').getBoundingClientRect();dialog.style.left=(anchor.left-parent.left)+'px';dialog.style.width=anchor.width+'px';dialog.style.top=(anchor.bottom-parent.top+6)+'px';dialog.style.maxHeight=Math.max(160,innerHeight-anchor.bottom-20)+'px';
+ const regions=[['Asia','亚洲'],['Europe','欧洲'],['Africa','非洲'],['North America','北美洲'],['South America','南美洲'],['Oceania','大洋洲'],['Antarctica','南极洲']];const options=type==='gender'?[['','全部'],['m','男'],['f','女']]:[['','世界'],...regions.map(([k,v])=>['@'+k,v]),...directoryCountries.filter(r=>/^[A-Z]{2}$/.test(r[0])&&!/^Multiple Countries/i.test(r[1])).slice().sort((a,b)=>a[1].localeCompare(b[1],'en')).map(r=>[r[0],getCountryName(r[0])===r[0]?(new Intl.DisplayNames(['zh-CN'],{type:'region'}).of(r[0])||r[1]):getCountryName(r[0])])];for(const [index,[value,label]] of options.entries()){if(type==='country'&&(index===1||index===8)){const divider=document.createElement('hr');list.append(divider);}const button=document.createElement('button');button.type='button';button.textContent=label;button.classList.toggle('active',document.getElementById('directory-'+type).value===value);button.onclick=()=>{document.getElementById('directory-'+type).value=value;document.getElementById('directory-'+type+'-button').querySelector('span').textContent=label;dialog.close();};list.append(button);}if(type==='country'){const search=document.createElement('input');search.type='search';search.placeholder='输入地区';search.className='directory-region-search settings-text-input';search.setAttribute('aria-label','输入地区');const applySearch=()=>{const query=search.value.trim().toLowerCase();for(const button of list.querySelectorAll('button'))button.hidden=!button.textContent.toLowerCase().includes(query);for(const line of list.querySelectorAll('hr'))line.hidden=!!query;};const form=document.createElement('div');form.className='directory-region-form';search.addEventListener('keydown',e=>{if(e.key==='Enter')e.preventDefault();});search.addEventListener('input',applySearch);form.append(search);dialog.append(form);}dialog.append(list);const anchor=document.getElementById('directory-country-button').getBoundingClientRect(),parent=document.getElementById('directory-filters').getBoundingClientRect();dialog.style.left=(anchor.left-parent.left)+'px';dialog.style.width=anchor.width+'px';dialog.style.top=(anchor.bottom-parent.top+6)+'px';dialog.style.maxHeight=Math.max(160,innerHeight-anchor.bottom-20)+'px';
 }
 
 let directoryPK=false;
@@ -9427,7 +9469,8 @@ document.addEventListener('pointerdown',e=>{if(!e.target.closest('#directory-fil
 // Track every open/close transition so both halves of the turn remain clockwise.
 const directoryArrowState={country:{open:false,turn:90},gender:{open:false,turn:90}};
 function syncDirectoryArrows(){for(const type of ['country','gender']){const state=directoryArrowState[type],open=!!document.getElementById(type==='country'?'directory-filter-dialog':'directory-gender-menu'),button=document.getElementById('directory-'+type+'-button');if(!button)continue;if(open!==state.open){state.turn+=180;state.open=open;}button.setAttribute('aria-expanded',String(open));button.querySelector('.setting-chevron').style.transform='rotate('+state.turn+'deg)';}}
-new MutationObserver(syncDirectoryArrows).observe(document.body,{childList:true,subtree:true});syncDirectoryArrows();
+new MutationObserver(syncDirectoryArrows).observe(document.getElementById('directory-filters'), { childList: true });
+syncDirectoryArrows();
 
 function setInlinePickerOpen(trigger, open) {
     const menu = trigger.nextElementSibling;

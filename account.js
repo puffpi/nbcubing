@@ -101,6 +101,12 @@ async function refreshAccountOnce(revision) {
     forumUser=user || null;
     forumAdmin=false;
     showAccountIdentity();
+    if (user && !user.is_anonymous) void client.rpc('is_forum_admin').then(admin => {
+        if (sequence !== accountRefreshSequence || revision !== accountIdentityRevision) return;
+        forumAdmin = admin.data === true;
+        syncForumDeveloperEntry(!admin.error && !forumAdmin);
+        if (accountProfile) accountEl('account-profile-title').textContent = accountWelcome();
+    }).catch(error => console.warn('账号权限检查暂不可用', error));
     if (profile) {
         const range = getMonthlyLeaderboardRange(getCurrentMonthKey());
         const result = await client.from('account_monthly_entries').select('*').gte('created_at',range.start).lt('created_at',range.end).order('created_at',{ascending:false});
@@ -132,10 +138,6 @@ async function refreshAccountOnce(revision) {
         localStorage.removeItem('forumGuestName');
     }
     renderMonthlyRankingEntry();
-    if(user)void client.rpc('is_forum_admin').then(admin=>{
-        if(sequence!==accountRefreshSequence)return;forumAdmin=admin.data===true;
-        if(accountProfile)accountEl('account-profile-title').textContent=accountWelcome();
-    }).catch(error=>console.warn('账号权限检查暂不可用',error));
     return profile;
 }
 async function accountRequest(action,fields,{proofToken, deferSession = false} = {}) {
@@ -773,9 +775,10 @@ async function continueAccountSignIn(target) {
         await initMonthly();
         if (target.eventId) await openMonthlyEntry(target.eventId,target.eventName);
     } else if (target?.page === 'forum') {
-        if (target.topicId && !forumTopics.some(topic=>topic.id===target.topicId)) await loadForumTopics();
+        const visibleTopics = target.topicId ? await loadForumTopics() : [];
+        if (target !== accountPageDestination || !accountEl('account-page').classList.contains('active')) return;
         openForum();
-        if (target.topicId) {
+        if (visibleTopics?.some(topic => topic.id === target.topicId)) {
             openForumTopic(target.topicId);
             accountEl('forum-comment-body').value = target.draft || '';
         }
