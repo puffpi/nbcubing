@@ -489,6 +489,10 @@ table tbody .table-status-row td {
     font-size: 14px;
 }
 .table-status:has(.spinner) { color:var(--text-main); font-size:14px; }
+:is(#ranking-page, #records-page, #pk-result-page, #comps-page) .table-status { color: var(--text-main); }
+.autocomplete-item.autocomplete-status { justify-content: center; color: var(--text-muted); }
+#autocomplete-home .autocomplete-status { color: var(--text-main); }
+#records-tbody td[colspan], #search-page .autocomplete-list { --text-muted: var(--text-main); }
 #monthly-page-loading[hidden],.monthly-entry-loading[hidden]{display:none;}
 .monthly-date-range{font-size:14px;color:var(--text-muted);font-weight:normal;font-family:SFMono-Regular,Consolas,monospace;}
 .monthly-entry-card{position:relative;box-sizing:border-box;width:min(352px,calc(100% - 32px));margin:0;padding:16px;text-align:center;}
@@ -1503,7 +1507,7 @@ table tbody .table-status-row td {
 /* 数字字形取自 NB Challenge 比分的七段矩形。 */
 @font-face {
     font-family: 'NB Seven Segment';
-    src: url('fonts/nb-seven-segment.woff2?v=1.81.0') format('woff2');
+    src: url('fonts/nb-seven-segment.woff2?v=1.97.0') format('woff2');
     font-weight: 700;
     font-display: swap;
     unicode-range: U+002E, U+0030-003A;
@@ -3791,7 +3795,7 @@ body:has(#person-page.active) #person-back-top { display: flex; }
 :is(#forum-page, #forum-topic-page, #forum-developer-page, #forum-modal) { --text-muted: var(--text-main); }
 .forum-topic-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; }
 .forum-topic-card { display: flex; flex-direction: column; gap: 12px; text-align: left; border: 1px solid var(--border-color); background: #fff; color: var(--text-main); border-radius: 18px; padding: 24px; cursor: pointer; box-shadow: 0 8px 24px rgba(45, 62, 84, .04); }
-.forum-topic-card:hover { border-color: #8cb5ed; transform: translateY(-2px); }
+.forum-topic-card:hover { border-color: #8cb5ed; }
 #forum-topic-tag { align-self: flex-start; }
 .forum-topic-card strong { font-size: 19px; }
 .forum-topic-card small { font-size: 14px; line-height: 1.7; color: var(--text-muted); }
@@ -3949,7 +3953,10 @@ body:has(#forum-developer-page.active) #forum-modal button:is(:hover, :active) {
     padding-block: calc((var(--forum-composer-field-height) - var(--forum-composer-line-height)) / 2 - var(--forum-composer-border));
     resize: vertical; overflow-y: auto;
 }
-#forum-topic-page { padding-bottom: max(180px, var(--forum-composer-space, 180px)) !important; }
+#forum-topic-page {
+    --forum-composer-lift: max(var(--forum-keyboard-offset, 0px), var(--nb-forum-ime-bottom, 0px));
+    padding-bottom: calc(max(180px, var(--forum-composer-space, 180px)) + var(--forum-composer-lift)) !important;
+}
 .competition-detail-person { cursor: default; }
 .competition-detail-person-name { justify-self: start; width: max-content; max-width: 100%; }
 @media (max-width: 700px) {
@@ -4295,7 +4302,7 @@ body:has(#forum-developer-page.active) #forum-modal button:is(:hover, :active) {
 .forum-comment { border:1px solid var(--border-color); border-radius:12px; padding:12px 16px; margin:8px 0; background:#fff; }
 .forum-comment-reply { border:1px solid var(--border-color); margin-left:24px; padding-left:16px; background:#f8fafc; }
 .forum-comment-names { display:inline-flex; align-items:center; flex-wrap:wrap; gap:8px; }
-.forum-reply-arrow { font-size:12px; color:#8fa2bb; }
+.forum-reply-arrow { flex: 0 0 10px; height: 12px; background: #8fa2bb; clip-path: polygon(0 0, 100% 50%, 0 100%); }
 @media(max-width:700px){.forum-topic-detail{padding:20px !important;}.forum-comments-card{padding:12px !important;}.forum-comment-reply{margin-left:16px;}.forum-topic-detail h3{margin-left:0;}}
 #account-page { margin-left:auto; margin-right:auto; box-sizing:border-box; }
 #account-page > .page-header { display:none; }
@@ -4531,7 +4538,7 @@ body:has(#forum-developer-page.active) #forum-modal button:is(:hover, :active) {
 #home-page.home-modern .modern-home-features,#home-page.home-modern .home-board{display:contents;}
 #home-page.home-modern .modern-feature{position:relative;isolation:isolate;display:flex;flex-direction:column;align-items:flex-start;justify-content:flex-start;width:100%;height:100%;min-width:0;box-sizing:border-box;padding:26px;text-align:left;border:1px solid var(--modern-rim);border-radius:20px;background:var(--modern-surface);color:var(--modern-ink);box-shadow:var(--modern-shadow);overflow:hidden;font:inherit;cursor:pointer;backdrop-filter:blur(22px) saturate(125%);-webkit-backdrop-filter:blur(22px) saturate(125%);transition:transform .23s cubic-bezier(.2,.7,.3,1),box-shadow .23s;}
 
-#home-page.home-modern .modern-feature:hover{transform:translateY(-3px);box-shadow:0 16px 30px -18px #294e7666,0 2px 4px #294e760a;}
+#home-page.home-modern .modern-feature:hover{box-shadow:0 16px 30px -18px #294e7666,0 2px 4px #294e760a;}
 #home-page.home-modern .modern-feature:active{transform:translateY(-1px);}
 #home-page.home-modern .modern-kicker{position:relative;z-index:1;display:block;font-size:22px;font-weight:650;line-height:1.4;color:var(--modern-ink);letter-spacing:.1px;margin-top:6px;}
 #home-page.home-modern .modern-eyebrow{position:relative;z-index:1;display:block;color:var(--modern-muted);font-size:9px;font-weight:650;line-height:1.5;letter-spacing:1.7px;}
@@ -5346,7 +5353,7 @@ body:has(#forum-developer-page.active) #forum-modal button:is(:hover, :active) {
 #forum-comments-status{color:var(--text-muted);font-size:13px;line-height:1.7;margin:18px 0;text-align:center;}
 #forum-comments-status:empty{display:none;}
 #forum-comments-status:has(> .loading-text) { display:grid; place-items:center; min-height:80px; pointer-events:none; }
-#forum-comment-form{--forum-keyboard-offset:0px;transform:translate3d(-50%,calc(-1 * var(--forum-keyboard-offset)),0);}
+#forum-comment-form { transform: translate3d(-50%, calc(-1 * var(--forum-composer-lift)), 0); }
 .timer-daily-tabs[data-period=day]{--daily-index:0;}
 .timer-daily-tabs[data-period=month]{--daily-index:1;}
 .timer-daily-tabs[data-period=year]{--daily-index:2;}
@@ -6193,7 +6200,9 @@ html[data-theme] #pk-result-page thead th {
     from { top: 10px; }
     to { top: 0; }
 }
-:is(#ranking-page, #records-page, #comps-page).active.table-view-restored { animation: none; }
+:is(#ranking-page, #records-page, #comps-page).active.table-view-restored,
+#forum-page.active.forum-list-restored { animation: none; }
+html:has(#forum-page.active) { overflow-anchor: none; }
 @media (prefers-reduced-motion: reduce) {
     .page-container.active { animation: none !important; }
     :is(#table-body, #records-tbody).ranking-transition-in tr { animation: none; }

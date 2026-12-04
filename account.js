@@ -37,6 +37,11 @@ async function accountClient() {
         accountAuthClient = client;
         client.auth.onAuthStateChange((event,session) => {
             if(event!=='INITIAL_SESSION')accountIdentityRevision++;
+            if (event === 'SIGNED_OUT' && accountProfile) clearAccountDevice();
+            if (session?.user && session.user.id !== forumUser?.id) {
+                forumAdmin = false;
+                syncForumDeveloperEntry(true);
+            }
             setTimeout(async () => {
                 try { await refreshAccount(); } catch { /* explicit actions show errors */ }
             },0);
@@ -87,6 +92,8 @@ async function refreshAccountOnce(revision) {
         profile=result.data;
     }
     if(sequence!==accountRefreshSequence || revision!==accountIdentityRevision)return accountProfile;
+    const sameForumUser = Boolean(user && !user.is_anonymous && user.id === forumUser?.id);
+    if (!sameForumUser) forumAdmin = false;
     accountProfile=profile;
     saveAccountDeviceProfile(profile);
     if (profile?.user_id !== readMonthlyOffline().owner) {
@@ -99,12 +106,15 @@ async function refreshAccountOnce(revision) {
         } catch (error) { console.warn('月赛离线身份保存失败',error); }
     }
     forumUser=user || null;
-    forumAdmin=false;
     showAccountIdentity();
     if (user && !user.is_anonymous) void client.rpc('is_forum_admin').then(admin => {
         if (sequence !== accountRefreshSequence || revision !== accountIdentityRevision) return;
+        if (admin.error) {
+            console.warn('账号权限检查暂不可用', admin.error);
+            return;
+        }
         forumAdmin = admin.data === true;
-        syncForumDeveloperEntry(!admin.error && !forumAdmin);
+        syncForumDeveloperEntry(!forumAdmin);
         if (accountProfile) accountEl('account-profile-title').textContent = accountWelcome();
     }).catch(error => console.warn('账号权限检查暂不可用', error));
     if (profile) {

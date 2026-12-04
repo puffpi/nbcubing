@@ -1,5 +1,6 @@
 /* Forum is loaded only when visited; all permissions are enforced in Supabase. */
 let forumTopics = [], activeForumTopic = null, forumReplyTarget = null;
+let forumTopicListOwner, forumTopicListAdmin = false;
 let forumChannel = null, forumChannelKey = '', forumReloadTimer = null;
 let forumLoadSequence = 0, forumListSequence = 0, forumUser = null, forumAdmin = false;
 let forumAuthPromise = null, forumModalReturnFocus = null, forumModalBusy = false, forumReportSequence = 0;
@@ -59,7 +60,7 @@ function forumCommentOrder(comments, hidden = new Set()) {
     for (const c of unique.values()) if (!visited.has(String(c.id))) walk(c, 0, false);
     return result;
 }
-function forumPageChanged(pageId) {
+function forumPageChanged(pageId, previousPageId) {
     ++forumLoadSequence; ++forumListSequence; ++forumReportSequence;
     clearTimeout(forumReloadTimer);
     if (forumChannel && forumClient) { forumClient.removeChannel(forumChannel); forumChannel = null; forumChannelKey = ''; }
@@ -70,9 +71,9 @@ function forumPageChanged(pageId) {
     }
     scheduleForumComposerViewport();
     if (pageId === 'forum-page') {
-        // A fresh query applies the signed-in account's current visibility rules.
-        forumEl('forum-topics').replaceChildren();
-        showLoadingStatus(forumEl('forum-list-status'), '正在加载话题…');
+        resetForumTopicsForUser(forumUser?.id ?? null);
+        forumEl('forum-page').classList.toggle('forum-list-restored',
+            previousPageId === 'forum-topic-page' && forumTopicListOwner !== undefined);
         setTimeout(loadForumTopics, 0);
     }
     if (pageId === 'forum-topic-page' && activeForumTopic) setTimeout(loadForumComments, 0);
@@ -89,10 +90,29 @@ async function forumSubscribe(key, tables, reload) {
     });
     forumChannel.subscribe();
 }
+function resetForumTopicsForUser(owner) {
+    if (forumTopicListOwner === undefined || forumTopicListOwner === owner) return false;
+    forumTopicListOwner = undefined;
+    forumTopics = [];
+    forumEl('forum-topics').replaceChildren();
+    return true;
+}
 function renderForumTopics() {
+    const list = forumEl('forum-topics');
+    const scrollY = window.scrollY;
+    const anchors = scrollY > 0 && forumEl('forum-page').classList.contains('active')
+        ? Array.from(list.children, card => {
+            const {top, bottom} = card.getBoundingClientRect();
+            return {id: card.dataset.topicId, top, bottom};
+        }) : [];
+    const navBottom = document.querySelector('.global-nav-header')?.getBoundingClientRect().bottom ?? 0;
+    const firstVisible = anchors.findIndex(anchor => anchor.bottom > navBottom + 24);
+    const rendered = new Map();
     const fragment = document.createDocumentFragment();
     for (const topic of forumTopics) {
         const button = forumNode('article', 'forum-topic-card'); button.tabIndex=0;button.setAttribute('role','link');button.setAttribute('aria-label',topic.title);
+        button.dataset.topicId = String(topic.id);
+        rendered.set(button.dataset.topicId, button);
         const heading=forumNode('div','forum-topic-card-heading');
         const tags = forumNode('div', 'forum-tags');
         for (const tag of topic.tags || [topic.tag]) if (tag) tags.append(forumNode('span', 'forum-tag', tag));
@@ -101,23 +121,62 @@ function renderForumTopics() {
         button.onkeydown=e=>{if(e.target===button && ['Enter',' '].includes(e.key)){e.preventDefault();openForumTopic(topic.id);}};
         button.addEventListener('click', () => openForumTopic(topic.id)); fragment.append(button);
     }
-    forumEl('forum-topics').replaceChildren(fragment);
+    list.replaceChildren(fragment);
+    if (firstVisible === -1) return;
+    // If the anchor was deleted, keep the next surviving topic in place.
+    const survives = anchor => rendered.has(anchor.id);
+    const surviving = anchors.slice(firstVisible).find(survives) ?? anchors.slice(0, firstVisible).reverse().find(survives);
+    if (surviving) {
+        const shift = rendered.get(surviving.id).getBoundingClientRect().top - surviving.top;
+        if (shift) window.scrollTo({top: window.scrollY + shift, behavior: 'instant'});
+    } else {
+        window.scrollTo({top: scrollY, behavior: 'instant'});
+    }
 }
 function openForum() { navigateTo('forum-page', true); }
 async function loadForumTopics() {
+    if (!forumEl('forum-page').classList.contains('active')) return;
     const sequence = ++forumListSequence;
-    showLoadingStatus(forumEl('forum-list-status'), '正在加载话题…');
+    const startingOwner = forumUser?.id ?? null;
+    const status = forumEl('forum-list-status');
+    if (forumTopicListOwner === undefined) showLoadingStatus(status, '正在加载话题…');
     try {
         const client = await ensureForumClient();
-        const session=await client.auth.getSession();forumUser=session.data?.session?.user || null;
-        const admin=await client.rpc('is_forum_admin');forumAdmin=admin.data===true;
+        const session = await client.auth.getSession();
+        if (session.error) throw session.error;
+        if (sequence !== forumListSequence) return;
+        const user = session.data?.session?.user || null;
+        const owner = user?.id ?? null;
+        if (resetForumTopicsForUser(owner)) showLoadingStatus(status, '正在加载话题…');
+        const admin = await client.rpc('is_forum_admin');
+        if (sequence !== forumListSequence) return;
         const { data, error } = await client.from('forum_topics').select('id,tags,title,body,nickname,created_at,author_id').is('deleted_at',null).order('created_at', { ascending: false }).limit(100);
         if (sequence !== forumListSequence) return;
         if (error) throw error;
-        forumTopics = data || []; renderForumTopics(); forumEl('forum-list-status').textContent = '';
+        const currentOwner = forumUser?.id ?? null;
+        if (currentOwner !== startingOwner && currentOwner !== owner) {
+            void loadForumTopics();
+            return;
+        }
+        forumAdmin = admin.error ? (forumUser?.id === user?.id && forumAdmin) : admin.data === true;
+        forumUser = user;
+        const topics = data || [];
+        const changed = forumTopicListOwner !== owner || forumTopicListAdmin !== forumAdmin ||
+            JSON.stringify(forumTopics) !== JSON.stringify(topics);
+        forumTopicListOwner = owner;
+        forumTopicListAdmin = forumAdmin;
+        status.textContent = '';
+        if (changed) {
+            forumTopics = topics;
+            renderForumTopics();
+        }
         await forumSubscribe('topics', ['forum_topics'], loadForumTopics);
-        return data || [];
-    } catch (error) { if (sequence === forumListSequence) forumEl('forum-list-status').textContent = forumError(error); }
+        return topics;
+    } catch (error) {
+        if (sequence !== forumListSequence) return;
+        const message = forumError(error);
+        if (forumTopicListOwner === undefined) status.textContent = message;
+    }
 }
 function openForumTopic(topicId) {
     const topic = forumTopics.find(t => t.id === topicId); if (!topic) return;
@@ -181,7 +240,7 @@ function renderForumComments(comments, likes, readRevision = forumLikeRevision) 
         row.onkeydown = e => { if (e.target === row && ['Enter',' '].includes(e.key)) { e.preventDefault(); setForumReplyTarget(c); } };
         const head = forumNode('div', 'forum-comment-head');
         const names=forumNode('strong','forum-comment-names',c.nickname);
-        if(c.reply_to_nickname){const arrow=forumNode('span','forum-reply-arrow','▶');arrow.setAttribute('aria-label','回复');names.append(arrow,forumNode('span','',c.reply_to_nickname));}
+        if(c.reply_to_nickname){const arrow=forumNode('span','forum-reply-arrow');arrow.setAttribute('role','img');arrow.setAttribute('aria-label','回复');names.append(arrow,forumNode('span','',c.reply_to_nickname));}
         head.append(names, forumNode('time', '', new Date(c.created_at).toLocaleString('zh-CN')));
         const actions = forumNode('div', 'forum-comment-actions'), stat = counts.get(String(c.id));
         const like = forumAction('<path d="M12 20S3 14.5 3 8.8C3 4.2 8.5 2.7 12 7c3.5-4.3 9-2.8 9 1.8C21 14.5 12 20 12 20Z"/>', stat?.liked ? '取消点赞' : '点赞', b => likeForumComment(c.id,b));
@@ -211,8 +270,14 @@ async function loadForumComments() {
     else status.textContent = '';
     try {
         const client = await ensureForumClient();
-        const session = await client.auth.getSession(); forumUser = session.data?.session?.user || null;
-        const admin=await client.rpc('is_forum_admin');forumAdmin=admin.data===true;
+        const session = await client.auth.getSession();
+        if (session.error) throw session.error;
+        if (sequence !== forumLoadSequence) return;
+        const user = session.data?.session?.user || null;
+        const admin = await client.rpc('is_forum_admin');
+        if (sequence !== forumLoadSequence) return;
+        forumAdmin = admin.error ? (forumUser?.id === user?.id && forumAdmin) : admin.data === true;
+        forumUser = user;
         const stats = await client.rpc('forum_like_stats', { p_topic: topicId }); if (stats.error) throw stats.error;
         const comments = []; let cursor = 0;
         while (true) {
@@ -399,7 +464,6 @@ function confirmForumContentDelete(target, kind, after) {
             if (error) throw error;
             if (topic) {
                 forumTopics = forumTopics.filter(item => item.id !== target.id);
-                renderForumTopics();
             } else if (forumReplyTarget?.id === target.id) {
                 clearForumReplyTarget();
             }
@@ -410,6 +474,7 @@ function confirmForumContentDelete(target, kind, after) {
                 clearForumReplyTarget();
                 goBack();
             }
+            if (topic) renderForumTopics();
             void (after || (topic ? loadForumTopics : loadForumComments))();
         } catch (error) {
             status.textContent = forumError(error);
@@ -485,7 +550,13 @@ function syncForumDeveloperEntry(accessRevoked = false) {
         goBack();
     }
 }
-window.addEventListener('account-identity-changed', () => syncForumDeveloperEntry());
+window.addEventListener('account-identity-changed', () => {
+    syncForumDeveloperEntry();
+    if (resetForumTopicsForUser(forumUser?.id ?? null)) {
+        ++forumListSequence;
+        if (forumEl('forum-page').classList.contains('active')) void loadForumTopics();
+    }
+});
 
 async function openForumDeveloper(button) {
     if (!forumDeveloperProfileMatches() || !forumAdmin) return;
@@ -617,12 +688,14 @@ function scheduleForumComposerViewport(){
     forumViewportFrame=requestAnimationFrame(()=>{forumViewportFrame=0;updateForumComposerViewport();});
 }
 function updateForumComposerViewport(){
-    const viewport=window.visualViewport,form=forumEl('forum-comment-form');
-    const mobile=window.innerWidth<=700,active=forumEl('forum-topic-page').classList.contains('active');
+    const viewport = window.visualViewport;
+    const page = forumEl('forum-topic-page');
+    const touch = matchMedia('(any-pointer: coarse)').matches || navigator.maxTouchPoints > 0;
     // Layout-resizing Android keyboards need no extra lift; on iOS/overlay
     // keyboards the visual viewport reveals the actual unobscured bottom.
-    const offset=mobile&&active&&viewport&&Math.abs(viewport.scale-1)<.05?Math.max(0,window.innerHeight-viewport.height-viewport.offsetTop):0;
-    form.style.setProperty('--forum-keyboard-offset',Math.round(offset)+'px');
+    const offset = touch && page.classList.contains('active') && viewport && Math.abs(viewport.scale - 1) < .05
+        ? Math.max(0, document.documentElement.clientHeight - viewport.height - viewport.offsetTop) : 0;
+    page.style.setProperty('--forum-keyboard-offset', Math.round(offset) + 'px');
     resizeForumComposer();
 }
 window.addEventListener('resize',scheduleForumComposerViewport);

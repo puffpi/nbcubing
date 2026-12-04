@@ -422,13 +422,13 @@ function setupAutocomplete(inputId, dropdownId, onSelectCallback, enabled = () =
             dropdown.style.display = 'none';
             return;
         }
-        dropdown.innerHTML = '<div class="autocomplete-item" style="justify-content:center; color:var(--text-muted);">正在全球搜索...</div>';
+        dropdown.innerHTML = '<div class="autocomplete-item autocomplete-status" role="status">正在全球搜索...</div>';
         dropdown.style.display = 'block';
 
         const results = await fetchAutocomplete(val);
         if (request !== revision || !enabled() || input.value.trim() !== val) return;
         if (results.length === 0) {
-            dropdown.innerHTML = '<div class="autocomplete-item" style="justify-content:center; color:var(--text-muted);">未找到匹配的选手</div>';
+            dropdown.innerHTML = '<div class="autocomplete-item autocomplete-status" role="status">未找到匹配的选手</div>';
             return;
         }
 
@@ -942,7 +942,7 @@ function showPage(pageId, restoreTable = false) {
         challengeTouches.clear();
         cancelChallengePreparation();
     }
-    if (typeof forumPageChanged === 'function') forumPageChanged(pageId);
+    if (typeof forumPageChanged === 'function') forumPageChanged(pageId, previousPage?.id);
     if (pageId !== 'competition-detail-page') {
         if (competitionCountdownTimer) clearInterval(competitionCountdownTimer);
         if (competitionAvailabilityTimer) clearInterval(competitionAvailabilityTimer);
@@ -6982,7 +6982,7 @@ async function openMonthlyRanking(evId, cnName, monthKey = getCurrentMonthKey())
     let finalEntries = Object.values(userMap);
 
     if (finalEntries.length === 0) {
-        list.innerHTML = '<div style="padding: 40px 20px; text-align: center; color: var(--text-muted); font-size: 15px;">暂无成绩</div>';
+        list.innerHTML = '<div style="padding: 40px 20px; text-align: center; color: var(--text-main); font-size: 15px;">暂无成绩</div>';
         return;
     }
 

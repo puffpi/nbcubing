@@ -1,6 +1,6 @@
 {
-    "versionCode":  61,
-    "versionName":  "1.95.0",
+    "versionCode":  62,
+    "versionName":  "1.97.2",
     "apkUrl":  "https://www.pgyer.com/cubespace-android",
-    "notes":  "优化 NB Timer 长成绩列表和赛事返回，更新论坛举报审核及同账号跨设备隐藏，退出和更新提示改用毛玻璃卡片。"
+    "notes":  "论坛回复框跟随键盘，返回列表保留浏览位置。收紧 NB Timer 数码管段间距，加深提示文字，修复开发者入口闪烁和退出、更新弹窗初次显示跳变。"
 }
