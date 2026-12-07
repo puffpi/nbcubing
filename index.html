@@ -18,7 +18,7 @@
     <link rel="dns-prefetch" href="//aizchgrmejdqwpvpxxui.supabase.co">
     <title>CUBE SPACE</title>
     <link rel="stylesheet" href="https://cdn.cubing.net/v0/css/@cubing/icons/css" media="print" onload="this.media='all'">
-    <link rel="stylesheet" href="style.css?v=1.98.0">
+    <link rel="stylesheet" href="style.css?v=1.99.0">
     <link rel="stylesheet" href="cube_explorer.css?v=1.90.0">
     <link rel="stylesheet" href="formulas/formula_pages.css?v=shared-loading">
     <link rel="stylesheet" href="analysis.css?v=1.94.0">
@@ -537,7 +537,7 @@
             </div>
             <div class="ios-setting-group custom-ui-group">
                 <span>版本号</span>
-                <span style="font-size: 14px; color: var(--text-muted); font-weight: 600;">1.98.0</span>
+                <span style="font-size: 14px; color: var(--text-muted); font-weight: 600;">1.99.0</span>
             </div>
             <div class="ios-setting-group custom-ui-group" style="margin-bottom:0"><span>作者</span><span style="font-size:14px;color:var(--text-muted);font-weight:600">b站@泡芙老师k3</span></div>
         </div>
@@ -1313,6 +1313,7 @@
 <div class="ios-setting-group custom-ui-group"><span>语速</span><div class="ui-control-right ui-slider-wrapper" id="inspection-voice-rate-control"><span id="inspection-voice-rate-value">1.0×</span><input type="range" id="inspection-voice-rate" aria-label="观察语音语速" min="0.5" max="2" step="0.1" value="1" oninput="setInspectionVoiceRate(this.value)"></div></div>
                     <div class="ios-setting-group custom-ui-group"><span>计时器显示方式</span><div class="ui-control-right" onclick="openNbTimingModal('display')"><span id="nb-display-mode-label">实时</span><span class="setting-chevron-wrap" aria-hidden="true"><svg class="setting-chevron" viewBox="0 0 20 20" width="16" height="16" aria-hidden="true"><path d="m8 5 5 5-5 5"/></svg></span></div></div>
                     <div class="ios-setting-group custom-ui-group"><span>计时器精确度</span><div class="ui-control-right" onclick="openNbTimingModal('precision')"><span id="nb-precision-label">0.01 秒</span><span class="setting-chevron-wrap" aria-hidden="true"><svg class="setting-chevron" viewBox="0 0 20 20" width="16" height="16" aria-hidden="true"><path d="m8 5 5 5-5 5"/></svg></span></div></div>
+                    <div class="ios-setting-group custom-ui-group"><span>启动延时</span><div class="ui-control-right ui-slider-wrapper"><span id="nb-start-delay-value">0.35 秒</span><input id="nb-start-delay" type="range" min="0" max="1" step="0.05" value="0.35" aria-label="启动延时" aria-valuetext="0.35 秒" oninput="setNbStartDelay(this.value)"></div></div>
                     <div class="ios-setting-group custom-ui-group"><span>产生成绩通过</span><button type="button" class="ui-control-right" aria-haspopup="dialog" onclick="openNbTimingModal('source')"><span id="nb-timer-source-label">计时器</span><span class="setting-chevron-wrap" aria-hidden="true"><svg class="setting-chevron" viewBox="0 0 20 20" width="16" height="16" aria-hidden="true"><path d="m8 5 5 5-5 5"/></svg></span></button></div>
 
                     <!-- 核心新增：界面设置模块 -->
@@ -2099,10 +2100,10 @@
     <script src="timer_history_sort.js?v=1.85.0"></script>
     <script src="timer_history_list.js?v=1.94.0"></script>
     <script src="loading_status.js?v=shared-loading"></script>
-    <script src="main.js?v=1.98.0"></script>
+    <script src="main.js?v=1.99.0"></script>
     <script src="site_background.js?v=favorites-footer-contrast" defer></script>
-    <script src="forum.js?v=1.98.0"></script>
-    <script src="account.js?v=1.98.0"></script>
+    <script src="forum.js?v=1.99.0"></script>
+    <script src="account.js?v=1.99.0"></script>
     <script src="account_security_question.js?v=shared-loading"></script>
 
 <div id="timer-daily-overlay" class="timer-daily-overlay" role="dialog" aria-modal="true" aria-labelledby="timer-daily-title" hidden onclick="if(event.target===this)closeTimerDailyStats()"><div class="timer-chart-card timer-daily-card"><div class="timer-daily-heading"><h3 id="timer-daily-title">日常统计</h3><button type="button" aria-label="关闭日常统计" onclick="closeTimerDailyStats()">×</button></div><div class="timer-daily-tabs"><span class="timer-daily-thumb" aria-hidden="true"></span><button type="button" data-period="day" onclick="setTimerDailyPeriod('day')">日</button><button type="button" data-period="month" onclick="setTimerDailyPeriod('month')">月</button><button type="button" data-period="year" onclick="setTimerDailyPeriod('year')">年</button></div><div class="timer-daily-date"><button id="timer-daily-prev" type="button" aria-label="上一时间段" onclick="moveTimerDailyPeriod(-1)"><span aria-hidden="true">&lt;</span></button><span id="timer-daily-range"></span><button id="timer-daily-next" type="button" aria-label="下一时间段" onclick="moveTimerDailyPeriod(1)"><span aria-hidden="true">&gt;</span></button></div><div id="timer-daily-chart" class="timer-daily-chart"></div><div class="timer-daily-metrics"><div><span>还原次数</span><strong id="timer-daily-count">0/0</strong></div><div><span>平均</span><strong id="timer-daily-mean">N/A</strong></div><div><span>最快单次</span><strong id="timer-daily-best">-</strong></div><div><span>最慢单次</span><strong id="timer-daily-worst">-</strong></div></div></div></div>

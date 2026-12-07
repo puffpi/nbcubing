@@ -265,6 +265,7 @@ let uiSettings = {
     inspectionVoice: false,
     nbDisplayMode: 'realtime',
     nbPrecision: 2,
+    nbStartDelayMs: 350,
     colorSingle: '#f59e0b',
     colorAvg: '#f59e0b',
     username: '', // 新增用户名储存
@@ -2528,7 +2529,7 @@ let pendingInspectionKey = null;
 let touchWasIdle = false;
 let inspectionVoiceTimers = [];
 let inspectionFromBluetooth = false;
-let timerHoldStarted = null;
+let timerHoldReadyAt = null;
 
 // Input can wait behind rendering or other tasks. Use its creation timestamp,
 // on the same monotonic clock as performance.now(), rather than handler latency.
@@ -2539,29 +2540,37 @@ function nbTimerInputStamp(input, now = performance.now()) {
     return stamp >= 0 && stamp <= now ? stamp : now;
 }
 
+function getNbStartDelayMs() {
+    const value = uiSettings.nbStartDelayMs;
+    return Number.isInteger(value) && value >= 0 && value <= 1000 && value % 50 === 0 ? value : 350;
+}
+
 function beginNbTimerHold(event, inspection = false) {
-    timerHoldStarted = nbTimerInputStamp(event);
+    timerHoldReadyAt = nbTimerInputStamp(event) + getNbStartDelayMs();
     timerState = inspection ? 'WAITING_INSPECTION' : 'WAITING';
     const display = document.getElementById('timer-display');
     if (inspection) setInspectionColor('inspection-holding');
     else display.classList.add('waiting');
     clearTimeout(timerHoldTimeout);
-    timerHoldTimeout = setTimeout(() => {
+    const markReady = () => {
         if (timerState !== (inspection ? 'WAITING_INSPECTION' : 'WAITING')) return;
         timerState = inspection ? 'READY_INSPECTION' : 'READY';
         if (inspection) setInspectionColor('inspection-ready');
         else { display.classList.remove('waiting'); display.classList.add('ready'); }
-    }, Math.max(0, 350 - (performance.now() - timerHoldStarted)));
+    };
+    const remaining = timerHoldReadyAt - performance.now();
+    if (remaining <= 0) markReady();
+    else timerHoldTimeout = setTimeout(markReady, remaining);
 }
 
 function resolveNbTimerHold(event) {
-    if (timerHoldStarted === null) return;
+    if (timerHoldReadyAt === null) return;
     const inspection = ['WAITING_INSPECTION', 'READY_INSPECTION'].includes(timerState);
     if (!inspection && !['WAITING', 'READY'].includes(timerState)) return;
-    const ready = nbTimerInputStamp(event) - timerHoldStarted >= 350;
+    const ready = nbTimerInputStamp(event) >= timerHoldReadyAt;
     clearTimeout(timerHoldTimeout);
     timerState = inspection ? (ready ? 'READY_INSPECTION' : 'WAITING_INSPECTION') : (ready ? 'READY' : 'WAITING');
-    timerHoldStarted = null;
+    timerHoldReadyAt = null;
 }
 
 function setInspectionColor(state) {
@@ -2673,7 +2682,7 @@ function finishInspection(stamp = performance.now()) {
 
 function resetInspection() {
     clearTimeout(timerHoldTimeout);
-    timerHoldStarted = null;
+    timerHoldReadyAt = null;
     cancelAnimationFrame(inspectionFrameId);
     inspectionFromBluetooth = false;
     inspectionVoiceTimers.forEach(clearTimeout);
@@ -4972,7 +4981,7 @@ document.addEventListener('keydown', (e) => {
     }
     if (document.getElementById('timer-sort-dialog').open) return;
     if (['timer-import-modal', 'timer-export-modal', 'timer-db-result-modal'].some(id => document.getElementById(id)?.style.display === 'flex')) return;
-    if (e.target.closest?.('#timer-history-list, #timer-history-scrollbar, #font-size-slider, #scramble-size-slider')) return;
+    if (e.target.closest?.('#timer-history-list, #timer-history-scrollbar, #font-size-slider, #scramble-size-slider, #nb-start-delay')) return;
     if (currentTimerMode === 'smart') return;
     if (!timerScrambleReady && timerState === 'IDLE' && e.code !== 'ArrowRight') return;
 
@@ -5160,7 +5169,7 @@ document.getElementById('timer-tab-main').addEventListener('touchmove', (e) => {
         // 判定发生滑动，立即中断长按状态并恢复原色
         if (nbSwipeAction && !hardwareTiming) {
             clearTimeout(timerHoldTimeout);
-            timerHoldStarted = null;
+            timerHoldReadyAt = null;
             if (timerState === 'WAITING_INSPECTION' || timerState === 'READY_INSPECTION') timerState = 'OBSERVING';
             else if (!touchWasIdle) timerState = 'IDLE';
             touchWasIdle = false;
@@ -5192,7 +5201,7 @@ document.addEventListener('touchend', (e) => {
     if (!isTimerArea) {
         if (timerState === 'WAITING' || timerState === 'READY' || timerState === 'WAITING_INSPECTION' || timerState === 'READY_INSPECTION') {
             clearTimeout(timerHoldTimeout);
-            timerHoldStarted = null;
+            timerHoldReadyAt = null;
             timerState = uiSettings.inspection ? 'OBSERVING' : 'IDLE';
             document.getElementById('timer-display').classList.remove('waiting', 'ready');
         }
@@ -5256,7 +5265,7 @@ document.addEventListener('touchcancel', (e) => {
     nbHardwareSwipeTouch = null;
     if (nbTimerSource() !== 'timer') return;
     clearTimeout(timerHoldTimeout);
-    timerHoldStarted = null;
+    timerHoldReadyAt = null;
     if (touchWasIdle) {
         touchWasIdle = false;
         setInspectionColor('');
@@ -5274,6 +5283,7 @@ document.addEventListener('touchcancel', (e) => {
 // 手机端专属：巅峰月赛滑动防误触与卡片触发
 // =======================================================
 let monthlyTimerTouchId = null;
+let monthlyHoldReadyAt = null;
 
 function monthlyTimingAvailable() {
     return document.getElementById('monthly-timer-page').classList.contains('active')
@@ -5282,22 +5292,38 @@ function monthlyTimingAvailable() {
         && document.getElementById('monthly-exit-modal').style.display !== 'flex';
 }
 
-function beginMonthlyHold() {
+function beginMonthlyHold(event) {
+    monthlyHoldReadyAt = nbTimerInputStamp(event) + getNbStartDelayMs();
     const display = document.getElementById('monthly-timer-display');
     monthlyTimerState = 'WAITING';
     display.classList.add('waiting');
-    monthlyHoldTimeout = setTimeout(() => {
+    const markReady = () => {
         if (monthlyTimerState !== 'WAITING') return;
         monthlyTimerState = 'READY';
         display.classList.replace('waiting', 'ready');
-    }, 350);
+    };
+    const remaining = monthlyHoldReadyAt - performance.now();
+    if (remaining <= 0) markReady();
+    else monthlyHoldTimeout = setTimeout(markReady, remaining);
 }
 
 function cancelMonthlyHold() {
     if (monthlyTimerState !== 'WAITING' && monthlyTimerState !== 'READY') return;
     clearTimeout(monthlyHoldTimeout);
+    monthlyHoldReadyAt = null;
     monthlyTimerState = 'IDLE';
     document.getElementById('monthly-timer-display').classList.remove('waiting', 'ready');
+}
+
+function releaseMonthlyHold(event) {
+    if (monthlyTimerState !== 'WAITING' && monthlyTimerState !== 'READY') return;
+    const releasedAt = nbTimerInputStamp(event);
+    const ready = monthlyHoldReadyAt !== null && releasedAt >= monthlyHoldReadyAt;
+    cancelMonthlyHold();
+    if (ready && monthlyTimingAvailable()) {
+        if (event.cancelable) event.preventDefault();
+        startMonthlyTimer(releasedAt);
+    }
 }
 
 const monthlyTimingSurface = document.getElementById('monthly-timer-main-area');
@@ -5308,7 +5334,7 @@ monthlyTimingSurface.addEventListener('touchstart', (e) => {
         stopMonthlyTimer();
     } else if (monthlyTimerState === 'IDLE') {
         monthlyTimerTouchId = e.changedTouches[0].identifier;
-        beginMonthlyHold();
+        beginMonthlyHold(e);
     }
 }, { passive: false });
 
@@ -5324,10 +5350,7 @@ monthlyTimingSurface.addEventListener('touchmove', (e) => {
 document.addEventListener('touchend', (e) => {
     if (!isMonthlyTimingTouch(e)) return;
     monthlyTimerTouchId = null;
-    if (monthlyTimingAvailable() && monthlyTimerState === 'READY') {
-        if (e.cancelable) e.preventDefault();
-        startMonthlyTimer();
-    } else cancelMonthlyHold();
+    releaseMonthlyHold(e);
 }, { passive: false });
 
 document.addEventListener('touchcancel', (e) => {
@@ -6163,6 +6186,7 @@ function applyUiSettings() {
     const optionalEmail = document.getElementById('setting-email');
     if (optionalEmail) optionalEmail.value = uiSettings.optionalEmail || '';
     syncInspectionVoiceRate();
+    syncNbStartDelay();
     applyTimerBackground();syncTimerFontColor();
     for(const key of ['promptAction','inspection','inspectionVoice']){const input=document.getElementById('nb-toggle-'+key);if(input)input.checked=!!uiSettings[key];}
     const profileLayoutLabel=document.getElementById('person-layout-label');if(profileLayoutLabel)profileLayoutLabel.textContent=({classic:'经典',card:'卡片',dense:'密集'})[uiSettings.personLayout||'dense'];
@@ -7295,13 +7319,13 @@ async function renderMonthlyScramble(attemptIndex, savedScrambles = null) {
 }
 
 // ---------------- 计时与判定逻辑 ----------------
-function startMonthlyTimer() {
+function startMonthlyTimer(stamp = performance.now()) {
     if (!monthlyScrambleReady) { monthlyTimerState = 'IDLE'; return; }
     monthlyTimerState = 'RUNNING';
     document.getElementById('monthly-manual-toggle').disabled = true;
     const display = document.getElementById('monthly-timer-display');
     display.classList.remove('ready');
-    monthlyStartTime = performance.now();
+    monthlyStartTime = stamp;
 
     function update() {
         if (monthlyTimerState !== 'RUNNING') return;
@@ -7509,7 +7533,7 @@ document.addEventListener('keydown', (e) => {
     if (!monthlyTimingAvailable() || e.target.closest?.('#monthly-manual-toggle')) return;
     if (monthlyTimerState === 'IDLE' && e.code === 'Space') {
         e.preventDefault();
-        if (!e.repeat) beginMonthlyHold();
+        if (!e.repeat) beginMonthlyHold(e);
     } else if (monthlyTimerState === 'RUNNING') {
         e.preventDefault();
         stopMonthlyTimer();
@@ -7519,8 +7543,7 @@ document.addEventListener('keydown', (e) => {
 document.addEventListener('keyup', (e) => {
     if (e.code !== 'Space' || monthlyTimerTouchId !== null) return;
     if (!document.getElementById('monthly-timer-page').classList.contains('active')) return;
-    if (monthlyTimingAvailable() && monthlyTimerState === 'READY') startMonthlyTimer();
-    else cancelMonthlyHold();
+    releaseMonthlyHold(e);
 });
 
 // ================= NB Timer 手动成绩输入引擎 =================
@@ -9222,6 +9245,20 @@ document.querySelectorAll('#sidebar-view-settings input[type=range]').forEach(in
     input.addEventListener('touchcancel', () => { gesture = null; });
     input.addEventListener('pointerdown', event => { if (event.pointerType === 'touch') event.preventDefault(); });
 });
+
+function syncNbStartDelay() {
+    const seconds = (getNbStartDelayMs() / 1000).toFixed(2);
+    const input = document.getElementById('nb-start-delay');
+    input.value = seconds;
+    input.setAttribute('aria-valuetext', seconds + ' 秒');
+    document.getElementById('nb-start-delay-value').textContent = seconds + ' 秒';
+}
+
+function setNbStartDelay(value) {
+    uiSettings.nbStartDelayMs = Math.round(Number(value) * 1000);
+    syncNbStartDelay();
+    queueTimerOptionSave();
+}
 
 function getInspectionVoiceRate(){const value=Number(uiSettings.inspectionVoiceRate);return Number.isFinite(value)&&value>=0.5&&value<=2?value:1;}
 function syncInspectionVoiceRate(){const rate=getInspectionVoiceRate(),input=document.getElementById('inspection-voice-rate'),label=document.getElementById('inspection-voice-rate-value');if(input)input.value=rate;if(label)label.textContent=rate.toFixed(1)+'×';}

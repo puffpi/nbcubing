@@ -1,6 +1,6 @@
 {
-    "versionCode":  64,
-    "versionName":  "1.98.0",
-    "apkUrl":  "https://www.pgyer.com/cubespace-android",
-    "notes":  "统一半透明蓝灰按钮配色，更新 NB Timer 的毛玻璃背景和练习切换底座，清理旧返回入口及旧 PK 表单。"
+  "versionCode": 65,
+  "versionName": "1.99.0",
+  "apkUrl": "https://www.pgyer.com/cubespace-android",
+  "notes": "NB Timer 新增启动延时设置，默认 0.35 秒，可在 0.00 至 1.00 秒之间每 0.05 秒调节，巅峰月赛同步采用该设置。"
 }
