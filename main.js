@@ -878,6 +878,12 @@ function goBack() {
     }
 }
 
+function goBackFromTimer() {
+    if (timerState !== 'IDLE') return;
+    if (currentTimerMode === 'smart' && ['INSPECTION', 'SOLVING'].includes(timerSmartAttempt.phase)) return;
+    goBack();
+}
+
 const enteringTables = new Map();
 
 function showTableStatus(body, message = '载入中...', loading = true) {
@@ -2735,6 +2741,7 @@ function addNbTimerSolve(record, key = getTimerHistoryKey()) {
             ?.catch(error => console.warn('饲料入账失败', error));
     }
     (timerHistoryData[key] ??= []).unshift(record);
+    window.NbTimerGoal?.record(key);
 }
 
 function syncTimerPracticeControls() {
@@ -3602,6 +3609,7 @@ function calculateTimerRecordStats(records, index, best) {
     }
 }
 function recalculateSessionStats(reuse=false) {
+    window.NbTimerGoal?.render();
     const key = getTimerHistoryKey(), records = timerHistoryData[key] || [];
     const settings = `${key}/${stat1.type}/${stat1.count}/${stat2.type}/${stat2.count}/${uiSettings.nbPrecision}`;
     const previous = timerSessionStatsCache.get(records);
@@ -4446,8 +4454,6 @@ function openTimerEventPopup() {
 
     const popup = document.getElementById('timer-event-popup');
     popup.classList.remove('popup-fade-out');
-    const header=document.querySelector('body > .global-nav-header');
-    popup.style.setProperty('--timer-picker-top',Math.max(0,header?.getBoundingClientRect().bottom||0)+'px');
     popup.style.display = 'flex';
     popup.querySelector('#timer-event-grid button.active')?.focus({ preventScroll: true });
 }
@@ -4981,7 +4987,7 @@ document.addEventListener('keydown', (e) => {
     }
     if (document.getElementById('timer-sort-dialog').open) return;
     if (['timer-import-modal', 'timer-export-modal', 'timer-db-result-modal'].some(id => document.getElementById(id)?.style.display === 'flex')) return;
-    if (e.target.closest?.('#timer-history-list, #timer-history-scrollbar, #font-size-slider, #scramble-size-slider, #nb-start-delay')) return;
+    if (e.target.closest?.('#timer-history-list, #timer-history-scrollbar, #font-size-slider, #scramble-size-slider, #nb-start-delay, .timer-bottom-back')) return;
     if (currentTimerMode === 'smart') return;
     if (!timerScrambleReady && timerState === 'IDLE' && e.code !== 'ArrowRight') return;
 
@@ -5050,7 +5056,7 @@ document.addEventListener('keyup', (e) => {
     if (document.getElementById('timer-group-stats-popup').style.display === 'flex') return;
     if (document.getElementById('timer-sort-dialog').open) return;
     if (['timer-import-modal', 'timer-export-modal', 'timer-db-result-modal'].some(id => document.getElementById(id)?.style.display === 'flex')) return;
-    if (e.target.closest?.('#timer-history-list, #timer-history-scrollbar')) return;
+    if (e.target.closest?.('#timer-history-list, #timer-history-scrollbar, .timer-bottom-back')) return;
     if (currentTimerMode === 'smart' || nbTimerSource() !== 'timer') return;
     if (!timerScrambleReady && timerState === 'IDLE') return;
     if (uiSettings.inspection && timerState === 'IDLE' && pendingInspectionKey === 'Space' && e.code === 'Space') {
@@ -6221,9 +6227,11 @@ function applyUiSettings() {
     let fontObj = fontOptions.find(f => f.id === uiSettings.font) || fontOptions[0];
     const isSevenSegment = fontObj.id === 'sevenSegment';
     document.documentElement.style.setProperty('--timer-font', isSevenSegment ? fontOptions[0].family : fontObj.family);
-    const timerDisplayStyle = document.getElementById('timer-display')?.style;
-    if (isSevenSegment) timerDisplayStyle?.setProperty('--timer-font', fontObj.family);
-    else timerDisplayStyle?.removeProperty('--timer-font');
+    for (const id of ['timer-display', 'monthly-timer-display']) {
+        const style = document.getElementById(id)?.style;
+        if (isSevenSegment) style?.setProperty('--timer-font', fontObj.family);
+        else style?.removeProperty('--timer-font');
+    }
 
     let fontNameEl = document.getElementById('current-font-name');
     if (fontNameEl) fontNameEl.innerText = fontObj.name;
@@ -6399,37 +6407,43 @@ function closeFontModal(e) {
     document.getElementById('font-select-modal').style.display = 'none';
 }
 
-function syncTimerFontSizeControls() {
-    const page = document.getElementById('timer-page');
-    const defaultTimerSize = parseFloat(getComputedStyle(page).getPropertyValue('--nb-timer-default-font-size'));
-    const legacyTimerScale = Number(uiSettings.fontSize);
-    const legacyTimerBase = Math.min(timerTouchLayout.matches ? 85 : 95, Math.max(60, innerWidth * 0.2));
-    const timerSize = Number.isFinite(uiSettings.fontSizePx) ? uiSettings.fontSizePx
-        : legacyTimerScale > 0 && legacyTimerScale !== 100 ? legacyTimerBase * legacyTimerScale / 100 : defaultTimerSize;
-    const controls = [
-        ['--nb-timer-font-size', 'font-size', Math.min(120, Math.max(60, timerSize)), 60, 120],
-        ['--nb-scramble-font-size', 'scramble-size', uiSettings.scrambleSizePx, 12, 30]
-    ];
-    for (const [property, id, pixels, min, max] of controls) {
+function syncTimerFontSizeControls(setting) {
+    const settings = setting === 'fontSizePx' || setting === 'scrambleSizePx' ? [setting] : ['fontSizePx', 'scrambleSizePx'];
+    for (const key of settings) {
+        const timer = key === 'fontSizePx';
+        const property = timer ? '--nb-timer-font-size' : '--nb-scramble-font-size';
+        const id = timer ? 'font-size' : 'scramble-size';
+        const min = timer ? 60 : 12;
+        const max = timer ? 120 : 30;
+        let pixels = uiSettings[key];
+        if (timer && !Number.isFinite(pixels)) {
+            const legacyScale = Number(uiSettings.fontSize);
+            const legacyBase = Math.min(timerTouchLayout.matches ? 85 : 95, Math.max(60, innerWidth * 0.2));
+            const page = document.getElementById('timer-page');
+            pixels = legacyScale > 0 && legacyScale !== 100 ? legacyBase * legacyScale / 100
+                : parseFloat(getComputedStyle(page).getPropertyValue('--nb-timer-default-font-size'));
+        }
+        if (timer) pixels = Math.min(max, Math.max(min, pixels));
         const hasPixels = Number.isFinite(pixels) && pixels > 0;
-        if (hasPixels) page.style.setProperty(property, `${pixels}px`);
-        else page.style.removeProperty(property);
+        const style = document.documentElement.style;
+        if (hasPixels) style.setProperty(property, pixels + 'px');
+        else style.removeProperty(property);
 
         const size = hasPixels ? pixels : parseFloat(getComputedStyle(document.getElementById('scramble-text')).fontSize);
-        const slider = document.getElementById(`${id}-slider`);
+        const slider = document.getElementById(id + '-slider');
         const rounded = Math.round(size);
         slider.min = Math.min(min, rounded);
         slider.max = Math.max(max, rounded);
         slider.value = rounded;
-        const label = `${Number(size.toFixed(1))} px`;
-        document.getElementById(`${id}-val`).textContent = label;
+        const label = Number(size.toFixed(1)) + ' px';
+        document.getElementById(id + '-val').textContent = label;
         slider.setAttribute('aria-valuetext', label);
     }
 }
 
 function updateTimerFontPixels(key, pixels) {
     uiSettings[key] = pixels;
-    syncTimerFontSizeControls();
+    syncTimerFontSizeControls(key);
     queueTimerOptionSave();
 }
 
@@ -6532,7 +6546,7 @@ function commitNativeColor(hex) {
 // Original interactive 3D homepage is preserved in docs/design_archive/home_3d_20261016.
 function openModernTimer(mode){
     currentTimerMode=mode==='smart'?'smart':'wca';
-    navigateTo('timer-page');initTimer();
+    navigateTo('timer-page', true);initTimer();
 }
 
 // ================= 用户名与 WCA ID 保存引擎 =================
@@ -7327,10 +7341,14 @@ function startMonthlyTimer(stamp = performance.now()) {
     display.classList.remove('ready');
     monthlyStartTime = stamp;
 
+    let lastOutput;
     function update() {
         if (monthlyTimerState !== 'RUNNING') return;
-        let elapsed = Math.floor(performance.now() - monthlyStartTime);
-        display.innerText = formatNbTimerOutput(elapsed);
+        const output = formatNbTimerOutput(performance.now() - monthlyStartTime);
+        if (output !== lastOutput) {
+            display.textContent = output;
+            lastOutput = output;
+        }
         monthlyAnimFrame = requestAnimationFrame(update);
     }
     requestAnimationFrame(update);
@@ -9177,6 +9195,21 @@ function syncTimerSidebarModals() {
 }
 syncTimerSidebarModals();
 timerTouchLayout.addEventListener('change', syncTimerSidebarModals);
+for (const [id, close] of [
+    ['edit-score-popup', closeEditPopup],
+    ['avg-score-popup', closeAvgPopup],
+    ['avg-details-popup', closeAvgDetails]
+]) {
+    const overlay = document.getElementById(id);
+    let pressedOutside = false;
+    overlay.addEventListener('pointerdown', event => {
+        pressedOutside = event.target === overlay;
+    });
+    overlay.addEventListener('click', event => {
+        if (overlay.classList.contains('timer-screen-overlay') && pressedOutside && event.target === overlay) close();
+        pressedOutside = false;
+    });
+}
 timerTouchLayout.addEventListener('change', syncTimerFontSizeControls);
 addEventListener('resize', syncTimerFontSizeControls);
 for (const id of ['nb-manual-modal', 'nb-delete-last-modal', 'nb-edit-last-modal']) {

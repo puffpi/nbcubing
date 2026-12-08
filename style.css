@@ -1043,7 +1043,7 @@ table tbody .table-status-row td {
 :root {
     --timer-secondary-button-bg: rgba(148, 163, 184, .25);
     --timer-project-idle-bg: rgba(0, 0, 0, .03);
-    --timer-secondary-button-hover: rgba(148, 163, 184, .25);
+    --timer-secondary-button-hover: rgba(148, 163, 184, .4);
 }
 .edit-popup-actions { display: flex; gap: 10px; width: 100%; justify-content: space-between; }
 .edit-popup-actions button {
@@ -1055,7 +1055,7 @@ table tbody .table-status-row td {
 }
 .edit-popup-actions .edit-btn-del, #timer-smart-result .smart-result-actions .edit-btn-del { color: #e63946; background: rgba(230, 57, 70, 0.1); }
 .edit-popup-actions .edit-btn-del:hover, #timer-smart-result .smart-result-actions .edit-btn-del:hover { background: rgba(230, 57, 70, 0.2); }
-.edit-popup-actions .edit-btn-cancel:hover { background: var(--timer-secondary-button-hover); }
+.edit-popup-actions .edit-btn-cancel:is(:hover, :active, [aria-pressed="true"]) { background: var(--timer-secondary-button-hover); }
 .edit-popup-actions .edit-btn-confirm { background: var(--primary-color); color: white; }
 .edit-popup-actions .edit-btn-confirm:hover { background: var(--primary-hover); }
 
@@ -1202,20 +1202,25 @@ table tbody .table-status-row td {
 }
 
 /* 电脑端侧边栏药丸导航 */
-.desktop-sidebar-nav {
+#timer-page .timer-sidebar {
+    --timer-desktop-nav-width: 132px;
+    --timer-desktop-nav-height: 46px;
+    --timer-desktop-nav-bottom: 20px;
+}
+#timer-page :is(.desktop-sidebar-nav, #timer-goal-desktop) {
     position: absolute;
-    bottom: 20px;
+    bottom: var(--timer-desktop-nav-bottom);
+    height: var(--timer-desktop-nav-height);
+    box-sizing: border-box;
+    border: 1px solid transparent;
+    z-index: 10;
+    --timer-dock-glass-filter: blur(12px) saturate(1.15);
+}
+.desktop-sidebar-nav {
     left: 0; right: 0; margin: 0 auto;
-    width: 130px;
-    height: 44px;
-    background: rgba(248, 250, 252, 0.85);
-    backdrop-filter: blur(16px);
-    -webkit-backdrop-filter: blur(16px);
-    border: 1px solid rgba(255, 255, 255, 0.4);
-    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.06);
+    width: var(--timer-desktop-nav-width);
     border-radius: 22px;
     display: flex;
-    z-index: 10;
 }
 .desktop-sidebar-btn {
     flex: 1; display: flex; align-items: center; justify-content: center;
@@ -1371,7 +1376,7 @@ table tbody .table-status-row td {
 .mobile-prompt { display: none; }
 .desktop-prompt { display: block; }
 
-.timer-bottom-bar { display: none; }
+.timer-bottom-bar, .timer-bottom-circle { display: none; }
 
 /* =========================================
    新增：界面设置与动态渲染样式
@@ -1503,7 +1508,7 @@ table tbody .table-status-row td {
    7. 移动端响应式布局 (Tab 单页模式)
    ========================================= */
 @media ((max-width: 768px) or ((pointer: coarse) and (max-width: 1400px))) {
-    .desktop-sidebar-nav {
+    #timer-page :is(.desktop-sidebar-nav, #timer-goal-desktop) {
         display: none !important;
     }
 
@@ -3461,9 +3466,6 @@ body:has(#person-page.active) #person-back-top { display: flex; }
 .edit-score-popup.timer-setting-overlay { background: rgba(248,250,252,.15); backdrop-filter: blur(1.6px); -webkit-backdrop-filter: blur(1.6px); animation: popupFastShow .12s cubic-bezier(.1,.9,.2,1) forwards; will-change: opacity, transform; }
 .edit-score-popup.timer-setting-overlay { position: fixed; inset: 0; border-radius: 0; z-index: 3000 !important; }
 #cube-appearance-modal > .cube-appearance-card { border: 1px solid rgba(226,232,240,.9); border-radius: 16px; }
-.timer-setting-modal-heading { width: 100%; display: flex; align-items: center; justify-content: space-between; margin-bottom: 15px; }
-.timer-setting-modal-heading h3 { margin: 0; font-size: var(--timer-card-heading-size); line-height: 26px; }
-.timer-setting-modal-heading button { display: grid; place-items: center; width: 26px; height: 26px; padding: 0; border: 0; background: transparent; box-shadow: none; color: var(--text-main); font-size: 26px; line-height: 1; cursor: pointer; }
 .cube-appearance-card { box-sizing: border-box; width: min(400px,100%); max-width: 100%; padding: 22px; border-radius: 22px; background: #fff; box-shadow: 0 20px 70px rgba(20,33,52,.22); }
 .cube-appearance-heading { display: flex; align-items: center; justify-content: space-between; margin-bottom: 17px; }
 .cube-appearance-heading h3 { margin: 0; color: var(--text-main); }
@@ -3528,7 +3530,6 @@ body:has(#person-page.active) #person-back-top { display: flex; }
 #timer-bluetooth-icon.disconnected::after { content: ''; position: absolute; top: 1px; left: 9px; width: 1.5px; height: 19px; background: currentColor; transform: rotate(-45deg); box-shadow: 0 0 0 1.5px #fff; }
 .timer-bluetooth-card { position: absolute; z-index: 35; width: min(340px, calc(100% - 32px)); max-height: 70%; overflow: auto; top: 50%; left: 50%; transform: translate(-50%,-50%); padding: 22px; box-sizing: border-box; border-radius: 18px; background: rgba(255,255,255,.96); box-shadow: 0 18px 55px rgba(26,40,62,.22); border: 1px solid #dce5ef; user-select: text; }
 .timer-bluetooth-card[hidden] { display: none !important; }
-.timer-bluetooth-close { position: absolute; right: 13px; top: 10px; border: 0; background: transparent; color: var(--text-main); font-size: 23px; cursor: pointer; }
 .timer-bluetooth-devices { display: flex; flex-direction: column; gap: 7px; margin: 18px 0 12px; }
 .timer-bluetooth-devices button { text-align: left; border: 1px solid #dce5ef; background: #f6f8fb; padding: 10px 12px; border-radius: 10px; color: var(--text-main); cursor: pointer; }
 .timer-bluetooth-devices button:hover { border-color: #7aa4d0; background: #edf5fe; }
@@ -4757,10 +4758,8 @@ body:has(#forum-developer-page.active) #forum-modal button:is(:hover, :active) {
 :is(#timer-event-grid,#chal-event-grid) button.chal-event-item { border:0; font-family:inherit; color:var(--text-main); cursor:pointer; min-width:0; }
 :is(#timer-event-grid,#chal-event-grid) button.chal-event-item.active { color:white; }
 .timer-other-icon { font-size:20px; font-weight:600; margin-bottom:5px; line-height:1.2; }
-:is(#timer-event-popup,#chal-event-popup) {
-    --timer-picker-icon-size: 28px;
-    --timer-picker-control-font-size: 13px;
-}
+:is(#timer-event-popup,#chal-event-popup) { --timer-picker-icon-size: 28px; }
+:is(#timer-event-popup, #chal-event-popup, #timer-goal-dialog) { --timer-picker-control-font-size: 13px; }
 :is(#timer-event-grid,#chal-event-grid) .chal-event-item:not(.timer-other-fullname) { row-gap: 7px; }
 :is(#timer-event-grid,#chal-event-grid) .chal-event-item > .cubing-icon {
     block-size: 1em;
@@ -4902,8 +4901,6 @@ body:has(#forum-developer-page.active) #forum-modal button:is(:hover, :active) {
 .smart-analysis-overlay[hidden],.smart-analysis-content[hidden],#edit-smart-analysis[hidden]{display:none!important;}
 .smart-analysis-overlay{position:fixed;inset:0;z-index:3200;display:grid;place-items:center;padding:20px;background:rgba(248,250,252,.15);backdrop-filter:blur(2px);-webkit-backdrop-filter:blur(2px);box-sizing:border-box;}
 .smart-analysis-card{position:relative;width:min(1000px,100%);max-height:calc(100dvh - 40px);overflow:auto;padding:24px;background:#fff;border:1px solid var(--border-color);border-radius:16px;color:var(--text-main);box-shadow:0 10px 30px #0001;box-sizing:border-box;animation:popupFastShow .12s cubic-bezier(.1,.9,.2,1) forwards;}
-.smart-analysis-heading h3{font-size:17px;margin:0 0 8px;}
-.smart-analysis-heading span{font-family:var(--timer-font);font-size:24px;font-weight:700;}
 .smart-analysis-tabs{width:220px;margin:20px auto 25px;}
 .smart-analysis-tabs button{flex:1;border:0;font:inherit;font-size:14px;cursor:pointer;padding:8px;}
 .smart-analysis-content{display:grid;grid-template-columns:270px minmax(0,1fr);gap:26px;align-items:start;}
@@ -4930,15 +4927,14 @@ body:has(#forum-developer-page.active) #forum-modal button:is(:hover, :active) {
 #edit-smart-analysis{display:block;margin:0;font:inherit;font-size:13px;}
 @media(max-width:768px){.smart-analysis-overlay{padding:12px;}.smart-analysis-card{padding:20px 16px;max-height:calc(100dvh - 24px);}.smart-analysis-content{grid-template-columns:minmax(0,1fr);gap:20px;}.smart-analysis-chart{display:grid;grid-template-columns:160px 1fr;align-items:center;gap:8px;}.smart-analysis-ring{width:145px;height:145px;margin:0;}.smart-analysis-ring span{width:100px;height:100px;}.smart-analysis-legend{grid-template-columns:1fr;gap:8px;}.smart-analysis-table th,.smart-analysis-table td{padding:12px 7px;font-size:12px;}}
 
-.smart-analysis-heading>div{display:flex;align-items:center;justify-content:space-between;gap:16px;padding-right:38px;}.smart-analysis-heading h3{margin:0;text-align:left;}.smart-analysis-tabs{display:flex;}
+.smart-analysis-tabs{display:flex;}
 
 /* Stable analysis frame with a light, four-stage overview. */
 .edit-smart-analysis-row{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;width:100%;margin-bottom:8px;}
 .edit-smart-analysis-row:has(#edit-smart-analysis[hidden]){display:none;}
 .edit-smart-analysis-row #edit-smart-analysis,.edit-smart-analysis-row:not(:has([hidden]))+.edit-penalty-row .edit-btn-copy{height:32px;}
 .smart-analysis-card{height:min(720px,calc(100dvh - 40px));display:flex;flex-direction:column;overflow:hidden;background:radial-gradient(ellipse at 100% 0%,#e9f4ff90,transparent 42%),radial-gradient(ellipse at 0% 100%,#e9f8f470,transparent 40%),#fff;}
-.smart-analysis-heading,.smart-analysis-tabs{flex-shrink:0;}
-.smart-analysis-heading h3::before{content:"";display:inline-block;width:4px;height:16px;margin-right:10px;border-radius:4px;background:linear-gradient(#528bce,#5db6ab);vertical-align:-2px;}
+.smart-analysis-tabs{flex-shrink:0;}
 .smart-analysis-content{flex:1;min-height:0;overflow:auto;scrollbar-width:thin;grid-template-columns:270px minmax(0,1fr);padding:4px 0;}
 .smart-analysis-content>*{min-width:0;}
 .smart-analysis-chart{display:block;}
@@ -4984,8 +4980,6 @@ body:has(#forum-developer-page.active) #forum-modal button:is(:hover, :active) {
 .smart-result-stats div+div{border-left:0;}.smart-result-stats span{font-size:14px;font-weight:500;color:var(--text-main);opacity:.7;}
 .smart-result-analysis{display:block;width:100%;min-height:44px;margin-top:22px;padding:10px 20px;border:0;border-radius:10px;background:var(--primary-color);color:#fff;font:inherit;font-size:15px;font-weight:600;cursor:pointer;}
 .smart-result-analysis:hover{filter:brightness(1.06);}
-.smart-analysis-heading h3{font-size:19px;font-weight:650;}.smart-analysis-heading h3::before{display:none;}
-.smart-analysis-heading>div{padding-right:38px;}
 .smart-analysis-tabs{width:260px;gap:8px;padding:5px;background:#528bce0b;border:1px solid var(--border-color);border-radius:14px;margin:20px auto;}
 .smart-analysis-tabs button{border-radius:10px;color:var(--text-main);font-size:16px;font-weight:600;padding:10px;background:transparent;opacity:.65;}
 .smart-analysis-tabs button.active{background:var(--primary-color);color:white;opacity:1;box-shadow:0 3px 10px #33415515;}
@@ -5138,7 +5132,7 @@ body:has(#forum-developer-page.active) #forum-modal button:is(:hover, :active) {
 .smart-analysis-tabs{width:190px;margin:10px auto;padding:3px;gap:4px;}.smart-analysis-tabs button{padding:6px;font-size:14px;}
 #smart-analysis-replay-slider{display:block;width:calc(100% - 16px);box-sizing:border-box;margin:10px 8px 0;}
 .smart-analysis-controls button svg{width:25px;height:22px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;vertical-align:middle;}
-:root { --timer-card-heading-size: 17px; --timer-card-option-size: 16px; }
+:root { --timer-card-heading-size: 17px; --timer-card-option-size: 16px; --timer-chart-card-inset: 24px; }
 .timer-chart-heading{margin-bottom:15px;}.timer-chart-heading h3{font-size:var(--timer-card-heading-size);line-height:26px;}
 @media(max-width:768px){.smart-analysis-tabs{width:180px;margin:9px auto;}.smart-analysis-tabs button{font-size:13px;padding:6px;}}
 /* Restrained locked text, and chart labels with guaranteed headroom. */
@@ -5190,18 +5184,19 @@ body:has(#forum-developer-page.active) #forum-modal button:is(:hover, :active) {
     width: min(1000px, 100%);
     max-height: calc(100dvh - 40px);
     margin: 0;
-    padding: 24px;
     box-sizing: border-box;
 }
 .timer-trend-card, .timer-dist-card { display: flex; flex-direction: column; }
-.timer-chart-card.timer-dist-card { width: min(480px, 100%); padding: 20px; }
-.timer-chart-card > .timer-daily-heading {
+.timer-chart-card.timer-dist-card { width: min(480px, 100%); }
+:is(.timer-inset-card, #cube-appearance-modal.timer-settings-context > .cube-appearance-card) > :is(.timer-daily-heading, .cube-appearance-heading) {
+    width: 100%;
     flex: none;
+    text-align: left;
     min-height: 26px;
     gap: 12px;
     color: var(--timer-score-ink, var(--text-main));
 }
-.timer-chart-card > .timer-daily-heading button {
+:is(.timer-inset-card, #cube-appearance-modal.timer-settings-context > .cube-appearance-card) > :is(.timer-daily-heading, .cube-appearance-heading) button {
     flex: none;
     padding: 0;
     line-height: 1;
@@ -5221,7 +5216,7 @@ body:has(#forum-developer-page.active) #forum-modal button:is(:hover, :active) {
 .timer-chart-status[data-state=loading]{color:var(--text-main);}
 .timer-trend-plot:has(.timer-chart-status:not([hidden])) canvas { visibility: hidden; }
 .timer-chart-status[data-state=error] .timer-import-spinner{display:none;}
-@media(max-width:768px){:is(#timer-dist-modal, #timer-trend-modal, #timer-daily-overlay){padding:12px !important;}.timer-chart-card{max-height:calc(100dvh - 24px);padding:16px;}.timer-trend-plot{height:clamp(250px,52dvh,440px);}}
+@media(max-width:768px){:is(#timer-dist-modal, #timer-trend-modal, #timer-daily-overlay){padding:12px !important;}.timer-chart-card{max-height:calc(100dvh - 24px);} :root{--timer-chart-card-inset:16px;}.timer-trend-plot{height:clamp(250px,52dvh,440px);}}
 @media(max-width:768px){:is(#timer-event-popup,#chal-event-popup) .chal-event-content{height:min(483px, calc(100dvh - 32px));padding-top:18px;}}
 @media(max-height:500px){.timer-chart-card{max-height:calc(100dvh - 20px);}.timer-trend-plot{height:calc(100dvh - 100px);min-height:150px;}}
 
@@ -5928,11 +5923,13 @@ body:has(#timer-clear-modal[style*="display: flex"],#timer-import-modal[style*="
 body:has(#timer-clear-modal[style*="display: flex"],#timer-import-modal[style*="display: flex"],#timer-export-modal[style*="display: flex"],#timer-dist-modal[style*="display: flex"],#timer-trend-modal[style*="display: flex"],#timer-db-result-modal[style*="display: flex"],#timer-daily-overlay:not([hidden])) #timer-page .timer-main > :not(.edit-score-popup){pointer-events:none;}
 
 /* 1.50.21 touch timer */
-#timer-page{--nb-timer-default-font-size:90px;}
-#timer-page.active #timer-display:not(.nb-status-text){font-size:var(--nb-timer-font-size,var(--nb-timer-default-font-size))!important;}
-#timer-page.active #scramble-text{font-size:var(--nb-scramble-font-size,calc(19px * var(--scramble-font-scale,1)))!important;}
+:is(#timer-page, #monthly-timer-page){--nb-timer-default-font-size:90px;}
+#timer-page.active #timer-display:not(.nb-status-text),
+#monthly-timer-page.active #monthly-timer-display{font-size:var(--nb-timer-font-size,var(--nb-timer-default-font-size))!important;}
+#timer-page.active #scramble-text,
+#monthly-timer-page.active #monthly-scramble-text{font-size:var(--nb-scramble-font-size,calc(19px * var(--scramble-font-scale,1)))!important;}
 @media(max-width:768px),(pointer:coarse) and (max-width:1400px){
-#timer-page{--nb-timer-default-font-size:80px;}
+:is(#timer-page, #monthly-timer-page){--nb-timer-default-font-size:80px;}
 #timer-page.active .timer-main:not(.smart-cube-mode) #scramble-text{font-size:var(--nb-scramble-font-size,calc(18px * var(--scramble-font-scale,1)))!important;max-height:var(--timer-scramble-room,35vh)!important;overflow-y:auto;scrollbar-width:none;}
 }
 #timer-page.timer-auto-contrast .timer-bluetooth-devices{--text-main:var(--timer-control-main);--text-muted:var(--timer-control-muted);}
@@ -5956,8 +5953,8 @@ body:has(#timer-event-popup[style*="display: flex"],#nb-manual-modal[style*="dis
 /* 1.50.23: opaque menu and preserve score-card margins after portaling. */
 #timer-page #timer-more-dropdown{color:#334155!important;}
 #timer-page.timer-auto-contrast #timer-more-dropdown .timer-more-item{color:#334155!important;}
-:is(#edit-score-popup,#avg-score-popup,#avg-details-popup,#timer-group-stats-popup).timer-screen-overlay{padding-inline:15px;}
-:is(#edit-score-popup,#avg-score-popup,#avg-details-popup,#timer-group-stats-popup).timer-screen-overlay > .edit-score-content{width:100%;max-width:478px;box-sizing:border-box;}
+:is(#edit-score-popup,#avg-score-popup,#avg-details-popup,#timer-group-stats-popup).timer-screen-overlay{padding-inline:var(--timer-stats-card-gutter);}
+:is(#edit-score-popup,#avg-score-popup,#avg-details-popup,#timer-group-stats-popup).timer-screen-overlay > .edit-score-content{width:100%;max-width:var(--timer-stats-card-max);box-sizing:border-box;}
 :is(#edit-score-popup,#avg-score-popup,#avg-details-popup,#timer-group-stats-popup):not(.timer-screen-overlay){padding-inline:4px;}
 html[data-theme] { --timer-score-ink: var(--text-main); }
 #timer-dist-modal :is(.dist-y-tick-top, .dist-y-tick-bottom, .dist-bar-label),
@@ -6024,10 +6021,10 @@ html[data-theme] #news-page .news-card-item,
 html[data-theme] .page-btn:not(.active),
 html[data-theme] .discovery-page :is(#d-lab-page, [data-action="prev"], [data-action="next"]),
 html[data-theme] #monthly-stats-panel,
-html[data-theme] :is(.timer-scramble-draw-panel, :is(#monthly-entry-modal, #monthly-exit-modal, #monthly-finish-modal, #monthly-penalty-modal, #post-solve-modal, #pk-modal, #pk-lookup-loading) > .pk-confirm-card, #timer-bluetooth-card, #nb-external-timer-card, #timer-smart-result > .smart-result-card, #smart-analysis-overlay > .smart-analysis-card, #chal-more-dropdown, #timer-page #timer-more-dropdown, :is(#chal-event-popup, #chal-settings-modal, #chal-alert-modal, #challenge-bluetooth-dialog) > :is(.edit-score-content, .cube-appearance-card), #timer-page .timer-bottom-bar, :is(#timer-event-popup, #edit-score-popup, #favorite-solve-dialog, #avg-score-popup, #avg-details-popup, #timer-group-stats-popup, #monthly-manual-modal, #nb-manual-modal, #nb-delete-last-modal, #nb-edit-last-modal, :is(#nb-timing-modal.timer-setting-overlay, #font-select-modal.timer-setting-overlay, #color-picker-modal.timer-setting-overlay), :is(#timer-clear-modal, #timer-import-modal, #timer-export-modal, #timer-dist-modal, #timer-trend-modal, #timer-db-result-modal, #timer-daily-overlay)) > :is(.edit-score-content, .pk-confirm-card, .cube-appearance-card, .timer-daily-card)) {
+html[data-theme] :is(.timer-scramble-draw-panel, :is(#monthly-entry-modal, #monthly-exit-modal, #monthly-finish-modal, #monthly-penalty-modal, #post-solve-modal, #pk-modal, #pk-lookup-loading) > .pk-confirm-card, #timer-bluetooth-card, #nb-external-timer-card, #timer-smart-result > .smart-result-card, #smart-analysis-overlay > .smart-analysis-card, #chal-more-dropdown, #timer-page #timer-more-dropdown, :is(#chal-event-popup, #chal-settings-modal, #chal-alert-modal, #challenge-bluetooth-dialog) > :is(.edit-score-content, .cube-appearance-card), #timer-page :is(.timer-bottom-bar, .timer-bottom-circle, .desktop-sidebar-nav, #timer-goal-desktop), :is(#timer-event-popup, #edit-score-popup, #favorite-solve-dialog, #avg-score-popup, #avg-details-popup, #timer-group-stats-popup, #monthly-manual-modal, #nb-manual-modal, #nb-delete-last-modal, #nb-edit-last-modal, :is(#nb-timing-modal.timer-setting-overlay, #font-select-modal.timer-setting-overlay, #color-picker-modal.timer-setting-overlay), :is(#timer-clear-modal, #timer-import-modal, #timer-export-modal, #timer-dist-modal, #timer-trend-modal, #timer-db-result-modal, #timer-daily-overlay)) > :is(.edit-score-content, .pk-confirm-card, .cube-appearance-card, .timer-daily-card)) {
     --scramble-glass: var(--scramble-glass-fill);
     --scramble-glass-edge: var(--scramble-glass-border);
-    --scramble-glass-filter: blur(12px);
+    --scramble-glass-filter: var(--timer-dock-glass-filter, blur(12px));
     background: var(--scramble-glass) !important;
     border-color: var(--scramble-glass-edge) !important;
     -webkit-backdrop-filter: var(--scramble-glass-filter) !important;
@@ -6156,13 +6153,12 @@ html[data-theme] #cube-explorer-page .ce-history-item {
     box-shadow: none !important;
 }
 /* Compensate for the space above the visible title glyphs in the 26px heading row. */
-#timer-sort-dialog, #site-background-palette, #forum-modal > .forum-modal-card,
-:is(#nb-timing-modal, #font-select-modal, #color-picker-modal).timer-setting-overlay > .edit-score-content,
-#cube-appearance-modal > .cube-appearance-card {
+#site-background-palette, #forum-modal > .forum-modal-card,
+#cube-appearance-modal:not(.timer-settings-context) > .cube-appearance-card {
     --picker-heading-offset: 4.5px;
     padding: calc(20px - var(--picker-heading-offset)) 20px 20px;
 }
-:is(#timer-sort-dialog .timer-chart-heading, .timer-setting-modal-heading, #cube-appearance-modal .cube-appearance-heading, #forum-modal .forum-modal-heading) button {
+:is(#cube-appearance-modal:not(.timer-settings-context) .cube-appearance-heading, #forum-modal .forum-modal-heading) button {
     position: relative;
     inset-inline-end: calc(-1 * var(--picker-heading-offset));
 }
@@ -6546,7 +6542,6 @@ html[data-theme] :is(#delete-last-index, #edit-last-index) {
 /* Keep the timer-tab long press exclusively for the project picker. */
 :is(#btn-tab-main,#btn-tab-list,#btn-sidebar-history),:is(#btn-tab-main,#btn-tab-list,#btn-sidebar-history) *{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;-webkit-user-drag:none;}
 
-#timer-event-popup.timer-screen-overlay{top:var(--timer-picker-top,0px)!important;height:calc(100dvh - var(--timer-picker-top,0px))!important;}
 /* Dropdown links extend below the header and must remain above the picker. */
 body:has(#timer-event-popup[style*="display: flex"]) > .global-nav-header{z-index:2600!important;}
 
@@ -7752,4 +7747,219 @@ html[data-theme] .challenge-smart-stats { color: #111; }
 }
 @media (prefers-reduced-motion: reduce) {
     .settings-text-input { --settings-input-transition: none; }
+}
+
+@media (max-width: 768px), (pointer: coarse) and (max-width: 1400px) {
+    body:has(> #timer-page.active) > .global-nav-header { display: none !important; }
+    #timer-page.active {
+        --timer-nav-offset: 0px;
+        --timer-content-top: max(12px, env(safe-area-inset-top), env(safe-area-inset-bottom));
+        --timer-bottom-height: 54px;
+        --timer-bottom-gap: 8px;
+        --timer-bottom-inset: var(--timer-content-top);
+        --timer-bottom-side: max(12px, env(safe-area-inset-left), env(safe-area-inset-right));
+        --timer-bottom-width: min(222px, calc(100vw - 2 * (var(--timer-bottom-height) + var(--timer-bottom-gap) + var(--timer-bottom-side))));
+        inset: 0 !important;
+        max-width: none !important;
+        width: 100% !important;
+        padding: 0 !important;
+    }
+    #timer-page.active .timer-layout {
+        position: absolute !important;
+        top: var(--timer-content-top) !important;
+        bottom: calc(var(--timer-bottom-height) + var(--timer-bottom-inset) + 12px) !important;
+        height: auto !important;
+    }
+    #timer-page.active .scramble-container {
+        top: 0 !important;
+    }
+    #timer-page.active #timer-tab-list {
+        padding-top: 0 !important;
+        padding-bottom: 0 !important;
+    }
+    #timer-page.active .timer-main:not(.smart-cube-mode) #timer-display {
+        top: calc(50dvh - var(--timer-content-top));
+    }
+    #timer-page.active .timer-stats-panel,
+    #timer-page.active #timer-scramble-draw-panel {
+        bottom: 0 !important;
+    }
+    #timer-page.active #timer-scramble-draw-panel {
+        right: max(8px, env(safe-area-inset-right)) !important;
+    }
+    #timer-page.active #timer-scramble-display {
+        width: clamp(120px, calc(100vw - 164px), 180px) !important;
+        height: clamp(92px, calc(100vw - 204px), 140px) !important;
+    }
+    #timer-page.active .timer-main.smart-cube-mode .timer-smart-stage {
+        --timer-smart-strip: 56px;
+        --timer-smart-center: calc(50dvh - var(--timer-content-top) - var(--timer-smart-strip));
+        inset-block: var(--timer-smart-strip) 4px;
+        overflow: visible;
+    }
+    #timer-page.active .timer-main.smart-cube-mode .timer-smart-visual {
+        position: absolute;
+        inset: 0 12px auto;
+        max-height: max(32px, calc(var(--timer-smart-center) - var(--nb-timer-font-size, var(--nb-timer-default-font-size)) / 2 - 10px));
+        overflow-y: auto;
+        gap: clamp(8px, 3dvh, 28px);
+        scrollbar-width: none;
+    }
+    #timer-page.active .timer-main.smart-cube-mode #timer-display {
+        position: absolute;
+        top: var(--timer-smart-center);
+        left: 50%;
+        transform: translate(-50%, -50%);
+    }
+    #timer-page.active :is(#timer-bluetooth-card, #nb-external-timer-card) {
+        position: fixed;
+        max-height: calc(100dvh - 32px);
+    }
+    #timer-page.active #timer-smart-result > .smart-result-card {
+        max-height: calc(100dvh - 40px);
+        overflow-y: auto;
+        touch-action: pan-y;
+    }
+    #nb-manual-modal.manual-score-overlay.timer-screen-overlay {
+        align-items: flex-end !important;
+        padding: 12px !important;
+    }
+    #timer-page .timer-bottom-bar {
+        width: var(--timer-bottom-width);
+    }
+    #timer-page .timer-bottom-circle {
+        display: grid;
+        place-items: center;
+        position: fixed;
+        width: var(--timer-bottom-height);
+        margin: 0;
+        padding: 0;
+        border: 1px solid transparent;
+        border-radius: 50%;
+        color: var(--timer-score-ink);
+        cursor: pointer;
+        z-index: 1050;
+        -webkit-tap-highlight-color: transparent;
+    }
+    #timer-page .timer-bottom-back {
+        right: calc(50% + var(--timer-bottom-width) / 2 + var(--timer-bottom-gap));
+    }
+    #timer-page .timer-bottom-goal {
+        left: calc(50% + var(--timer-bottom-width) / 2 + var(--timer-bottom-gap));
+    }
+    html[data-theme] #timer-page :is(.timer-bottom-bar, .timer-bottom-circle) {
+        --timer-dock-glass-filter: blur(12px) saturate(1.15);
+    }
+    #timer-page :is(.timer-bottom-bar, .timer-bottom-circle) {
+        transform: translateZ(0);
+        will-change: transform;
+        box-sizing: border-box;
+        height: var(--timer-bottom-height);
+        bottom: var(--timer-bottom-inset);
+    }
+}
+
+@media (max-width: 768px), (pointer: coarse) and (max-width: 1400px) {
+    #monthly-timer-page.active .scramble-container {
+        height: max(32px, calc(50% - var(--nb-timer-font-size, var(--nb-timer-default-font-size)) / 2 - 24px));
+        overflow: hidden;
+    }
+    #monthly-timer-page.active .scramble-container > div:last-child { height: 100%; min-height: 0; align-items: flex-start !important; }
+    #monthly-timer-page.active #monthly-timer-main-area #monthly-scramble-text {
+        font-size: var(--nb-scramble-font-size, calc(18px * var(--scramble-font-scale, 1))) !important;
+        max-height: 100% !important;
+        overflow-y: auto !important;
+        touch-action: pan-y;
+        overscroll-behavior: contain;
+        scrollbar-width: none;
+    }
+}
+
+:is(.timer-screen-overlay, #timer-goal-dialog) { --timer-stats-card-max: 478px; --timer-stats-card-gutter: 15px; }
+
+#timer-goal-dialog {
+    position: fixed;
+    inset: 0;
+    margin: auto;
+    box-sizing: border-box;
+    width: min(var(--timer-stats-card-max), calc(100% - 2 * var(--timer-stats-card-gutter)));
+    max-width: none;
+    max-height: calc(100dvh - 30px);
+    padding: 0;
+    overflow: auto;
+    overscroll-behavior: contain;
+    border: 1px solid var(--scramble-glass-border);
+    border-radius: 20px;
+    background: var(--scramble-glass-fill);
+    color: var(--text-main);
+    backdrop-filter: blur(12px) saturate(1.15);
+    -webkit-backdrop-filter: blur(12px) saturate(1.15);
+    box-shadow: 0 8px 24px rgb(0 0 0 / 6%);
+}
+html:has(#timer-goal-dialog[open]) { overflow: hidden; }
+#timer-goal-dialog::backdrop { background: transparent; }
+#timer-goal-dialog [hidden], .timer-goal-trigger [hidden], .timer-goal-announcement:empty { display: none; }
+.timer-goal-content {
+    display: grid;
+    gap: 16px;
+}
+.timer-goal-content p, .timer-goal-content .timer-chart-heading { margin: 0; }
+#timer-goal-project,
+#timer-goal-status {
+    font-size: var(--timer-card-heading-size);
+    line-height: 26px;
+}
+#timer-goal-project { display: flex; align-items: center; gap: 8px; font-weight: 700; }
+#timer-goal-project > span:first-child { line-height: 1; }
+#timer-goal-status { font-weight: 400; }
+#timer-goal-progress, #timer-goal-form { display: grid; gap: 10px; }
+#timer-goal-progress progress { width: 100%; accent-color: var(--primary-color); }
+#timer-goal-count { min-width: 0; height: 40px; }
+.timer-goal-presets {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+}
+.timer-goal-presets button { min-width: 0; white-space: nowrap; }
+.timer-goal-actions { justify-content: flex-end; flex-wrap: wrap; }
+.timer-goal-actions button { flex: 0 0 auto; padding-inline: 12px; }
+.timer-goal-actions > .edit-btn-confirm { height: 40px; font-size: var(--timer-picker-control-font-size); }
+.timer-goal-badge { font: 700 14px/1.1 system-ui, sans-serif; font-variant-numeric: tabular-nums; }
+.timer-goal-badge.is-stacked { display: grid; justify-items: stretch; text-align: center; line-height: 1; }
+.timer-goal-badge.is-stacked .timer-goal-slash { font-size: 0; border-top: 1px solid currentColor; margin: 2px 0; }
+.timer-goal-badge.is-complete { color: #14634a; }
+.timer-goal-announcement {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+}
+
+#timer-goal-desktop {
+    display: grid;
+    place-items: center;
+    inset-inline-start: calc(50% + var(--timer-desktop-nav-width) / 2 + 8px);
+    width: var(--timer-desktop-nav-height);
+    padding: 0;
+    border-radius: 50%;
+    color: var(--timer-score-ink);
+    cursor: pointer;
+}
+
+/* Keep NB Timer card headers aligned with the trend chart at each viewport width. */
+.timer-inset-card, #cube-appearance-modal.timer-settings-context > .cube-appearance-card {
+    padding: var(--timer-chart-card-inset);
+}
+
+@media (width > 768px) and (pointer: fine) {
+    :is(.timer-inset-card, #cube-appearance-modal.timer-settings-context > .cube-appearance-card) {
+        /* The heading glyphs sit lower than the top of their line box. */
+        padding-block-start: calc(var(--timer-chart-card-inset) - 5px);
+    }
+    :is(.timer-inset-card, #cube-appearance-modal.timer-settings-context > .cube-appearance-card)
+        > :is(.timer-daily-heading, .cube-appearance-heading) button {
+        position: relative;
+        inset-block-start: -1px;
+        inset-inline-end: -6px;
+    }
 }

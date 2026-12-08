@@ -18,7 +18,7 @@
     <link rel="dns-prefetch" href="//aizchgrmejdqwpvpxxui.supabase.co">
     <title>CUBE SPACE</title>
     <link rel="stylesheet" href="https://cdn.cubing.net/v0/css/@cubing/icons/css" media="print" onload="this.media='all'">
-    <link rel="stylesheet" href="style.css?v=1.99.0">
+    <link rel="stylesheet" href="style.css?v=1.100.0-timer-desktop-heading">
     <link rel="stylesheet" href="cube_explorer.css?v=1.90.0">
     <link rel="stylesheet" href="formulas/formula_pages.css?v=shared-loading">
     <link rel="stylesheet" href="analysis.css?v=1.94.0">
@@ -112,7 +112,7 @@
             <div class="nav-menu-item has-dropdown">工具
                 <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="margin-left: 4px;"><polyline points="6 9 12 15 18 9"></polyline></svg>
                 <div class="dropdown-content">
-                    <a onclick="navigateTo('timer-page'); initTimer();">NB Timer</a>
+                    <a onclick="navigateTo('timer-page', true); initTimer();">NB Timer</a>
                     <a onclick="initChallenge(); navigateTo('challenge-page');">NB Challenge</a>
                     <a onclick="initMonthly();">巅峰月赛</a>
                     <a onclick="openCubeExplorer()">Cube Explorer</a>
@@ -152,7 +152,7 @@
                     <div class="home-tile-mark" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
                 </div>
                 <div class="home-shortcuts" aria-label="常用入口">
-                    <button type="button" onclick="navigateTo('timer-page'); initTimer();"><span>01</span><strong>开始计时</strong><small>NB Timer</small><b aria-hidden="true">↗</b></button>
+                    <button type="button" onclick="navigateTo('timer-page', true); initTimer();"><span>01</span><strong>开始计时</strong><small>NB Timer</small><b aria-hidden="true">↗</b></button>
                     <button type="button" onclick="initMonthly()"><span>02</span><strong>参加月赛</strong><small>每月挑战</small><b aria-hidden="true">↗</b></button>
                     <button type="button" onclick="navigateTo('records-page')"><span>03</span><strong>查看纪录</strong><small>宁波纪录</small><b aria-hidden="true">↗</b></button>
                 </div>
@@ -537,14 +537,14 @@
             </div>
             <div class="ios-setting-group custom-ui-group">
                 <span>版本号</span>
-                <span style="font-size: 14px; color: var(--text-muted); font-weight: 600;">1.99.0</span>
+                <span style="font-size: 14px; color: var(--text-muted); font-weight: 600;">1.100.0</span>
             </div>
             <div class="ios-setting-group custom-ui-group" style="margin-bottom:0"><span>作者</span><span style="font-size:14px;color:var(--text-muted);font-weight:600">b站@泡芙老师k3</span></div>
         </div>
     </div>
 
     <dialog id="site-background-palette" class="color-palette-panel" aria-labelledby="site-background-title">
-        <div class="timer-setting-modal-heading">
+        <div class="timer-daily-heading timer-chart-heading">
             <h3 id="site-background-title">选择背景颜色</h3>
             <form method="dialog"><button type="submit" aria-label="关闭颜色选择">×</button></form>
         </div>
@@ -937,7 +937,7 @@
         </div>
     </div>
 
-    <dialog id="timer-sort-dialog" class="card pk-confirm-card timer-chart-card timer-dist-card" aria-labelledby="timer-sort-heading">
+    <dialog id="timer-sort-dialog" class="card pk-confirm-card timer-chart-card timer-inset-card timer-dist-card" aria-labelledby="timer-sort-heading">
         <div class="timer-daily-heading timer-chart-heading"><h3 id="timer-sort-heading">排序方式</h3><form method="dialog"><button aria-label="关闭排序方式">×</button></form></div>
         <div class="timer-sort-options">
             <button type="button" class="chal-event-item" data-sort="default">默认</button>
@@ -950,7 +950,7 @@
 
     <!-- 4. 成绩分布图弹窗 -->
     <div id="timer-dist-modal" class="edit-score-popup" style="z-index: 2800; display: none; position: fixed !important; top: 0; left: 0; width: 100vw; height: 100vh; overflow: hidden;">
-        <div class="card pk-confirm-card timer-chart-card timer-dist-card">
+        <div class="card pk-confirm-card timer-chart-card timer-inset-card timer-dist-card">
             <div class="timer-daily-heading timer-chart-heading"><h3>成绩分布</h3><button type="button" aria-label="关闭成绩分布" onclick="closeTimerDistModal()">×</button></div>
 
             <div id="timer-dist-chart" class="dist-chart-container">
@@ -964,7 +964,7 @@
 
     <!-- 5. 成绩走势折线图弹窗 -->
     <div id="timer-trend-modal" class="edit-score-popup" style="z-index: 2800; display: none; position: fixed !important; top: 0; left: 0; width: 100vw; height: 100vh; overflow: hidden;">
-        <div class="card pk-confirm-card timer-chart-card timer-trend-card">
+        <div class="card pk-confirm-card timer-chart-card timer-inset-card timer-trend-card">
             <div class="timer-daily-heading timer-chart-heading"><h3>成绩折线图</h3><button type="button" aria-label="关闭成绩折线图" onclick="closeTimerTrendModal()">×</button></div>
 
             <div class="timer-trend-plot">
@@ -1097,7 +1097,6 @@
 
                     <!-- 更多下拉悬浮窗 -->
                     <div id="timer-more-dropdown" class="timer-more-dropdown">
-                        <div class="timer-more-item" style="color: var(--text-main);" onclick="openTimerAnalysis()">成绩分析</div>
                         <button type="button" class="timer-more-item timer-sort-entry" aria-haspopup="dialog" onclick="timerHistoryList.openSort()">排序方式</button>
                         <div class="timer-more-item" style="color: var(--text-main);" onclick="openTimerDistModal()">成绩分布</div>
                         <div class="timer-more-item" style="color: var(--text-main);" onclick="openTimerTrendModal()">折线图</div>
@@ -1416,14 +1415,14 @@
 
                 <!-- 字体选择专属弹窗 (毛玻璃) -->
                 <div id="nb-timing-modal" class="edit-score-popup" role="dialog" aria-modal="true" aria-labelledby="nb-timing-modal-title" onclick="closeNbTimingModal(event)">
-                    <div class="edit-score-content chal-event-content" onclick="event.stopPropagation()">
-                        <div class="timer-setting-modal-heading"><h3 id="nb-timing-modal-title"></h3><button type="button" aria-label="关闭" onclick="closeNbTimingModal()">×</button></div>
+                    <div class="edit-score-content chal-event-content timer-inset-card" onclick="event.stopPropagation()">
+                        <div class="timer-daily-heading timer-chart-heading"><h3 id="nb-timing-modal-title"></h3><button type="button" aria-label="关闭" onclick="closeNbTimingModal()">×</button></div>
                         <div id="nb-timing-options" style="display:flex;flex-direction:column;gap:10px;width:100%"></div>
                     </div>
                 </div>
                 <div id="font-select-modal" class="edit-score-popup" onclick="closeFontModal(event)">
-                    <div class="edit-score-content chal-event-content" onclick="event.stopPropagation()">
-                        <div class="timer-setting-modal-heading"><h3>选择计时器字体</h3><button type="button" aria-label="关闭" onclick="closeFontModal()">×</button></div>
+                    <div class="edit-score-content chal-event-content timer-inset-card" onclick="event.stopPropagation()">
+                        <div class="timer-daily-heading timer-chart-heading"><h3>选择计时器字体</h3><button type="button" aria-label="关闭" onclick="closeFontModal()">×</button></div>
                         <div id="font-options-list" style="display:flex; flex-direction:column; gap:10px; width:100%;">
                             <!-- JS 动态注入字体选项 -->
                         </div>
@@ -1432,8 +1431,8 @@
 
                 <!-- 专属颜色选择弹窗 (毛玻璃) -->
                 <div id="color-picker-modal" class="edit-score-popup" onclick="closeColorModal(event)">
-                    <div class="edit-score-content chal-event-content color-palette-panel" onclick="event.stopPropagation()">
-                        <div class="timer-setting-modal-heading"><h3 id="color-modal-title">选择颜色</h3><button type="button" aria-label="关闭颜色选择" onclick="closeColorModal()">×</button></div>
+                    <div class="edit-score-content chal-event-content timer-inset-card color-palette-panel" onclick="event.stopPropagation()">
+                        <div class="timer-daily-heading timer-chart-heading"><h3 id="color-modal-title">选择颜色</h3><button type="button" aria-label="关闭颜色选择" onclick="closeColorModal()">×</button></div>
 
                         <!-- 预设高级调色盘 -->
                         <div class="color-swatch-grid">
@@ -1482,6 +1481,10 @@
                         </svg>
                     </div>
                 </div>
+                <button type="button" id="timer-goal-desktop" class="timer-goal-trigger" aria-label="训练目标" aria-haspopup="dialog" aria-controls="timer-goal-dialog">
+                    <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1" fill="currentColor"/></svg>
+                    <span class="timer-goal-badge" aria-hidden="true" hidden><span data-goal-count></span><span class="timer-goal-slash">/</span><span data-goal-target></span></span>
+                </button>
             </div> <!-- 这里完美闭合了 timer-sidebar -->
 
             <!-- Tab 1: 主计时页 -->
@@ -1525,15 +1528,19 @@
                     </span>
                 </div>
 
-                <div class="timer-bluetooth-card" id="timer-bluetooth-card" role="dialog" aria-label="连接智能魔方" hidden>
-                    <button type="button" class="timer-bluetooth-close" onclick="closeTimerBluetoothCard()" aria-label="关闭">×</button>
-                    <strong id="timer-bluetooth-card-title">搜寻中...</strong>
+                <div class="timer-bluetooth-card timer-inset-card" id="timer-bluetooth-card" role="dialog" aria-label="连接智能魔方" hidden>
+                    <div class="timer-daily-heading timer-chart-heading">
+                        <h3 id="timer-bluetooth-card-title">搜寻中...</h3>
+                        <button type="button" onclick="closeTimerBluetoothCard()" aria-label="关闭">×</button>
+                    </div>
                     <div id="timer-bluetooth-devices" class="timer-bluetooth-devices"></div>
                     <div class="timer-bluetooth-actions"><button type="button" class="timer-bluetooth-rescan" onclick="scanTimerBluetooth()">搜寻设备</button><div class="timer-bluetooth-tools"><button type="button" onclick="resetTimerSmartGyro()">重置陀螺仪</button><button type="button" onclick="syncTimerSmartSolved()" title="请先将实体魔方复原">复原同步</button></div></div>
                 </div>
-                <div class="timer-bluetooth-card" id="nb-external-timer-card" role="dialog" aria-labelledby="nb-external-timer-title" hidden>
-                    <button type="button" class="timer-bluetooth-close" onclick="closeNbBluetoothTimerCard()" aria-label="关闭">×</button>
-                    <strong id="nb-external-timer-title"></strong>
+                <div class="timer-bluetooth-card timer-inset-card" id="nb-external-timer-card" role="dialog" aria-labelledby="nb-external-timer-title" hidden>
+                    <div class="timer-daily-heading timer-chart-heading">
+                        <h3 id="nb-external-timer-title"></h3>
+                        <button type="button" onclick="closeNbBluetoothTimerCard()" aria-label="关闭">×</button>
+                    </div>
                     <div id="nb-external-timer-devices" class="timer-bluetooth-devices"></div>
                     <form id="nb-external-timer-address" hidden onsubmit="submitNbBluetoothTimerAddress(event)">
                         <label for="nb-external-timer-mac">奇艺蓝牙发射器地址</label>
@@ -1553,6 +1560,14 @@
         </div>
 
         <!-- 移动端专属：底部毛玻璃导航栏 (新增设置入口) -->
+        <button type="button" class="timer-bottom-circle timer-bottom-back" aria-label="返回上一页" onclick="goBackFromTimer()">
+            <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 6-6 6 6 6" /></svg>
+        </button>
+        <button type="button" id="timer-goal-button" class="timer-bottom-circle timer-bottom-goal timer-goal-trigger" aria-label="训练目标" aria-haspopup="dialog" aria-controls="timer-goal-dialog">
+            <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1" fill="currentColor"/></svg>
+            <span class="timer-goal-badge" aria-hidden="true" hidden><span data-goal-count></span><span class="timer-goal-slash">/</span><span data-goal-target></span></span>
+        </button>
+        <span id="timer-goal-announcement" class="timer-goal-announcement" role="status"></span>
         <div class="timer-bottom-bar">
             <div class="timer-tab-btn active" onclick="switchTimerTab('main')" id="btn-tab-main">
                 <span id="timer-bottom-event-icon" class="cubing-icon event-333" style="font-size: 28px;"></span>
@@ -2056,7 +2071,7 @@
                     <div><dt>养殖场</dt><dd>每天自动投喂 1 次。每只羊和猪吃 2 袋，鸡吃 0.5 袋。连续 3 个自然日没吃饱的动物会死亡。每个圈最多显示 5 只。</dd></div>
                 </dl>
                 <dl data-my-home-settings-panel="features" hidden>
-                    <div><dt>音乐</dt><dd>点击音符开启或关闭家园音乐。音乐开启时，退出家园后会继续播放。</dd></div>
+                    <div><dt>音乐</dt><dd>点击音符开启或关闭家园音乐。离开家园时音乐停止，重新进入时会从头播放。关闭音乐后，再次进入仍保持关闭。</dd></div>
                     <div><dt>切换视角</dt><dd>点击音符右侧的双箭头，在自由和探索之间切换。电脑端也可按 V。</dd></div>
                     <div><dt>回家</dt><dd>点击右上角的房屋图标，回到家门口。</dd></div>
                     <div><dt>资产</dt><dd>点击右上角的金额查看余额和收入计算规则。</dd></div>
@@ -2100,14 +2115,41 @@
     <script src="timer_history_sort.js?v=1.85.0"></script>
     <script src="timer_history_list.js?v=1.94.0"></script>
     <script src="loading_status.js?v=shared-loading"></script>
-    <script src="main.js?v=1.99.0"></script>
+    <script src="main.js?v=1.100.0-goal-layout"></script>
+    <script src="timer_goal.js?v=1.100.0-goal-layout" defer></script>
     <script src="site_background.js?v=favorites-footer-contrast" defer></script>
     <script src="forum.js?v=1.99.0"></script>
     <script src="account.js?v=1.99.0"></script>
     <script src="account_security_question.js?v=shared-loading"></script>
 
-<div id="timer-daily-overlay" class="timer-daily-overlay" role="dialog" aria-modal="true" aria-labelledby="timer-daily-title" hidden onclick="if(event.target===this)closeTimerDailyStats()"><div class="timer-chart-card timer-daily-card"><div class="timer-daily-heading"><h3 id="timer-daily-title">日常统计</h3><button type="button" aria-label="关闭日常统计" onclick="closeTimerDailyStats()">×</button></div><div class="timer-daily-tabs"><span class="timer-daily-thumb" aria-hidden="true"></span><button type="button" data-period="day" onclick="setTimerDailyPeriod('day')">日</button><button type="button" data-period="month" onclick="setTimerDailyPeriod('month')">月</button><button type="button" data-period="year" onclick="setTimerDailyPeriod('year')">年</button></div><div class="timer-daily-date"><button id="timer-daily-prev" type="button" aria-label="上一时间段" onclick="moveTimerDailyPeriod(-1)"><span aria-hidden="true">&lt;</span></button><span id="timer-daily-range"></span><button id="timer-daily-next" type="button" aria-label="下一时间段" onclick="moveTimerDailyPeriod(1)"><span aria-hidden="true">&gt;</span></button></div><div id="timer-daily-chart" class="timer-daily-chart"></div><div class="timer-daily-metrics"><div><span>还原次数</span><strong id="timer-daily-count">0/0</strong></div><div><span>平均</span><strong id="timer-daily-mean">N/A</strong></div><div><span>最快单次</span><strong id="timer-daily-best">-</strong></div><div><span>最慢单次</span><strong id="timer-daily-worst">-</strong></div></div></div></div>
-<div id="smart-analysis-overlay" class="smart-analysis-overlay" role="dialog" aria-modal="true" aria-label="复原数据分析" hidden><div class="smart-analysis-card"><div class="smart-analysis-heading"><div><h3>数据分析</h3></div><button type="button" class="smart-result-close" onclick="closeTimerSmartAnalysis()" aria-label="关闭数据分析">×</button></div><div class="smart-analysis-tabs"><button type="button" id="smart-analysis-tab-data" class="active" onclick="setTimerSmartAnalysisTab('data')">数据</button><button type="button" id="smart-analysis-tab-solution" onclick="setTimerSmartAnalysisTab('solution')">解法</button></div><div id="smart-analysis-data" class="smart-analysis-content"></div><div id="smart-analysis-solution" class="smart-analysis-content" hidden></div><div id="smart-analysis-scramble" class="smart-analysis-footer"></div></div></div>
+<div id="timer-daily-overlay" class="timer-daily-overlay" role="dialog" aria-modal="true" aria-labelledby="timer-daily-title" hidden onclick="if(event.target===this)closeTimerDailyStats()"><div class="timer-chart-card timer-inset-card timer-daily-card"><div class="timer-daily-heading timer-chart-heading"><h3 id="timer-daily-title">日常统计</h3><button type="button" aria-label="关闭日常统计" onclick="closeTimerDailyStats()">×</button></div><div class="timer-daily-tabs"><span class="timer-daily-thumb" aria-hidden="true"></span><button type="button" data-period="day" onclick="setTimerDailyPeriod('day')">日</button><button type="button" data-period="month" onclick="setTimerDailyPeriod('month')">月</button><button type="button" data-period="year" onclick="setTimerDailyPeriod('year')">年</button></div><div class="timer-daily-date"><button id="timer-daily-prev" type="button" aria-label="上一时间段" onclick="moveTimerDailyPeriod(-1)"><span aria-hidden="true">&lt;</span></button><span id="timer-daily-range"></span><button id="timer-daily-next" type="button" aria-label="下一时间段" onclick="moveTimerDailyPeriod(1)"><span aria-hidden="true">&gt;</span></button></div><div id="timer-daily-chart" class="timer-daily-chart"></div><div class="timer-daily-metrics"><div><span>还原次数</span><strong id="timer-daily-count">0/0</strong></div><div><span>平均</span><strong id="timer-daily-mean">N/A</strong></div><div><span>最快单次</span><strong id="timer-daily-best">-</strong></div><div><span>最慢单次</span><strong id="timer-daily-worst">-</strong></div></div></div></div>
+<dialog id="timer-goal-dialog" aria-labelledby="timer-goal-title">
+    <div class="timer-goal-content timer-inset-card">
+        <div class="timer-daily-heading timer-chart-heading"><h3 id="timer-goal-title">设定目标</h3><button type="button" data-goal-close aria-label="关闭设定目标">×</button></div>
+        <p id="timer-goal-project"></p>
+        <div id="timer-goal-progress" hidden>
+            <p id="timer-goal-status"></p>
+            <progress aria-label="训练目标进度"></progress>
+        </div>
+        <form id="timer-goal-form">
+            <label for="timer-goal-count">目标练习次数</label>
+            <input id="timer-goal-count" class="ios-input settings-text-input" type="number" min="1" max="9999" step="1" inputmode="numeric" required>
+            <div class="edit-popup-actions timer-goal-presets">
+                <button type="button" class="edit-btn-cancel" data-goal-preset="5" aria-pressed="false">5 把</button>
+                <button type="button" class="edit-btn-cancel" data-goal-preset="12" aria-pressed="false">12 把</button>
+                <button type="button" class="edit-btn-cancel" data-goal-preset="25" aria-pressed="false">25 把</button>
+                <button type="button" class="edit-btn-cancel" data-goal-preset="50" aria-pressed="false">50 把</button>
+                <button type="button" class="edit-btn-cancel" data-goal-preset="100" aria-pressed="false">100 把</button>
+            </div>
+            <p class="timer-transfer-help">设定后，每次保存的练习计入当前项目，DNF 也计入。</p>
+            <div class="edit-popup-actions timer-goal-actions">
+                <button type="button" id="timer-goal-clear" class="edit-btn-cancel" hidden>取消目标</button>
+                <button type="submit" id="timer-goal-start" class="edit-btn-confirm">开始目标</button>
+            </div>
+        </form>
+    </div>
+</dialog>
+<div id="smart-analysis-overlay" class="smart-analysis-overlay" role="dialog" aria-modal="true" aria-label="复原数据分析" hidden><div class="smart-analysis-card timer-inset-card"><div class="timer-daily-heading timer-chart-heading"><h3>数据分析</h3><button type="button" onclick="closeTimerSmartAnalysis()" aria-label="关闭数据分析">×</button></div><div class="smart-analysis-tabs"><button type="button" id="smart-analysis-tab-data" class="active" onclick="setTimerSmartAnalysisTab('data')">数据</button><button type="button" id="smart-analysis-tab-solution" onclick="setTimerSmartAnalysisTab('solution')">解法</button></div><div id="smart-analysis-data" class="smart-analysis-content"></div><div id="smart-analysis-solution" class="smart-analysis-content" hidden></div><div id="smart-analysis-scramble" class="smart-analysis-footer"></div></div></div>
 <div id="timer-battery-notice" class="timer-battery-notice" role="status" aria-live="polite" hidden><div class="timer-battery-notice-card"><button type="button" onclick="closeTimerBatteryNotice()" aria-label="关闭电量提示">×</button><span class="timer-battery-notice-symbol" aria-hidden="true">!</span><p id="timer-battery-notice-text"></p></div></div>
 <div id="challenge-bluetooth-dialog" class="cube-appearance-overlay" role="dialog" aria-modal="true" aria-labelledby="challenge-bluetooth-title" hidden>
     <div class="cube-appearance-card">
@@ -2126,7 +2168,7 @@
     <script src="timer_smart.js?v=shape-mod-projects&amp;feed=1.75.2"></script>
     <script src="timer_bluetooth.js?v=1.70.0"></script>
     <script src="challenge_smart.js?v=1.69.0-gan-timing"></script>
-    <script src="my_home/my_home.js?v=1.91.0" defer></script>
+    <script src="my_home/my_home.js?v=1.100.0-music" defer></script>
     <script src="timer_score_favorites.js?v=1.85.0"></script>
     <script src="formulas/formula_favorites.js?v=shared-loading"></script>
 </body>

@@ -38,7 +38,11 @@
     music.preload = 'none';
     music.volume = .38;
     let musicRequest = 0;
+    const musicPreferenceKey = 'nb-my-home-music-enabled';
     let musicEnabled = true;
+    try {
+        musicEnabled = localStorage.getItem(musicPreferenceKey) !== 'false';
+    } catch {}
     function stopMusic() {
         ++musicRequest;
         music.pause();
@@ -57,6 +61,7 @@
     }
     musicButton.addEventListener('click', () => {
         musicEnabled = musicButton.getAttribute('aria-pressed') !== 'true';
+        try { localStorage.setItem(musicPreferenceKey, String(musicEnabled)); } catch {}
         if (musicEnabled) startMusic();
         else stopMusic();
     });
@@ -1510,10 +1515,17 @@
         }
         void enter();
     });
+    let wasOpen = isOpen();
     new MutationObserver(() => {
-        document.body.classList.toggle('my-home-open', isOpen());
-        if (isOpen()) void enter();
-        else {
+        const open = isOpen();
+        document.body.classList.toggle('my-home-open', open);
+        if (open === wasOpen) return;
+        wasOpen = open;
+        if (open) {
+            if (musicEnabled) startMusic();
+            void enter();
+        } else {
+            stopMusic();
             game?.pause();
             for (const dialog of page.querySelectorAll('dialog[open]')) dialog.close();
         }
@@ -1522,6 +1534,6 @@
         if (isOpen()) return;
         window.closeNavDropdowns();
         navigateTo(page.id, true);
-        if (musicEnabled) startMusic();
+        if (isOpen() && musicEnabled) startMusic();
     };
 })();

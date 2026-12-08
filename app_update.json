@@ -1,6 +1,6 @@
 {
-  "versionCode": 65,
-  "versionName": "1.99.0",
+  "versionCode": 68,
+  "versionName": "1.100.0",
   "apkUrl": "https://www.pgyer.com/cubespace-android",
-  "notes": "NB Timer 新增启动延时设置，默认 0.35 秒，可在 0.00 至 1.00 秒之间每 0.05 秒调节，巅峰月赛同步采用该设置。"
+  "notes": "NB Timer 新增训练目标，调整手机端导航及成绩卡片，巅峰月赛同步计时显示设置。"
 }
