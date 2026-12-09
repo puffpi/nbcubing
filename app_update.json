@@ -1,6 +1,6 @@
 {
-  "versionCode": 68,
-  "versionName": "1.100.0",
+  "versionCode": 72,
+  "versionName": "1.105.0",
   "apkUrl": "https://www.pgyer.com/cubespace-android",
-  "notes": "NB Timer 新增训练目标，调整手机端导航及成绩卡片，巅峰月赛同步计时显示设置。"
+  "notes": "优化论坛留言输入栏键盘跟随，修正安卓启动兼容性，并在窗口就绪后启用底部沉浸模式。"
 }

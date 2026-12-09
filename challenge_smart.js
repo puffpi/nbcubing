@@ -209,6 +209,9 @@ const ChallengeSmart = (() => {
         player.dnf = player.panel.querySelector('.challenge-smart-dnf');
         player.dnf.onclick = () => {
             if (phase === 'round' && player.attempt?.phase === 'solving' && !player.connection?.bot) {
+                const session = player.connection.session;
+                const stamp = session.lastMoveStamp + Math.max(0, performance.now() - session.lastPacketReceivedAt);
+                player.attempt.dnfMs = Math.max(0, stamp - player.attempt.started);
                 completeAttempt(player, Infinity);
             }
         };
@@ -842,6 +845,7 @@ const ChallengeSmart = (() => {
     }
 
     function finishRound() {
+        if (phase !== 'round') return;
         phase = 'done';
         if (bothBots()) dualBotRounds++;
         for (const {connection, attempt} of players) {
@@ -855,6 +859,15 @@ const ChallengeSmart = (() => {
         if (top < bottom) chalScoreTop++;
         if (bottom < top) chalScoreBottom++;
         updateChallengeScores();
+        const selected = players.find(player => player.side === ChallengeTimerSync.selectedSide());
+        if (selected?.connection?.device && !selected.connection.bot) {
+            const {time, dnfMs, tokens} = selected.attempt;
+            ChallengeTimerSync.record(chalCurrentEvent, tokens, {
+                rawMs: dnfMs ?? time,
+                penalty: dnfMs === undefined ? '' : 'DNF',
+                brand: selected.connection.session?.protocol
+            }, true);
+        }
         checkChalWinCondition();
         startTurn = null;
         updateStartHints();

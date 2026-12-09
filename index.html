@@ -18,11 +18,11 @@
     <link rel="dns-prefetch" href="//aizchgrmejdqwpvpxxui.supabase.co">
     <title>CUBE SPACE</title>
     <link rel="stylesheet" href="https://cdn.cubing.net/v0/css/@cubing/icons/css" media="print" onload="this.media='all'">
-    <link rel="stylesheet" href="style.css?v=1.100.0-timer-desktop-heading">
+    <link rel="stylesheet" href="style.css?v=1.102.0-keyboard">
     <link rel="stylesheet" href="cube_explorer.css?v=1.90.0">
     <link rel="stylesheet" href="formulas/formula_pages.css?v=shared-loading">
-    <link rel="stylesheet" href="analysis.css?v=1.94.0">
-    <link rel="stylesheet" href="my_home/my_home.css?v=1.91.0">
+    <link rel="stylesheet" href="analysis.css?v=1.101.0-close-color">
+    <link rel="stylesheet" href="my_home/my_home.css?v=1.101.0-card-insets">
 </head>
 <body>
 
@@ -468,7 +468,7 @@
     ========================================= -->
     <div id="settings-page" class="page-container">
         <!-- 将头部宽度限制为 700px (对应下方卡片的真实总宽)，保持居中且清除内边距 -->
-        <div class="card" style="max-width: 650px; margin: 0 auto;">
+        <div class="card settings-page-card">
             <div class="sidebar-settings-title">用户</div>
 
             <div class="ios-setting-group custom-ui-group">
@@ -537,7 +537,7 @@
             </div>
             <div class="ios-setting-group custom-ui-group">
                 <span>版本号</span>
-                <span style="font-size: 14px; color: var(--text-muted); font-weight: 600;">1.100.0</span>
+                <span style="font-size: 14px; color: var(--text-muted); font-weight: 600;">1.105.0</span>
             </div>
             <div class="ios-setting-group custom-ui-group" style="margin-bottom:0"><span>作者</span><span style="font-size:14px;color:var(--text-muted);font-weight:600">b站@泡芙老师k3</span></div>
         </div>
@@ -557,7 +557,7 @@
     </dialog>
 
     <div id="about-page" class="page-container">
-        <div class="card" style="max-width: 650px; margin: 0 auto;">
+        <div class="card settings-page-card">
             <div class="sidebar-settings-title">网址</div>
             <div class="ios-setting-group custom-ui-group about-source-row about-website-row"><span>CUBE SPACE</span><a href="https://puffpi.github.io/nbcubing/" onclick="if(window.NBApp&&!window.nbOnlineWebsite){event.preventDefault();location.href='nbcubing://website';}"><span>https://puffpi.github.io/</span><wbr><span>nbcubing/</span></a></div>
             <div class="sidebar-settings-title">公式</div>
@@ -614,7 +614,14 @@
     </div>
     <div id="forum-topic-page" class="page-container">
         <div class="forum-shell">
-            <article class="card forum-topic-detail"><div id="forum-topic-menu" class="forum-topic-detail-menu"></div><h3 id="forum-topic-title"></h3><p id="forum-topic-body"></p><div class="forum-topic-footer"><span id="forum-topic-tag"></span></div></article>
+            <article class="card forum-topic-detail">
+                <h3 id="forum-topic-title"></h3>
+                <p id="forum-topic-body"></p>
+                <div class="forum-topic-footer">
+                    <span id="forum-topic-tag"></span>
+                    <div id="forum-topic-menu" class="forum-topic-detail-menu"></div>
+                </div>
+            </article>
             <section class="card forum-comments-card">
                 <div id="forum-comments-status" role="status" aria-live="polite"></div>
                 <div id="forum-comments"></div>
@@ -875,7 +882,7 @@
 
     <!-- 1. 清空成绩确认弹窗 -->
     <div id="timer-clear-modal" class="edit-score-popup" style="z-index: 2800; display: none; position: fixed !important; top: 0; left: 0; width: 100vw; height: 100vh; overflow: hidden;">
-        <div class="card pk-confirm-card" style="width: 320px; max-width: 90%; margin: 0; padding: 20px; box-sizing: border-box; display: flex; flex-direction: column; align-items: center;">
+        <div class="card pk-confirm-card" style="margin: 0; padding: 20px; box-sizing: border-box; display: flex; flex-direction: column; align-items: center;">
             <h3 style="margin-top: 0; margin-bottom: 15px; font-size: 17px; color: var(--text-main);">清空成绩</h3>
             <p style="color: var(--text-muted); font-size: 14px; margin-bottom: 20px; text-align: center;">确定要清空所选项目的所有成绩记录吗？</p>
             <div class="timer-clear-choices"><div id="timer-clear-mode" data-multiple="false"><span>多选</span><label class="cs-switch"><input id="timer-clear-multiple" type="checkbox" onchange="toggleTimerClearMultiple(this.checked)" aria-label="多选项目"><span class="cs-slider"></span></label></div><div id="timer-clear-projects"></div></div>
@@ -1091,19 +1098,19 @@
                     <div id="timer-event-selector" class="timer-event-selector" onclick="openTimerEventPopup()">
                         <span id="timer-event-icon" class="cubing-icon event-333" style="font-size: 18px;"></span>
                         <span id="timer-event-name">三阶</span>
-                        <span style="margin-left: auto; font-size: 12px; color: var(--text-muted);">▼</span>
+                        <span class="setting-chevron-wrap" aria-hidden="true"><svg class="setting-chevron" viewBox="0 0 20 20" width="16" height="16"><path d="m8 5 5 5-5 5" transform="translate(2 0)"/></svg></span>
                     </div>
                     <button class="btn pk-start-btn btn-more" onclick="toggleTimerMoreMenu(event)">更多</button>
 
                     <!-- 更多下拉悬浮窗 -->
                     <div id="timer-more-dropdown" class="timer-more-dropdown">
                         <button type="button" class="timer-more-item timer-sort-entry" aria-haspopup="dialog" onclick="timerHistoryList.openSort()">排序方式</button>
-                        <div class="timer-more-item" style="color: var(--text-main);" onclick="openTimerDistModal()">成绩分布</div>
-                        <div class="timer-more-item" style="color: var(--text-main);" onclick="openTimerTrendModal()">折线图</div>
-                        <div class="timer-more-item" style="color: var(--text-main);" onclick="openTimerDailyStats()">日常统计</div>
-                        <div class="timer-more-item" style="color: var(--text-main);" onclick="openTimerImportModal()">导入成绩</div>
-                        <div class="timer-more-item" style="color: var(--text-main);" onclick="openTimerExportModal()">导出成绩</div>
-                        <div class="timer-more-item timer-more-danger" style="color: #d87070 !important;" onclick="openTimerClearModal()">清空成绩</div>
+                        <button type="button" class="timer-more-item" style="color: var(--text-main);" onclick="openTimerDistModal()">成绩分布</button>
+                        <button type="button" class="timer-more-item" style="color: var(--text-main);" onclick="openTimerTrendModal()">折线图</button>
+                        <button type="button" class="timer-more-item" style="color: var(--text-main);" onclick="openTimerDailyStats()">日常统计</button>
+                        <button type="button" class="timer-more-item" style="color: var(--text-main);" onclick="openTimerImportModal()">导入成绩</button>
+                        <button type="button" class="timer-more-item" style="color: var(--text-main);" onclick="openTimerExportModal()">导出成绩</button>
+                        <button type="button" class="timer-more-item timer-more-danger" style="color: #d87070 !important;" onclick="openTimerClearModal()">清空成绩</button>
                     </div>
                 </div>
 
@@ -1882,12 +1889,13 @@
 
                 <!-- 新增：更多下拉菜单 -->
                 <div id="chal-more-dropdown" class="timer-more-dropdown">
-                    <div class="timer-more-item" onclick="openChalSettingsModal('clear')">清空比分</div>
-                    <div class="timer-more-item" style="color: var(--text-main);" onclick="openChalSettingsModal('winScore')">设置胜利得分</div>
-                    <div class="timer-more-item" style="color: var(--text-main);" onclick="openChalSettingsModal('adjust')">手动调整比分</div>
-                    <div class="timer-more-item" style="color: var(--text-main);" onclick="openChalSettingsModal('handicap')">公平让秒</div>
+                    <button type="button" class="timer-more-item" onclick="openChalSettingsModal('clear')">清空比分</button>
+                    <button type="button" class="timer-more-item" style="color: var(--text-main);" onclick="openChalSettingsModal('winScore')">设置胜利得分</button>
+                    <button type="button" class="timer-more-item" style="color: var(--text-main);" onclick="openChalSettingsModal('adjust')">手动调整比分</button>
+                    <button type="button" class="timer-more-item" style="color: var(--text-main);" onclick="openChalSettingsModal('handicap')">公平让秒</button>
                     <!-- 👇 新增：调整字体大小入口 👇 -->
-                    <div class="timer-more-item" style="color: var(--text-main);" onclick="openChalSettingsModal('font')">调整字体大小</div>
+                    <button type="button" class="timer-more-item" style="color: var(--text-main);" onclick="openChalSettingsModal('font')">调整字体大小</button>
+                    <button type="button" class="timer-more-item timer-sort-entry" aria-haspopup="dialog" onclick="openChalSettingsModal('sync')">成绩同步</button>
                 </div>
                 </div>
             </div>
@@ -2115,10 +2123,11 @@
     <script src="timer_history_sort.js?v=1.85.0"></script>
     <script src="timer_history_list.js?v=1.94.0"></script>
     <script src="loading_status.js?v=shared-loading"></script>
-    <script src="main.js?v=1.100.0-goal-layout"></script>
+    <script src="dataset_loader.js?v=1.101.0"></script>
+    <script src="main.js?v=1.101.0-timer-tab-toolbar"></script>
     <script src="timer_goal.js?v=1.100.0-goal-layout" defer></script>
     <script src="site_background.js?v=favorites-footer-contrast" defer></script>
-    <script src="forum.js?v=1.99.0"></script>
+    <script src="forum.js?v=1.102.0-keyboard"></script>
     <script src="account.js?v=1.99.0"></script>
     <script src="account_security_question.js?v=shared-loading"></script>
 
@@ -2165,9 +2174,10 @@
         <p class="challenge-bluetooth-feedback" role="status" hidden></p>
     </div>
 </div>
-    <script src="timer_smart.js?v=shape-mod-projects&amp;feed=1.75.2"></script>
+    <script src="timer_smart.js?v=1.101.0-timer-options"></script>
     <script src="timer_bluetooth.js?v=1.70.0"></script>
-    <script src="challenge_smart.js?v=1.69.0-gan-timing"></script>
+    <script src="challenge_timer_sync.js?v=1.101.0"></script>
+    <script src="challenge_smart.js?v=1.101.0-challenge-sync"></script>
     <script src="my_home/my_home.js?v=1.100.0-music" defer></script>
     <script src="timer_score_favorites.js?v=1.85.0"></script>
     <script src="formulas/formula_favorites.js?v=shared-loading"></script>

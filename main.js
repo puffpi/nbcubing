@@ -3,12 +3,7 @@ let localPlayersPromise;
 
 function ensureLocalPlayers() {
     if (!localPlayersPromise) {
-        const version = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Shanghai' });
-        localPlayersPromise = fetch('data/wca_data.json?v=' + version, { signal: AbortSignal.timeout(8000) })
-            .then(response => {
-                if (!response.ok) throw new Error(`选手数据请求失败：HTTP ${response.status}`);
-                return response.json();
-            })
+        localPlayersPromise = NbDatasets.load('wca_data.json')
             .then(players => { allCubersData = players; })
             .catch(error => {
                 localPlayersPromise = null;
@@ -108,12 +103,7 @@ function preloadTimerDiagram() {
 
 async function ensureHistoryData() {
     if (historyDataPromise) return historyDataPromise;
-    historyDataPromise = fetch('data/history_data.json?v=' + new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Shanghai' }),
-        { signal: AbortSignal.timeout(12000) })
-        .then(response => {
-            if (!response.ok) throw new Error(`历史数据请求失败：HTTP ${response.status}`);
-            return response.json();
-        })
+    historyDataPromise = NbDatasets.load('history_data.json')
         .then(data => {
             allHistoryData = data;
             isHistoryDataReady = true;
@@ -177,9 +167,7 @@ let chineseCompetitionsPromise = null;
 
 function ensureChineseCompetitions() {
     if (chineseCompetitionsPromise) return chineseCompetitionsPromise;
-    chineseCompetitionsPromise = fetch('data/competitions_zh.json?v=3', { signal: AbortSignal.timeout(8000) }).then(async response => {
-        if (!response.ok) throw new Error(`赛事缓存请求失败：HTTP ${response.status}`);
-        const competitions = await response.json();
+    chineseCompetitionsPromise = NbDatasets.load('competitions_zh.json').then(competitions => {
         chineseCompsById = new Map(competitions.map(comp => [comp.id, comp]));
         chineseCompsByName = new Map(competitions.map(comp => [comp.name, comp]));
     }).catch(error => {
@@ -3284,6 +3272,7 @@ function timerRecordDateLabel(record, includeHardwareSource = true) {
     const timestamp = record.timestamp || '';
     let source = '';
     if (record.monthlyRoundId) source = '巅峰月赛';
+    else if (record.challengeSource) source = 'Challenge';
     else if (record.importSource === 'dc-timer') source = 'DC Timer 导入';
     else if (includeHardwareSource && record.hardwareTimerSource === 'gan') source = 'GAN 星环计时器 · 拍表';
     else if (includeHardwareSource && record.hardwareTimerSource === 'adapter') source = '蓝牙连接 · 拍表';
@@ -3472,7 +3461,36 @@ async function openTimerTrendModal() {
             data[2].push({ x, y: seconds(record.stat2Ms) });
         }
         const pointLimit = Math.min(120, Math.max(30, Math.floor(document.getElementById('timer-trend-canvas').clientWidth / 6)));
-        const dense = records.length > pointLimit, span = Number.isFinite(minimum) ? Math.max(1, maximum - minimum) : 1;
+        const dense = records.length > pointLimit;
+        const hasTimes = Number.isFinite(minimum);
+        const padding = hasTimes ? Math.max(1, maximum - minimum) * .08 : 0;
+        const lower = hasTimes ? Math.max(0, minimum - padding) : 0;
+        const upper = hasTimes ? maximum + padding : 1;
+        const targetStep = Math.max((upper - lower) / 7, Number.EPSILON * upper);
+        const minutes = upper >= 60;
+        const unit = minutes && targetStep >= 30 ? 60 : 1;
+        const scale = 10 ** Math.floor(Math.log10(targetStep / unit));
+        const step = minutes && targetStep <= 30
+            ? [1, 2, 5, 10, 15, 20, 30].find(candidate => candidate >= targetStep)
+            : [1, 2, 5, 10].find(candidate => candidate * scale * unit >= targetStep) * scale * unit;
+        const timeAxis = {
+            type: 'linear',
+            min: Math.floor(lower / step) * step,
+            max: Math.ceil(upper / step) * step,
+            grid: { tickLength: 4 },
+            ticks: {
+                stepSize: step, maxTicksLimit: 8, sampleSize: 8,
+                callback: value => formatNbTimerOutput(Math.round(value * 1000)).replace(/\.?0+$/, '')
+            },
+            afterFit(axis) {
+                const { ctx, options } = axis;
+                ctx.save();
+                ctx.font = Chart.helpers.toFont(options.ticks.font, Chart.defaults.font).string;
+                const markerWidth = ctx.measureText('10:00').width;
+                ctx.restore();
+                axis.width = Math.max(axis.width, Math.ceil(markerWidth) + options.ticks.padding + options.grid.tickLength);
+            }
+        };
         const chart = new Chart(document.getElementById('timer-trend-canvas').getContext('2d'), {
             type: 'line',
             plugins: [timerTrendRevealPlugin],
@@ -3487,16 +3505,22 @@ async function openTimerTrendModal() {
                 devicePixelRatio: Math.min(2, window.devicePixelRatio || 1),
                 interaction: { mode: 'index', axis: 'x', intersect: false },
                 plugins: {
-                    legend: { position: 'top', labels: { sort: (a, b) => a.datasetIndex - b.datasetIndex, boxWidth: 18, boxHeight: 2, padding: 16, font: { size: 12, family: 'sans-serif' } } },
+                    legend: { position: 'top', labels: { sort: (a, b) => a.datasetIndex - b.datasetIndex, boxWidth: 18, boxHeight: 2, padding: 8, font: { size: 12, family: 'sans-serif' } } },
                     tooltip: { itemSort: (a, b) => a.datasetIndex - b.datasetIndex, animation: false, backgroundColor: 'rgba(51, 65, 85, 0.95)', callbacks: {
-                        title: items => items.length ? '#' + items[0].parsed.x : ''
+                        title: items => items.length ? '#' + items[0].parsed.x : '',
+                        label: item => item.dataset.label + ' ' + (Number.isFinite(item.parsed.y)
+                            ? formatNbTimerOutput(Math.round(item.parsed.y * 1000)) : '—')
                     } }
                 },
                 scales: {
-                    y: { min: Number.isFinite(minimum) ? Math.max(0, minimum - span * .08) : 0,
-                         max: Number.isFinite(maximum) ? maximum + span * .08 : 1,
-                         title: { display: true, text: '时间 (秒)', font: { size: 12 } },
-                         ticks: { maxTicksLimit: 7, sampleSize: 7 } },
+                    y: { ...timeAxis, position: 'left' },
+                    // Mirror the label width so the plot itself stays centered.
+                    yGutter: {
+                        ...timeAxis, position: 'right',
+                        ticks: { ...timeAxis.ticks, color: 'transparent' },
+                        grid: { ...timeAxis.grid, drawOnChartArea: false, tickColor: 'transparent' },
+                        border: { display: false }
+                    },
                     x: { type: 'linear', min: 1, max: Math.max(2, records.length),
                          ticks: { autoSkip: true, maxTicksLimit: window.innerWidth < 500 ? 5 : 10, minRotation: 0, maxRotation: 0,
                                   callback: value => '#' + Math.round(value) } }
@@ -3813,11 +3837,7 @@ function formatTimerGroupTime(ms) {
 
 let timerChinaRanksRequest;
 function loadTimerChinaRanks() {
-    timerChinaRanksRequest ??= fetch('data/timer_china_ranks.json?v=' + new Date().toISOString().slice(0, 10))
-        .then(response => {
-            if (!response.ok) throw new Error('排名数据不可用');
-            return response.json();
-        }).catch(() => {
+    timerChinaRanksRequest ??= NbDatasets.load('timer_china_ranks.json').catch(() => {
             timerChinaRanksRequest = null;
             return null;
         });
@@ -4085,7 +4105,7 @@ function openEditPopup(index) {
     const penaltyChoice=document.querySelector('.edit-penalty-choice');penaltyChoice.classList.toggle('smart-penalty-locked',locked);penaltyChoice.setAttribute('aria-disabled',String(locked));penaltyChoice.title=locked?'终止还原的 DNF 成绩无法改判':'';
     for(const option of penaltyChoice.querySelectorAll('.ios-segment-btn'))option.setAttribute('aria-disabled',String(locked));
     penaltyChoice.querySelector('.smart-penalty-chain')?.remove();
-    const smartAnalysisEntry=document.getElementById('edit-smart-analysis');if(smartAnalysisEntry){smartAnalysisEntry.hidden=!getTimerHistoryKey().startsWith('smart-');if(typeof configureTimerSmartAnalysisEntry==='function')configureTimerSmartAnalysisEntry(smartAnalysisEntry,timerHistoryData[getTimerHistoryKey()]?.[editScoreIndex]);}
+    const smartAnalysisEntry=document.getElementById('edit-smart-analysis');if(smartAnalysisEntry){smartAnalysisEntry.hidden=!getTimerHistoryKey().startsWith('smart-') || Boolean(r.challengeSource && !r.smartTrace);if(typeof configureTimerSmartAnalysisEntry==='function')configureTimerSmartAnalysisEntry(smartAnalysisEntry,timerHistoryData[getTimerHistoryKey()]?.[editScoreIndex]);}
 
     renderTimerSingleScore(r, historyKey, records.length - index);
     window.TimerScoreFavorites.setActive(r, historyKey, records.length - index, stat1.type + stat1.count, stat2.type + stat2.count);
@@ -4351,26 +4371,16 @@ function switchTimerTab(tabName) {
 
     if (!matchMedia('(max-width:768px), (pointer:coarse) and (max-width:1400px)').matches) return;
 
-    // 移除所有大 Tab 和底部按钮的激活状态
-    document.getElementById('timer-tab-main').classList.remove('active-tab');
-    document.getElementById('timer-tab-list').classList.remove('active-tab');
-    document.getElementById('btn-tab-main').classList.remove('active');
-    document.getElementById('btn-tab-list').classList.remove('active');
-    document.getElementById('btn-tab-settings').classList.remove('active');
+    if (tabName !== 'main' && tabName !== 'list' && tabName !== 'settings') return;
 
-    // 智能调度：如果是成绩或设置，强制召唤 timer-tab-list 并切换其内部动画视图
-    if (tabName === 'main') {
-        document.getElementById('timer-tab-main').classList.add('active-tab');
-        document.getElementById('btn-tab-main').classList.add('active');
-    } else if (tabName === 'list') {
-        document.getElementById('timer-tab-list').classList.add('active-tab');
-        document.getElementById('btn-tab-list').classList.add('active');
-        switchSidebarTab('history'); // 强制左侧栏切换到列表视图
-    } else if (tabName === 'settings') {
-        document.getElementById('timer-tab-list').classList.add('active-tab');
-        document.getElementById('btn-tab-settings').classList.add('active');
-        switchSidebarTab('settings'); // 强制左侧栏切换到设置视图
+    const showMain = tabName === 'main';
+    document.getElementById('timer-tab-main').classList.toggle('active-tab', showMain);
+    // History and settings share one toolbar. Keep the panel active when only its content changes.
+    document.getElementById('timer-tab-list').classList.toggle('active-tab', !showMain);
+    for (const tab of ['main', 'list', 'settings']) {
+        document.getElementById('btn-tab-' + tab).classList.toggle('active', tab === tabName);
     }
+    if (!showMain) switchSidebarTab(tabName === 'list' ? 'history' : 'settings');
 }
 
 // ================= 计时器项目选择悬浮窗逻辑 =================
@@ -5685,6 +5695,8 @@ function openChalSettingsModal(type) {
             saveTimerData();
             closeChalSettings();
         };
+    } else if (type === 'sync') {
+        ChallengeTimerSync.renderSettings(titleEl, bodyEl, confirmBtn);
     } else if (type === 'adjust') {
         titleEl.innerText = '手动调整比分';
         bodyEl.innerHTML = `
@@ -5988,7 +6000,7 @@ function startChallenge() {
 }
 
 function checkChallengeFinish() {
-    if (chalTopState === 'STOPPED' && chalBottomState === 'STOPPED') {
+    if (chalState === 'RUNNING' && chalTopState === 'STOPPED' && chalBottomState === 'STOPPED') {
         chalState = 'DONE';
         cancelAnimationFrame(chalAnimFrame);
 
@@ -6000,6 +6012,10 @@ function checkChallengeFinish() {
             chalScoreBottom++;
         }
         updateChallengeScores();
+        const side = ChallengeTimerSync.selectedSide();
+        if (side !== 'none') {
+            ChallengeTimerSync.record(chalCurrentEvent, challengeScrambleTokens, { rawMs: side === 'top' ? chalTopTime : chalBottomTime });
+        }
         generateChallengeScramble();
         checkChalWinCondition();
     }
@@ -6358,7 +6374,9 @@ function openNbTimingModal(kind) {
             list.appendChild(hint);
         }
     }
-    showNbTimerSettingOverlay(document.getElementById('nb-timing-modal'), kind !== 'category');
+    const modal = document.getElementById('nb-timing-modal');
+    modal.classList.toggle('nb-timing-compact', kind === 'display');
+    showNbTimerSettingOverlay(modal, kind !== 'category');
 }
 
 function showNbTimerSettingOverlay(modal, frosted = false) {
@@ -7789,8 +7807,9 @@ if (typeof window.hasHomeEngineInit === 'undefined') {
 
     window.originalInitData = initData;
     initData = async function() {
-        await window.originalInitData();
+        const ready = window.originalInitData();
         void initHomeData();
+        await ready;
     };
 }
 
@@ -7821,19 +7840,14 @@ async function initHomeData() {
 
     const competitions = ensureChineseCompetitions().then(fetchCompetitions);
     const newsList = document.getElementById('news-list');
-    let news;
-    if (isDataReady) {
-        renderHomeRecords();
-        news = ensureNewsTimeline().catch(error => {
-            console.warn('首页资讯加载失败', error);
-            newsList.textContent = '资讯暂时无法读取，请稍后刷新';
-        });
-    } else {
+    const records = ensureLocalPlayers().then(renderHomeRecords).catch(() => {
         document.getElementById('mini-records-list').textContent = '纪录暂时无法读取，请稍后刷新';
+    });
+    const news = ensureNewsTimeline().catch(error => {
+        console.warn('首页资讯加载失败', error);
         newsList.textContent = '资讯暂时无法读取，请稍后刷新';
-    }
-    // Keep the first screen available and reveal the three data sections together.
-    await Promise.all([competitions, news]);
+    });
+    await Promise.all([competitions, records, news]);
     document.querySelector('#home-page .home-board').hidden = false;
 }
 
@@ -8584,7 +8598,7 @@ function paintCompetitionList(){
 async function renderCompsPage(){
     if (enteringTables.has('comps-page') || !document.getElementById('comps-page').classList.contains('active')) return;
     if (!window.allCompsData.length) {
-        if (competitionListLoadFailed || playerDataLoadFailed) {
+        if (competitionListLoadFailed) {
             showTableStatus(document.getElementById('all-comps-grid'), '赛事暂时无法读取，请稍后刷新', false);
         }
         return;
@@ -8635,7 +8649,7 @@ let newsTimelinePromise;
 
 function ensureNewsTimeline() {
     if (!newsTimelinePromise) {
-        newsTimelinePromise = Promise.all([ensureHistoryData(), ensureChineseCompetitions()]).then(buildNewsTimeline).catch(error => {
+        newsTimelinePromise = Promise.all([ensureLocalPlayers(), ensureHistoryData(), ensureChineseCompetitions()]).then(buildNewsTimeline).catch(error => {
             newsTimelinePromise = null;
             throw error;
         });
@@ -9438,7 +9452,7 @@ function renderPlayerDirectory(page = 0) {
 
     try {
         if (!directoryWorker) {
-            directoryWorker = new Worker('player_directory_worker.js?v=1.75.17');
+            directoryWorker = new Worker('player_directory_worker.js?v=1.101.0-dataset-fallback');
             directoryWorker.onmessage = ({ data }) => {
                 const current = directoryRequest;
                 if (data.id !== current?.id || !isCurrentDirectoryRequest(current)) return;

@@ -421,10 +421,41 @@ function forumTagPicker(container, labels, custom = false) {
     }
     labels.forEach(label => add(label)); container.append(strip);
     if(custom) {
-        const button=forumNode('button','forum-tag','＋ 自定义'), input=forumNode('input','settings-text-input'); button.type='button'; input.placeholder='自定义标签（回车添加）'; input.setAttribute('aria-label','自定义标签'); input.maxLength=12; input.hidden=true;
-        strip.append(button); container.append(input);
-        button.onclick=() => { input.hidden=false; input.focus(); };
-        input.onkeydown=e=>{ if(e.key==='Enter' && !e.isComposing) { e.preventDefault(); const label=input.value.trim(); if(label && ![...strip.children].some(n=>n.textContent===label)) add(label,true); input.value=''; input.hidden=true; button.focus(); } };
+        const button = forumNode('button', 'forum-tag', '＋ 自定义');
+        const field = forumNode('div', 'forum-custom-tag');
+        const input = forumNode('input', 'settings-text-input');
+        const confirm = forumNode('button', 'forum-custom-tag-add');
+        button.type = confirm.type = 'button';
+        button.setAttribute('aria-expanded', 'false');
+        input.placeholder = '自定义标签';
+        input.setAttribute('aria-label', '自定义标签');
+        input.setAttribute('enterkeyhint', 'done');
+        input.maxLength = 12;
+        confirm.setAttribute('aria-label', '添加自定义标签');
+        field.hidden = true;
+        field.append(input, confirm);
+        strip.append(button);
+        container.append(field);
+
+        button.onclick = () => {
+            field.hidden = false;
+            button.setAttribute('aria-expanded', 'true');
+            input.focus();
+        };
+        const commit = () => {
+            const label = input.value.trim();
+            if (label && ![...strip.children].some(tag => tag.textContent === label)) add(label, true);
+            input.value = '';
+            field.hidden = true;
+            button.setAttribute('aria-expanded', 'false');
+            button.focus();
+        };
+        confirm.onclick = commit;
+        input.onkeydown = event => {
+            if (event.key !== 'Enter' || event.isComposing) return;
+            event.preventDefault();
+            commit();
+        };
         // Publish also accepts a custom tag still in the field.
         return () => [...new Set([...selected,...(input.value.trim() ? [input.value.trim()] : [])])].slice(0,5);
     }
@@ -688,6 +719,8 @@ function resizeForumComposer() {
 }
 forumEl('forum-comment-body').addEventListener('input', resizeForumComposer);
 let forumViewportFrame=0;
+let forumKeyboardOffset=0;
+let forumViewportHeight=0;
 function scheduleForumComposerViewport(){
     if(forumViewportFrame)return;
     forumViewportFrame=requestAnimationFrame(()=>{forumViewportFrame=0;updateForumComposerViewport();});
@@ -700,8 +733,18 @@ function updateForumComposerViewport(){
     // keyboards the visual viewport reveals the actual unobscured bottom.
     const offset = touch && page.classList.contains('active') && viewport && Math.abs(viewport.scale - 1) < .05
         ? Math.max(0, document.documentElement.clientHeight - viewport.height - viewport.offsetTop) : 0;
-    page.style.setProperty('--forum-keyboard-offset', Math.round(offset) + 'px');
-    resizeForumComposer();
+    const nextOffset = Math.round(offset);
+    if (nextOffset !== forumKeyboardOffset) {
+        const duration = Math.abs(nextOffset - forumKeyboardOffset) > 60 ? 180 : 65;
+        page.style.setProperty('--forum-keyboard-duration', duration + 'ms');
+        page.style.setProperty('--forum-keyboard-offset', nextOffset + 'px');
+        forumKeyboardOffset = nextOffset;
+    }
+    const height = viewport?.height || window.innerHeight;
+    if (height !== forumViewportHeight) {
+        forumViewportHeight = height;
+        resizeForumComposer();
+    }
 }
 window.addEventListener('resize',scheduleForumComposerViewport);
 window.visualViewport?.addEventListener('resize',scheduleForumComposerViewport);

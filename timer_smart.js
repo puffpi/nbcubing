@@ -85,7 +85,7 @@ function updateTimerBluetoothContext(){
 }
 function openTimerBluetoothIdleModal(){
     document.getElementById('nb-timing-modal-title').textContent='蓝牙自动断开';const list=document.getElementById('nb-timing-options');list.replaceChildren();
-    for(const [value,label]of timerBluetoothIdleOptions){const button=document.createElement('button');button.type='button';button.className='chal-event-item'+(value===timerBluetoothIdleMinutes()?' active':'');button.style.cssText='padding:14px 15px;text-align:center;cursor:pointer;border:0';button.textContent=label;button.onclick=()=>{uiSettings.bluetoothAutoDisconnect=value;queueTimerOptionSave();updateTimerBluetoothIdleLabel();if(timerBluetoothIdleTimer!==null)clearTimeout(timerBluetoothIdleTimer);timerBluetoothIdleTimer=null;updateTimerBluetoothContext();closeNbTimingModal();};list.append(button);}
+    for(const [value,label]of timerBluetoothIdleOptions){const button=document.createElement('button');button.type='button';button.className='chal-event-item'+(value===timerBluetoothIdleMinutes()?' active':'');button.textContent=label;button.onclick=()=>{uiSettings.bluetoothAutoDisconnect=value;queueTimerOptionSave();updateTimerBluetoothIdleLabel();if(timerBluetoothIdleTimer!==null)clearTimeout(timerBluetoothIdleTimer);timerBluetoothIdleTimer=null;updateTimerBluetoothContext();closeNbTimingModal();};list.append(button);}
     showNbTimerSettingOverlay(document.getElementById('nb-timing-modal'), true);
 }
 const timerMoyuAddresses = new Map();
