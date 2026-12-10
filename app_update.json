@@ -1,6 +1,6 @@
 {
-  "versionCode": 72,
-  "versionName": "1.105.0",
+  "versionCode": 73,
+  "versionName": "2.0.0",
   "apkUrl": "https://www.pgyer.com/cubespace-android",
-  "notes": "优化论坛留言输入栏键盘跟随，修正安卓启动兼容性，并在窗口就绪后启用底部沉浸模式。"
+  "notes": "个人主页保留经典与卡片两种布局，调整 NB Timer 导航、成绩详情与音乐入口，优化论坛键盘跟随、家园音乐重试和网站毛玻璃样式。"
 }
