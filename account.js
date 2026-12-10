@@ -885,19 +885,19 @@ function renderAccountDashboard(){
  const root=adRoot(),p=accountDashboardPlayer,records=p.personal_records||{},history=accountDashboardHistory;
  const events=eventDict.filter(e=>records[e.id]);
  if(accountProgressChart){accountProgressChart.destroy();accountProgressChart=null;}root.replaceChildren();
- root.dataset.layout=typeof uiSettings!=='undefined'?(uiSettings.personLayout||'dense'):'card';
+ root.dataset.layout=typeof uiSettings!=='undefined'?normalizePersonLayout(uiSettings.personLayout):'card';
  const hero=adNode('section','ad-hero');
  const identity=adNode('div','ad-identity');identity.append(adNode('h1','',formatName(p.person.name)),adNode('p','ad-id',p.person.wca_id));
  const historyRounds=Object.values(history||{}).flat(),dates=historyRounds.map(r=>String(r.date)).filter(d=>/^\d{4}-\d{2}-\d{2}$/.test(d)).sort();
  if(dates.length&&dates.length===historyRounds.length){const date=d=>d.split('-').map(Number).join('.'),career=adNode('p','ad-career');career.append(adNode('span','ad-career-label','参赛经历：'),adNode('time','',date(dates[0])),adNode('span','ad-career-separator',' ~ '),adNode('time','',date(dates.at(-1))));identity.append(career);}
- const links=adNode('div','ad-links');for(const [name,url] of [['WCA',`https://www.worldcubeassociation.org/persons/${p.person.wca_id}`],['粗饼',`https://cubing.com/results/person/${p.person.wca_id}`]]){const a=adNode('a','ad-link',`↗ ${name}`);a.href=url;a.target='_blank';a.rel='noopener noreferrer';links.append(a);}identity.append(links);
+ const links=adNode('div','ad-links');for(const [name,url] of [['WCA',`https://www.worldcubeassociation.org/persons/${p.person.wca_id}`],['粗饼',`https://cubing.com/results/person/${p.person.wca_id}`]]){const a=adNode('a','ad-link',`↗ ${name}`);a.href=url;a.target='_blank';a.rel='noopener noreferrer';links.append(a);}
  if(!publicProfileView&&forumDeveloperProfileMatches()&&forumDeveloperUserId===accountProfile.user_id)identity.append(adNode('p','ad-welcome','欢迎开发者登录'));
- const identityLine=adNode('div','ad-identity-line');identityLine.append(identity.querySelector('.ad-id'));const welcome=identity.querySelector('.ad-welcome');if(welcome)identityLine.append(welcome);identity.insertBefore(identityLine,identity.querySelector('.ad-career')||identity.querySelector('.ad-links'));
+ const identityLine=adNode('div','ad-identity-line');identityLine.append(identity.querySelector('.ad-id'));const welcome=identity.querySelector('.ad-welcome');if(welcome)identityLine.append(welcome);identity.insertBefore(identityLine,identity.querySelector('.ad-career'));
  const summary=adNode('div','ad-summary');for(const [value,label] of [[getCountryName(p.person.country_iso2),'地区'],[p.person.gender==='m'?'男':p.person.gender==='f'?'女':'其他','性别'],[p.competition_count??p.competition_ids?.length??0,'参赛次数'],[events.length,'参赛项目']]){const stat=adNode('div','ad-stat');stat.append(adNode('strong','',String(value)),adNode('span','',label));summary.append(stat);}hero.append(identity,summary);
- const actions=adNode('div','ad-account-actions');actions.append(adButton('返回首页',()=>goHome()));if(!publicProfileView)actions.append(adButton('退出登录',()=>accountSignOut()));hero.append(actions);
- if(root.dataset.layout==='dense'){const toolbar=adNode('div','ad-hero-toolbar');toolbar.append(links,actions);hero.append(toolbar);}
+ const actions=adNode('div','ad-account-actions');actions.append(adButton('返回首页',()=>goHome()));if(!publicProfileView)actions.append(adButton('退出登录',()=>accountSignOut()));
+ const toolbar=adNode('div','ad-hero-toolbar');toolbar.append(links,actions);hero.append(toolbar);
  root.append(hero);
- const section=adNode('section','ad-section');section.append(adNode('div','ad-section-heading','个人最佳 · PERSONAL BEST'));
+ const section=adNode('section','ad-section');
  const grid=adNode('div','ad-record-grid');
  for(const ev of events){const card=adNode('article','ad-record');const heading=adNode('h3','');heading.append(adIcon(ev.id),adNode('span','',ev.name));card.append(heading);
   for(const type of ['single','average']){const r=records[ev.id][type];if(!r)continue;
@@ -910,7 +910,6 @@ function renderAccountDashboard(){
    card.append(source);
   }grid.append(card);
  }section.append(grid);root.append(section);
- if(root.dataset.layout==='classic')renderAccountClassic(section,records,history,p);
  if(root.dataset.layout==='dense')renderAccountDense(section,records,history,p);
  renderAccountHealth(root,records);
  if (history) renderAccountLegacyHistory(root,history);
@@ -1223,89 +1222,43 @@ async function updateAccountLegacyHistory(container) {
 }
 
 
-function setPersonLayout(value){uiSettings.personLayout=value;saveTimerData();if(accountDashboardPlayer)renderAccountDashboard();}
-function renderAccountClassic(section,records,history,cuber){
- const root=adRoot(),oldHero=root.querySelector('.ad-hero');
- const header=adNode('div','page-header ad-classic-header'),back=adButton('返回首页',()=>goHome()),identity=adNode('div');
- identity.append(adNode('h2','',formatName(cuber.person.name)),adNode('div','ad-classic-id',`（${cuber.person.wca_id}）`));
- const meta=adNode('div','ad-classic-meta');for(const text of [cuber.person.gender==='m'?'👦 男':cuber.person.gender==='f'?'👧 女':'🧑 其他',`🌍 ${getCountryName(cuber.person.country_iso2)}`,`🏅 参赛 ${cuber.competition_count||cuber.competition_ids?.length||0} 次`])meta.append(adNode('span','meta-tag',text));identity.append(meta);
- const links=adNode('div','ad-classic-links');for(const [name,url,cls] of [['WCA 主页',`https://www.worldcubeassociation.org/persons/${cuber.person.wca_id}`,''],['粗饼主页',`https://cubing.com/results/person/${cuber.person.wca_id}`,'btn-cubing']]){const link=adNode('a','btn btn-outline '+cls,'🔗 '+name);link.href=url;link.target='_blank';link.rel='noopener noreferrer';links.append(link);}identity.append(links);const actions=adNode('div','ad-classic-actions');actions.append(adButton('返回首页',()=>goHome()));if(!publicProfileView)actions.append(adButton('退出登录',()=>accountSignOut()));header.append(identity,actions);oldHero.replaceWith(header);
- section.className='card ad-classic-records';section.replaceChildren();
- const scroll=adNode('div','table-responsive'),table=adNode('table'),head=adNode('thead'),tr=adNode('tr');for(const [label,width] of [['项目','12%'],['类型','10%'],['成绩','16%'],['地区排名（NR）','12%'],['洲际排名（CR）','12%'],['世界排名（WR）','12%'],['比赛与日期','26%']]){const th=adNode('th','',label);th.style.width=width;tr.append(th);}head.append(tr);table.append(head);const tbody=adNode('tbody');table.append(tbody);scroll.append(table);section.append(scroll);
- const personHistory=history,iso2=cuber.person.country_iso2,crPrefix=getContinentRankPrefix(iso2);
- const bestCompetition=(eventId,type,record)=>{const match=personHistory?.[eventId]?.find(r=>Number(r[type])===Number(record?.best)&&record.best>0),name=record?.comp_name||match?.comp;return name?{name,date:record?.comp_date||match?.date||''}:null;};
-    eventDict.forEach(ev => {
-        if (records[ev.id]) {
-            const single = records[ev.id].single;
-            const average = records[ev.id].average;
-            if (single || average) {
-                let isFirstRow = true;
-                if (single) {
-                    let singleTime = formatWcaResult(single.best, ev.id, 'single');
-                    const singleCompetition = bestCompetition(ev.id, 'single', single);
-                    let eventHtml = isFirstRow ? `<div style="display:flex; justify-content:center; align-items:center; gap:5px;"><span class="cubing-icon event-${ev.id}" style="color:var(--text-main); font-size:16px; margin-top:-2px;"></span><span>${ev.name}</span></div>` : '';
-                    let trSingle = document.createElement('tr');
-                    trSingle.innerHTML = `
-                        <td>${eventHtml}</td>
-                        <td><span class="type-badge">单次</span></td>
-                        <td class="highlight-score">${singleTime}</td>
-                        <td>${formatRank(single.country_rank, 'NR')}</td>
-                        <td>${formatRank(single.continent_rank, crPrefix)}</td>
-                        <td>${formatRank(single.world_rank, 'WR')}</td>
-                        <td class="result-competition">
-                            <div style="font-size: 13px; font-weight: bold; color: var(--text-main); white-space: nowrap;">${singleCompetition ? getChineseCompetitionName(singleCompetition.name) : '-'}</div>
-                            <div style="font-size: 12px; color: var(--text-muted); margin-top: 3px; white-space: nowrap;">${singleCompetition?.date || '-'}</div>
-                        </td>
-                    `;
-                    tbody.appendChild(trSingle);
-                    isFirstRow = false;
-                }
-                if (average) {
-                    let avgTime = formatWcaResult(average.best, ev.id, 'average');
-                    const averageCompetition = bestCompetition(ev.id, 'average', average);
-                    let eventHtml = isFirstRow ? `<div style="display:flex; justify-content:center; align-items:center; gap:5px;"><span class="cubing-icon event-${ev.id}" style="color:var(--text-main); font-size:16px; margin-top:-2px;"></span><span>${ev.name}</span></div>` : '';
-                    let trAvg = document.createElement('tr');
-                    trAvg.innerHTML = `
-                        <td>${eventHtml}</td>
-                        <td><span class="type-badge">平均</span></td>
-                        <td class="highlight-score">${avgTime}</td>
-                        <td>${formatRank(average.country_rank, 'NR')}</td>
-                        <td>${formatRank(average.continent_rank, crPrefix)}</td>
-                        <td>${formatRank(average.world_rank, 'WR')}</td>
-                        <td class="result-competition">
-                            <div style="font-size: 13px; font-weight: bold; color: var(--text-main); white-space: nowrap;">${averageCompetition ? getChineseCompetitionName(averageCompetition.name) : '-'}</div>
-                            <div style="font-size: 12px; color: var(--text-muted); margin-top: 3px; white-space: nowrap;">${averageCompetition?.date || '-'}</div>
-                        </td>
-                    `;
-                    tbody.appendChild(trAvg);
-                    isFirstRow = false;
-                }
-            }
-        }
-    });
-
-}
+// Keep the saved dense key for the layout now called 经典.
+function normalizePersonLayout(value){return value==='card'?'card':'dense';}
+function setPersonLayout(value){uiSettings.personLayout=normalizePersonLayout(value);saveTimerData();if(accountDashboardPlayer)renderAccountDashboard();}
 function renderAccountDense(section,records,history,player){
  section.className='card ad-dense-records';section.replaceChildren();
  const scroll=adNode('div','table-responsive'),table=adNode('table','ad-dense-table'),head=adNode('thead'),tr=adNode('tr');
- for(const label of ['项目','单次','NR',getContinentRankPrefix(player.person.country_iso2),'WR','比赛与日期','平均','NR',getContinentRankPrefix(player.person.country_iso2),'WR','比赛与日期'])tr.append(adNode('th','',label));head.append(tr);table.append(head);
- const body=adNode('tbody');for(const ev of eventDict){if(!records[ev.id])continue;const row=adNode('tr'),label=adNode('td');const event=adNode('div','ad-classic-event');event.append(adIcon(ev.id),adNode('span','',ev.name));label.append(event);row.append(label);
+ const rankColumns=[['NR','country_rank'],[getContinentRankPrefix(player.person.country_iso2),'continent_rank'],['WR','world_rank']];
+ const resultColumns=[['成绩','score'],...rankColumns,['比赛与日期','source']];
+ const singleColumns=[...resultColumns].reverse();
+ tr.append(adNode('th','','项目'));
+ for(const [columns,scoreLabel] of [[singleColumns,'单次'],[resultColumns,'平均']]){
+   for(const [label,key] of columns)tr.append(adNode('th','ad-dense-col-'+(key.includes('_rank')?'rank':key),key==='score'?scoreLabel:label));
+ }
+ head.append(tr);table.append(head);
+ const body=adNode('tbody');for(const ev of eventDict){if(!records[ev.id])continue;const row=adNode('tr'),label=adNode('td');const event=adNode('div','ad-dense-event');event.append(adIcon(ev.id),adNode('span','',ev.name));label.append(event);row.append(label);
  if(ev.id==='333mbf')row.classList.add('ad-multiblind-row');
  for(const type of ['single','average']){
    const r=records[ev.id][type];
    const score=r?formatWcaResult(r.best,ev.id,type):'—';
-   row.append(adNode('td','ad-dense-score',ev.id==='333mbf'?score.replace(' （','\n（'):score));
-   for(const v of [r?.country_rank,r?.continent_rank,r?.world_rank])row.append(adNode('td','ad-dense-rank '+(v>0&&v<=100?'ad-top100':''),String(v||'—')));
+   const scoreCell=adNode('td','ad-dense-score',ev.id==='333mbf'?score.replace(' （','\n（'):score);
    const match=history?.[ev.id]?.find(h=>h[type]===r?.best),source=adNode('td','ad-dense-source');
    source.append(adNode('div','',getChineseCompetitionName(r?.comp_name||match?.comp||'—')),adNode('small','',r?.comp_date||match?.date||'—'));
-   row.append(source);
+   const cells={score:scoreCell,source};
+   for(const [,key] of rankColumns){
+     const value=r?.[key];
+     cells[key]=adNode('td','ad-dense-rank '+(value>0&&value<=100?'ad-top100':''),String(value||'—'));
+   }
+   const columns=type==='single'?singleColumns:resultColumns;
+   row.append(...columns.map(([,key])=>cells[key]));
  }body.append(row);}table.append(body);scroll.append(table);section.append(scroll);
 }
 
 function openPersonLayoutModal(){
  const modal=document.getElementById('cube-appearance-modal');modal.classList.remove('timer-settings-context');
  document.getElementById('cube-appearance-title').textContent='个人主页排版';const list=document.getElementById('cube-appearance-options');list.replaceChildren();
- for(const [value,name] of [['classic','经典'],['card','卡片'],['dense','密集']]){const option=adButton(name,()=>{setPersonLayout(value);applyUiSettings();closeCubeAppearanceModal();},'cube-appearance-option'+((uiSettings.personLayout||'dense')===value?' active':''));list.append(option);}modal.hidden=false;
+ const selected=normalizePersonLayout(uiSettings.personLayout);
+ for(const [value,name] of [['dense','经典'],['card','卡片']]){const option=adButton(name,()=>{setPersonLayout(value);applyUiSettings();closeCubeAppearanceModal();},'cube-appearance-option'+(selected===value?' active':''));list.append(option);}modal.hidden=false;
 }
 
 async function renderUnifiedPersonPage(player,preserveScroll=false,navigate=true){

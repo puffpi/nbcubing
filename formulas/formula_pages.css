@@ -23,6 +23,7 @@
 html[data-theme] #formula-category-page .formula-case-card {
     position: relative;
     isolation: isolate;
+    border-color: transparent !important;
     background: transparent !important;
     -webkit-backdrop-filter: none !important;
     backdrop-filter: none !important;
@@ -31,7 +32,8 @@ html[data-theme] #formula-category-page .formula-case-card::before {
     content: '';
     position: absolute;
     z-index: -1;
-    inset: 0;
+    inset: -1px;
+    border: 1px solid var(--scramble-glass-border);
     border-radius: inherit;
     clip-path: inset(0 round var(--formula-case-radius));
     pointer-events: none;

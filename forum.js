@@ -27,7 +27,7 @@ function forumError(error) {
     if(error?.message==='请先登录或选择游客登录。')return error.message;
     return '操作失败，请稍后重试。';
 }
-async function forumIdentity(after = () => forumEl('forum-comment-body').focus()) {
+async function forumIdentity(after = () => forumEl('forum-comment-body').focus({ preventScroll: true })) {
     if (forumAuthPromise) return forumAuthPromise;
     forumAuthPromise = (async () => {
         const client = await ensureForumClient();
@@ -69,7 +69,6 @@ function forumPageChanged(pageId, previousPageId) {
         forumEl('forum-reports').replaceChildren();
         forumEl('forum-admin-status').textContent = '';
     }
-    scheduleForumComposerViewport();
     if (pageId === 'forum-page') {
         resetForumTopicsForUser(forumUser?.id ?? null);
         forumEl('forum-page').classList.toggle('forum-list-restored',
@@ -196,7 +195,7 @@ function setForumReplyTarget(comment) {
     if(!forumCanSpeak()){openMonthlyAccountModal(()=>setForumReplyTarget(comment),true);return;}
     forumReplyTarget = { id: comment.id, nickname: comment.nickname };
     const bar = forumEl('forum-reply-target'); bar.querySelector('span').textContent = `回复 ${comment.nickname}`; bar.hidden = false;
-    forumEl('forum-comment-body').focus();
+    forumEl('forum-comment-body').focus({ preventScroll: true });
 }
 function clearForumReplyTarget() { forumReplyTarget = null; forumEl('forum-reply-target').hidden = true; }
 function forumAction(icon, label, action) {
@@ -380,7 +379,7 @@ function showForumModal(title, content) {
 function closeForumModal() {
     if (!forumEl('forum-modal') || forumEl('forum-modal').hidden || forumModalBusy) return;
     forumEl('forum-modal').hidden = true;
-    if(forumModalReturnFocus?.id !== 'forum-comment-body' || forumCanSpeak()) forumModalReturnFocus?.focus();
+    if(forumModalReturnFocus?.id !== 'forum-comment-body' || forumCanSpeak()) forumModalReturnFocus?.focus({ preventScroll: true });
 }
 function forumFormField(form, label, tag = 'input', max = 100, required = true) {
     const wrapper = forumNode('label','forum-field',label), input = forumNode(tag,'settings-text-input'); input.maxLength = max; input.required = required;
@@ -712,45 +711,26 @@ document.addEventListener('keydown',e=>{
 forumEl('forum-modal').addEventListener('click',e=>{if(e.target===e.currentTarget)closeForumModal();});
 function resizeForumComposer() {
     const input = forumEl('forum-comment-body');
-    const maximum = Math.max(43,Math.min(240, (window.visualViewport?.height || window.innerHeight) * .35));
     input.style.height = '43px';
-    input.style.height = `${Math.min(maximum, Math.max(43, input.scrollHeight + 2))}px`;
+    input.style.height = `${Math.max(43, input.scrollHeight + 2)}px`;
     input.style.overflowY = 'auto';
 }
 forumEl('forum-comment-body').addEventListener('input', resizeForumComposer);
-let forumViewportFrame=0;
-let forumKeyboardOffset=0;
-let forumViewportHeight=0;
-function scheduleForumComposerViewport(){
-    if(forumViewportFrame)return;
-    forumViewportFrame=requestAnimationFrame(()=>{forumViewportFrame=0;updateForumComposerViewport();});
-}
-function updateForumComposerViewport(){
-    const viewport = window.visualViewport;
-    const page = forumEl('forum-topic-page');
-    const touch = matchMedia('(any-pointer: coarse)').matches || navigator.maxTouchPoints > 0;
-    // Layout-resizing Android keyboards need no extra lift; on iOS/overlay
-    // keyboards the visual viewport reveals the actual unobscured bottom.
-    const offset = touch && page.classList.contains('active') && viewport && Math.abs(viewport.scale - 1) < .05
-        ? Math.max(0, document.documentElement.clientHeight - viewport.height - viewport.offsetTop) : 0;
-    const nextOffset = Math.round(offset);
-    if (nextOffset !== forumKeyboardOffset) {
-        const duration = Math.abs(nextOffset - forumKeyboardOffset) > 60 ? 180 : 65;
-        page.style.setProperty('--forum-keyboard-duration', duration + 'ms');
-        page.style.setProperty('--forum-keyboard-offset', nextOffset + 'px');
-        forumKeyboardOffset = nextOffset;
-    }
-    const height = viewport?.height || window.innerHeight;
-    if (height !== forumViewportHeight) {
-        forumViewportHeight = height;
-        resizeForumComposer();
+const forumViewport = window.visualViewport;
+if (forumViewport) {
+    const page = forumEl("forum-topic-page");
+    const touch = matchMedia("(any-pointer: coarse)").matches || navigator.maxTouchPoints > 0;
+    if (touch) {
+        const positionComposer = () => {
+            if (Math.abs(forumViewport.scale - 1) >= .05) return;
+            const visibleBottom = forumViewport.height + forumViewport.offsetTop;
+            const overlap = Math.max(0, Math.round(document.documentElement.clientHeight - visibleBottom));
+            page.style.setProperty("--forum-keyboard-offset", overlap + "px");
+        };
+        forumViewport.addEventListener("resize", positionComposer);
+        positionComposer();
     }
 }
-window.addEventListener('resize',scheduleForumComposerViewport);
-window.visualViewport?.addEventListener('resize',scheduleForumComposerViewport);
-window.visualViewport?.addEventListener('scroll',scheduleForumComposerViewport);
-forumEl('forum-comment-body').addEventListener('focus',scheduleForumComposerViewport);
-forumEl('forum-comment-body').addEventListener('blur',scheduleForumComposerViewport);
 if (typeof ResizeObserver !== 'undefined') new ResizeObserver(() => {
     forumEl('forum-topic-page').style.setProperty('--forum-composer-space', `${forumEl('forum-comment-form').offsetHeight + 40}px`);
 }).observe(forumEl('forum-comment-form'));
@@ -772,5 +752,5 @@ function confirmForumGuest(after){
     };showForumModal('游客登录',form);
 }
 forumEl('forum-comment-body').addEventListener('focus',()=>{
-    if(!forumCanSpeak()){forumEl('forum-comment-body').blur();openMonthlyAccountModal(()=>forumEl('forum-comment-body').focus(),true);}
+    if(!forumCanSpeak()){forumEl('forum-comment-body').blur();openMonthlyAccountModal(()=>forumEl('forum-comment-body').focus({ preventScroll: true }),true);}
 });

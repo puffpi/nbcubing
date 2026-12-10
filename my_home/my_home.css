@@ -346,6 +346,7 @@ body.my-home-open > .global-nav-header { visibility: hidden; }
 .my-home-help dl { margin: 12px 0 0; font-size: 14px; }
 
 .my-home-music[aria-pressed="true"] .my-home-music-off { display: none; }
+.my-home-music[aria-busy="true"] svg { opacity: .55; }
 #my-home-page .my-home-settings {
     --my-home-settings-inset: 20px;
     width: min(475px, calc(100% - 40px));
@@ -403,7 +404,7 @@ body.my-home-open > .global-nav-header { visibility: hidden; }
     height: 34px;
     padding: 3px;
     border-radius: 999px;
-    background: #e9edf1;
+    background: var(--slider-track-fill);
 }
 .my-home-binary-segment > span {
     position: absolute;
@@ -412,9 +413,8 @@ body.my-home-open > .global-nav-header { visibility: hidden; }
     z-index: -1;
     border-radius: inherit;
     background: #475569;
-    transition: transform 200ms ease;
 }
-.my-home-binary-segment:has(button:last-child[aria-pressed="true"]) > span { transform: translateX(100%); }
+.my-home-binary-segment:has(button:last-child[aria-pressed="true"]) { --segment-index: 1; }
 #my-home-page .my-home-binary-segment button {
     border: 0;
     border-radius: inherit;

@@ -32,37 +32,55 @@
         return ((hash ^ Math.imul(hash, 2246822519)) >>> 0) / 4294967296;
     };
     const musicButton = ui('.my-home-music');
-    const music = new Audio();
     const musicTrack = 'https://cdn.pixabay.com/download/audio/2022/05/27/audio_1808fbf07a.mp3?filename=calm-minecraft-style-music-111111.mp3';
-    music.loop = true;
-    music.preload = 'none';
-    music.volume = .38;
-    let musicRequest = 0;
     const musicPreferenceKey = 'nb-my-home-music-enabled';
+    let activeMusic = null;
+    let musicStartTimer;
     let musicEnabled = true;
     try {
         musicEnabled = localStorage.getItem(musicPreferenceKey) !== 'false';
     } catch {}
     function stopMusic() {
-        ++musicRequest;
-        music.pause();
-        if (music.readyState) music.currentTime = 0;
+        const player = activeMusic;
+        activeMusic = null;
+        clearTimeout(musicStartTimer);
+        musicButton.removeAttribute('aria-busy');
         musicButton.setAttribute('aria-pressed', 'false');
+        if (!player) return;
+        player.pause();
+        player.removeAttribute('src');
+        player.load();
     }
-    function startMusic() {
-        if (!music.paused) return;
-        const request = ++musicRequest;
-        if (!music.src) music.src = musicTrack;
-        if (music.readyState) music.currentTime = 0;
-        musicButton.setAttribute('aria-pressed', 'true');
-        music.play().catch(() => {
-            if (request === musicRequest) stopMusic();
+    function startMusic(fromButton = false) {
+        if (activeMusic) return;
+        const player = new Audio();
+        activeMusic = player;
+        player.loop = true;
+        player.volume = .38;
+        musicButton.setAttribute('aria-busy', 'true');
+        const onFailure = () => {
+            if (player !== activeMusic) return;
+            stopMusic();
+            if (fromButton) game?.notify('音乐暂时无法播放，点音乐按钮可重试');
+        };
+        player.addEventListener('error', onFailure, { once: true });
+        player.addEventListener('pause', () => {
+            if (player === activeMusic && player.paused) stopMusic();
         });
+        musicStartTimer = setTimeout(onFailure, 10000);
+        player.src = musicTrack;
+        player.play().then(() => {
+            if (player !== activeMusic) return;
+            clearTimeout(musicStartTimer);
+            musicButton.removeAttribute('aria-busy');
+            musicButton.setAttribute('aria-pressed', 'true');
+        }, onFailure);
     }
     musicButton.addEventListener('click', () => {
-        musicEnabled = musicButton.getAttribute('aria-pressed') !== 'true';
+        if (activeMusic?.paused && !musicButton.hasAttribute('aria-busy')) stopMusic();
+        musicEnabled = !activeMusic;
         try { localStorage.setItem(musicPreferenceKey, String(musicEnabled)); } catch {}
-        if (musicEnabled) startMusic();
+        if (musicEnabled) startMusic(true);
         else stopMusic();
     });
     function loadModel(THREE, buffer) {

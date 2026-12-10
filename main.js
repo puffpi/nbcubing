@@ -920,7 +920,7 @@ function renderTableAfterEntry(page, tbodyId, render, { completeWhenHidden = fal
 
 function showPage(pageId, restoreTable = false) {
     if (pageId !== 'monthly-timer-page' && requestMonthlyExit(() => showPage(pageId, restoreTable))) return;
-    if(pageId!=='timer-page'){const popup=document.getElementById('timer-event-popup');if(popup){popup.style.display='none';popup.classList.remove('popup-fade-out');}}
+    if (pageId !== 'timer-page') closeTimerEventPopup(undefined, true);
 
     if (pageId !== 'timer-page') document.getElementById('timer-group-stats-popup').style.display = 'none';
     const previousPage = document.querySelector('.page-container.active');
@@ -1028,7 +1028,7 @@ async function openDiscovery(kind, options = {}) {
     if (kind !== 'insight') return;
     closeNavDropdowns();
     try {
-        await loadOptionalScript('analysis.js?v=fto-practice', () => !!window.Discovery);
+        await loadOptionalScript('analysis.js?v=2.0.9', () => !!window.Discovery);
         window.Discovery.open(kind, options);
     } catch (error) { alert('新页面暂时无法加载，请稍后重试。'); }
 }
@@ -3552,9 +3552,12 @@ function closeTimerTrendModal() {
 
 function switchSidebarTab(tab) {
     document.querySelectorAll('.sidebar-view').forEach(el => el.classList.remove('active'));
-    document.querySelectorAll('.desktop-sidebar-btn').forEach(el => el.classList.remove('active'));
     document.getElementById(`sidebar-view-${tab}`).classList.add('active');
-    document.getElementById(`btn-sidebar-${tab}`).classList.add('active');
+    for (const button of document.querySelectorAll('.desktop-sidebar-btn[aria-pressed]')) {
+        const selected = button.id === 'btn-sidebar-' + tab;
+        button.classList.toggle('active', selected);
+        button.setAttribute('aria-pressed', String(selected));
+    }
     if (tab === 'history') timerHistoryList.refresh();
 }
 
@@ -4261,9 +4264,9 @@ function copyAvgInfo() {
 
 // 展开详细列表
 function openAvgDetails() {
+    if (!currentAvgData) return;
     closeAvgPopup();
-    const listContainer = document.getElementById('avg-details-list');
-    listContainer.innerHTML = "";
+    const items = document.createDocumentFragment();
 
     currentAvgData.chronologicalSolves.forEach((s, i) => {
         // 使用正向推进的历史编号
@@ -4280,10 +4283,14 @@ function openAvgDetails() {
         `;
         item.querySelector('.avg-detail-date').textContent = timerRecordDateLabel(s);
         item.querySelector('.avg-detail-scramble').textContent = (s.scramble || '').replace(/<br\s*\/?>/gi, '\n');
-        listContainer.appendChild(item);
+        items.appendChild(item);
     });
 
+    document.getElementById('avg-details-items').replaceChildren(items);
     document.getElementById('avg-details-popup').style.display = 'flex';
+    const list = document.getElementById('avg-details-list');
+    list.scrollTop = 0;
+    list.focus({ preventScroll: true });
 }
 
 function closeAvgDetails() {
@@ -4299,17 +4306,19 @@ function closeEditPopup() {
 }
 
 function setEditPenalty(pen, updateDisplay = true) {
-    if(getTimerHistoryKey().startsWith('smart-')&&timerHistoryData[getTimerHistoryKey()]?.[editScoreIndex]?.smartAborted)pen='DNF';
+    const key = getTimerHistoryKey();
+    const record = timerHistoryData[key]?.[editScoreIndex];
+    if (key.startsWith('smart-') && record?.smartAborted) pen = 'DNF';
+    if (updateDisplay && pen === currentEditPenalty) return;
     currentEditPenalty = pen;
     paintEditPenalty(pen);
 
-    if (updateDisplay) {
-        const r = timerHistoryData[getTimerHistoryKey()][editScoreIndex];
+    if (updateDisplay && record) {
         let simDisp = "";
-        if (pen === '+2') simDisp = formatNbTimerOutput(r.rawMs + 2000) + '+';
+        if (pen === '+2') simDisp = formatNbTimerOutput(record.rawMs + 2000) + '+';
         else if (pen === 'DNF') simDisp = 'DNF';
-        else simDisp = formatNbTimerOutput(r.rawMs);
-        document.getElementById('edit-time').innerText = simDisp;
+        else simDisp = formatNbTimerOutput(record.rawMs);
+        document.getElementById('edit-time').textContent = simDisp;
     }
 }
 
@@ -4378,7 +4387,10 @@ function switchTimerTab(tabName) {
     // History and settings share one toolbar. Keep the panel active when only its content changes.
     document.getElementById('timer-tab-list').classList.toggle('active-tab', !showMain);
     for (const tab of ['main', 'list', 'settings']) {
-        document.getElementById('btn-tab-' + tab).classList.toggle('active', tab === tabName);
+        const button = document.getElementById('btn-tab-' + tab);
+        const selected = tab === tabName;
+        button.classList.toggle('active', selected);
+        button.setAttribute('aria-pressed', String(selected));
     }
     if (!showMain) switchSidebarTab(tabName === 'list' ? 'history' : 'settings');
 }
@@ -4452,6 +4464,16 @@ function initTimer() {
     switchTimerTab('main');
 }
 
+let timerEventChevronDegrees = 0;
+function setTimerEventPopupExpanded(expanded) {
+    const selector = document.getElementById('timer-event-selector');
+    const state = String(expanded);
+    if (!selector || selector.getAttribute('aria-expanded') === state) return;
+    timerEventChevronDegrees += 180;
+    selector.setAttribute('aria-expanded', state);
+    selector.style.setProperty('--timer-event-chevron-turn', timerEventChevronDegrees + 'deg');
+}
+
 function openTimerEventPopup() {
     document.getElementById('timer-more-dropdown').style.display = 'none';
     timerTempEvent = currentTimerEvent;
@@ -4465,6 +4487,7 @@ function openTimerEventPopup() {
     const popup = document.getElementById('timer-event-popup');
     popup.classList.remove('popup-fade-out');
     popup.style.display = 'flex';
+    setTimerEventPopupExpanded(true);
     popup.querySelector('#timer-event-grid button.active')?.focus({ preventScroll: true });
 }
 
@@ -4535,7 +4558,7 @@ function selectTimerProject(id, button) {
 
 function confirmTimerEvent() {
     if (timerState !== 'IDLE') return;
-    document.getElementById('timer-event-popup').style.display = 'none';
+    closeTimerEventPopup(undefined, true);
     applyTimerEventSelection();
 }
 
@@ -4558,13 +4581,19 @@ function applyTimerEventSelection() {
         restoreTimerProjectScramble();
     }
     recalculateSessionStats(true);
-    closeTimerEventPopup();
 }
 
-function closeTimerEventPopup(e) {
+function closeTimerEventPopup(e, immediate = false) {
     if (e && e.target.id !== 'timer-event-popup') return;
     const popup = document.getElementById('timer-event-popup');
-    if (popup.style.display === 'none') return;
+    if (!popup) return;
+    setTimerEventPopupExpanded(false);
+    if (immediate) {
+        popup.style.display = 'none';
+        popup.classList.remove('popup-fade-out');
+        return;
+    }
+    if (popup.style.display !== 'flex' || popup.classList.contains('popup-fade-out')) return;
 
     popup.classList.add('popup-fade-out');
     setTimeout(() => {
@@ -4995,9 +5024,9 @@ document.addEventListener('keydown', (e) => {
         if (e.key === 'Escape') { e.preventDefault(); closeTimerGroupStats(); }
         return;
     }
-    if (document.getElementById('timer-sort-dialog').open) return;
+    if (document.getElementById('timer-sort-dialog').open || document.getElementById('timer-music-dialog').open || document.getElementById('avg-details-popup').style.display === 'flex') return;
     if (['timer-import-modal', 'timer-export-modal', 'timer-db-result-modal'].some(id => document.getElementById(id)?.style.display === 'flex')) return;
-    if (e.target.closest?.('#timer-history-list, #timer-history-scrollbar, #font-size-slider, #scramble-size-slider, #nb-start-delay, .timer-bottom-back')) return;
+    if (e.target.closest?.('#timer-history-list, #timer-history-scrollbar, #font-size-slider, #scramble-size-slider, #nb-start-delay, .timer-bottom-bar button, .desktop-sidebar-nav button')) return;
     if (currentTimerMode === 'smart') return;
     if (!timerScrambleReady && timerState === 'IDLE' && e.code !== 'ArrowRight') return;
 
@@ -5064,9 +5093,9 @@ document.addEventListener('keyup', (e) => {
     const activePage = document.querySelector('.page-container.active');
     if (!activePage || activePage.id !== 'timer-page') return;
     if (document.getElementById('timer-group-stats-popup').style.display === 'flex') return;
-    if (document.getElementById('timer-sort-dialog').open) return;
+    if (document.getElementById('timer-sort-dialog').open || document.getElementById('timer-music-dialog').open || document.getElementById('avg-details-popup').style.display === 'flex') return;
     if (['timer-import-modal', 'timer-export-modal', 'timer-db-result-modal'].some(id => document.getElementById(id)?.style.display === 'flex')) return;
-    if (e.target.closest?.('#timer-history-list, #timer-history-scrollbar, .timer-bottom-back')) return;
+    if (e.target.closest?.('#timer-history-list, #timer-history-scrollbar, .timer-bottom-bar button, .desktop-sidebar-nav button')) return;
     if (currentTimerMode === 'smart' || nbTimerSource() !== 'timer') return;
     if (!timerScrambleReady && timerState === 'IDLE') return;
     if (uiSettings.inspection && timerState === 'IDLE' && pendingInspectionKey === 'Space' && e.code === 'Space') {
@@ -6211,7 +6240,7 @@ function applyUiSettings() {
     syncNbStartDelay();
     applyTimerBackground();syncTimerFontColor();
     for(const key of ['promptAction','inspection','inspectionVoice']){const input=document.getElementById('nb-toggle-'+key);if(input)input.checked=!!uiSettings[key];}
-    const profileLayoutLabel=document.getElementById('person-layout-label');if(profileLayoutLabel)profileLayoutLabel.textContent=({classic:'经典',card:'卡片',dense:'密集'})[uiSettings.personLayout||'dense'];
+    const profileLayoutLabel=document.getElementById('person-layout-label');if(profileLayoutLabel)profileLayoutLabel.textContent=uiSettings.personLayout==='card'?'卡片':'经典';
     const smartCube = document.getElementById('timer-virtual-cube');
     if (smartCube) smartCube.dataset.logo = uiSettings.smartCubeLogo === 'none' ? 'none' : 'puffpi';
     const logoLabel = document.getElementById('smart-cube-logo-label');
@@ -6258,7 +6287,10 @@ function applyUiSettings() {
     document.documentElement.style.setProperty('--smart-cube-scale', (uiSettings.smartCubeSize || 100) / 100);
     document.documentElement.style.setProperty('--smart-cube-clearance', Math.max(0, (uiSettings.smartCubeSize || 100) - 100) * .4 + 'px');
     const smartCubeSlider = document.getElementById('smart-cube-size-slider');
-    if (smartCubeSlider) smartCubeSlider.value = uiSettings.smartCubeSize || 100;
+    if (smartCubeSlider) {
+        smartCubeSlider.value = uiSettings.smartCubeSize || 100;
+        globalThis.syncRangeTrack?.(smartCubeSlider);
+    }
     const smartCubeValue = document.getElementById('smart-cube-size-val');
     if (smartCubeValue) smartCubeValue.innerText = (uiSettings.smartCubeSize || 100) + '%';
     // 👆 新增结束 👆
@@ -6453,6 +6485,7 @@ function syncTimerFontSizeControls(setting) {
         slider.min = Math.min(min, rounded);
         slider.max = Math.max(max, rounded);
         slider.value = rounded;
+        globalThis.syncRangeTrack?.(slider);
         const label = Number(size.toFixed(1)) + ' px';
         document.getElementById(id + '-val').textContent = label;
         slider.setAttribute('aria-valuetext', label);
@@ -6514,7 +6547,7 @@ function openColorModal(type) {
     }else palette.innerHTML=palette.dataset.original;
     document.getElementById('timer-background-reset').hidden=!['background','font'].includes(type);
     document.getElementById('color-palette-actions').classList.toggle('has-background-reset',['background','font'].includes(type));
-    document.getElementById('color-modal-title').innerText = type==='font'?'选择全局字体颜色':type==='background'?'选择背景颜色':type === 'single' ? '选择颜色：最快单次' : '选择颜色：最快平均';
+    document.getElementById('color-modal-title').innerText = type==='font'?'选择计时页字体颜色':type==='background'?'选择背景颜色':type === 'single' ? '选择颜色：最快单次' : '选择颜色：最快平均';
 
     // 初始化同步显示当前的十六进制文本与原生调色盘底色
     let currentColor = type==='font'?timerFontDefault():type==='background'?(uiSettings.timerBackgroundColor||'#f8fafc'):type === 'single' ? uiSettings.colorSingle : uiSettings.colorAvg;
@@ -9000,6 +9033,7 @@ function applyTimerBackground() {
     document.getElementById('timer-background-enabled').checked = !!uiSettings.timerBackgroundEnabled;
     document.getElementById('timer-background-opacity').value = opacity;
     document.getElementById('timer-background-opacity-value').textContent = opacity + '%';
+    for (const id of ['timer-background-opacity', 'timer-background-blur']) globalThis.syncRangeTrack?.(document.getElementById(id));
 }
 async function prepareBackgroundImage(file) {
     if (!file.type.startsWith('image/')) throw new Error('请选择图片文件');
@@ -9211,8 +9245,7 @@ syncTimerSidebarModals();
 timerTouchLayout.addEventListener('change', syncTimerSidebarModals);
 for (const [id, close] of [
     ['edit-score-popup', closeEditPopup],
-    ['avg-score-popup', closeAvgPopup],
-    ['avg-details-popup', closeAvgDetails]
+    ['avg-score-popup', closeAvgPopup]
 ]) {
     const overlay = document.getElementById(id);
     let pressedOutside = false;
@@ -9297,6 +9330,7 @@ function syncNbStartDelay() {
     const seconds = (getNbStartDelayMs() / 1000).toFixed(2);
     const input = document.getElementById('nb-start-delay');
     input.value = seconds;
+    globalThis.syncRangeTrack?.(input);
     input.setAttribute('aria-valuetext', seconds + ' 秒');
     document.getElementById('nb-start-delay-value').textContent = seconds + ' 秒';
 }
@@ -9308,7 +9342,7 @@ function setNbStartDelay(value) {
 }
 
 function getInspectionVoiceRate(){const value=Number(uiSettings.inspectionVoiceRate);return Number.isFinite(value)&&value>=0.5&&value<=2?value:1;}
-function syncInspectionVoiceRate(){const rate=getInspectionVoiceRate(),input=document.getElementById('inspection-voice-rate'),label=document.getElementById('inspection-voice-rate-value');if(input)input.value=rate;if(label)label.textContent=rate.toFixed(1)+'×';}
+function syncInspectionVoiceRate(){const rate=getInspectionVoiceRate(),input=document.getElementById('inspection-voice-rate'),label=document.getElementById('inspection-voice-rate-value');if(input){input.value=rate;globalThis.syncRangeTrack?.(input);}if(label)label.textContent=rate.toFixed(1)+'×';}
 function setInspectionVoiceRate(value){const rate=Number(value);if(!Number.isFinite(rate))return;uiSettings.inspectionVoiceRate=Math.round(Math.max(0.5,Math.min(2,rate))*10)/10;syncInspectionVoiceRate();queueTimerOptionSave();}
 
 // Holding an active navigation icon opens that tab's secondary action.
@@ -9620,4 +9654,33 @@ document.addEventListener('keydown', event => {
         setInlinePickerOpen(trigger, false);
         if (trigger.parentElement.contains(event.target)) trigger.focus();
     }
+});
+
+function syncRangeTrack(input) {
+    if (!input?.matches('input[type="range"]')) return;
+    const min = input.min === '' ? 0 : Number(input.min);
+    const max = input.max === '' ? 100 : Number(input.max);
+    const fraction = max > min ? Math.min(1, Math.max(0, (input.valueAsNumber - min) / (max - min))) : 0;
+    input.style.setProperty('--range-track-progress', fraction * 100 + '%');
+}
+
+document.addEventListener('input', event => syncRangeTrack(event.target));
+document.querySelectorAll('input[type="range"]').forEach(syncRangeTrack);
+new MutationObserver(records => {
+    for (const record of records) for (const node of record.addedNodes) {
+        if (!(node instanceof Element)) continue;
+        syncRangeTrack(node);
+        node.querySelectorAll('input[type="range"]').forEach(syncRangeTrack);
+    }
+}).observe(document.body, { childList: true, subtree: true });
+
+document.addEventListener('click', event => {
+    const target = event.target;
+    if (!(target instanceof Element) || target.closest('a, button, input, select, textarea, label, [role="button"], [contenteditable]')) return;
+    const row = target.closest('tbody > tr:not(.table-status-row)');
+    const table = row?.closest('table');
+    if (!table?.matches('table:has(> thead):not(.smart-analysis-table, .timer-group-stats-table, #pk-result-page table, #monthly-page table, #monthly-ranking-page table)')) return;
+    const selected = table.querySelector(':scope > tbody > .table-row-selected');
+    selected?.classList.remove('table-row-selected');
+    if (selected !== row) row.classList.add('table-row-selected');
 });

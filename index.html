@@ -18,11 +18,11 @@
     <link rel="dns-prefetch" href="//aizchgrmejdqwpvpxxui.supabase.co">
     <title>CUBE SPACE</title>
     <link rel="stylesheet" href="https://cdn.cubing.net/v0/css/@cubing/icons/css" media="print" onload="this.media='all'">
-    <link rel="stylesheet" href="style.css?v=1.102.0-keyboard">
-    <link rel="stylesheet" href="cube_explorer.css?v=1.90.0">
-    <link rel="stylesheet" href="formulas/formula_pages.css?v=shared-loading">
-    <link rel="stylesheet" href="analysis.css?v=1.101.0-close-color">
-    <link rel="stylesheet" href="my_home/my_home.css?v=1.101.0-card-insets">
+    <link rel="stylesheet" href="style.css?v=2.0.0-release">
+    <link rel="stylesheet" href="cube_explorer.css?v=2.0.12">
+    <link rel="stylesheet" href="formulas/formula_pages.css?v=2.0.11">
+    <link rel="stylesheet" href="analysis.css?v=2.0.12">
+    <link rel="stylesheet" href="my_home/my_home.css?v=2.0.12">
 </head>
 <body>
 
@@ -507,7 +507,7 @@
             </div>
             <div class="ios-setting-group custom-ui-group">
                 <span>个人主页排版</span>
-                <button type="button" class="cube-appearance-picker" onclick="openPersonLayoutModal()"><span id="person-layout-label">密集</span><span class="setting-chevron-wrap" aria-hidden="true"><svg class="setting-chevron" viewBox="0 0 20 20" width="16" height="16" aria-hidden="true"><path d="m8 5 5 5-5 5"/></svg></span></button>
+                <button type="button" class="cube-appearance-picker" onclick="openPersonLayoutModal()"><span id="person-layout-label">经典</span><span class="setting-chevron-wrap" aria-hidden="true"><svg class="setting-chevron" viewBox="0 0 20 20" width="16" height="16" aria-hidden="true"><path d="m8 5 5 5-5 5"/></svg></span></button>
             </div>
 
             <div class="ios-setting-group custom-ui-group">
@@ -537,7 +537,7 @@
             </div>
             <div class="ios-setting-group custom-ui-group">
                 <span>版本号</span>
-                <span style="font-size: 14px; color: var(--text-muted); font-weight: 600;">1.105.0</span>
+                <span style="font-size: 14px; color: var(--text-muted); font-weight: 600;">2.0.0</span>
             </div>
             <div class="ios-setting-group custom-ui-group" style="margin-bottom:0"><span>作者</span><span style="font-size:14px;color:var(--text-muted);font-weight:600">b站@泡芙老师k3</span></div>
         </div>
@@ -728,7 +728,7 @@
             <h3 id="monthly-penalty-title">记录本次成绩</h3>
             <div id="monthly-penalty-index">#1</div>
             <div id="monthly-penalty-time" class="solve-confirm-time">0.00</div>
-            <div class="ios-segment-control" style="width: 100%; margin: 15px 0 20px 0; display: flex;">
+            <div class="ios-segment-control penalty-segment" style="width: 100%; margin: 15px 0 20px 0; display: flex;">
                 <div class="ios-segment-btn active" style="flex:1; text-align:center;" id="monthly-pen-none" onclick="setMonthlyPenalty('')">无惩罚</div>
                 <div class="ios-segment-btn" style="flex:1; text-align:center;" id="monthly-pen-plus2" onclick="setMonthlyPenalty('+2')">+2</div>
                 <div class="ios-segment-btn" style="flex:1; text-align:center;" id="monthly-pen-dnf" onclick="setMonthlyPenalty('DNF')">DNF</div>
@@ -844,7 +844,7 @@
             <div class="manual-score-touch">
                 <input type="text" id="monthly-manual-input" class="manual-score-readout" aria-label="成绩" readonly placeholder="0.00">
 
-                <div class="ios-segment-control" style="width: 100%; margin-bottom: 15px; display: flex;">
+                <div class="ios-segment-control penalty-segment" style="width: 100%; margin-bottom: 15px; display: flex;">
                     <div class="ios-segment-btn active" id="manual-pen-none" onclick="setManualPenalty('')" style="flex:1; text-align:center;">无惩罚</div>
                     <div class="ios-segment-btn" id="manual-pen-plus2" onclick="setManualPenalty('+2')" style="flex:1; text-align:center;">+2</div>
                     <div class="ios-segment-btn" id="manual-pen-dnf" onclick="setManualPenalty('DNF')" style="flex:1; text-align:center;">DNF</div>
@@ -995,7 +995,7 @@
 
             <div class="manual-score-touch">
                 <input type="text" id="nb-manual-input" class="manual-score-readout" aria-label="成绩" readonly placeholder="0.00">
-                <div class="ios-segment-control" style="width: 100%; margin-bottom: 15px; display: flex;">
+                <div class="ios-segment-control penalty-segment" style="width: 100%; margin-bottom: 15px; display: flex;">
                     <div class="ios-segment-btn active" id="nb-manual-pen-none" onclick="setNbManualPenalty('')" style="flex:1; text-align:center;">无惩罚</div>
                     <div class="ios-segment-btn" id="nb-manual-pen-plus2" onclick="setNbManualPenalty('+2')" style="flex:1; text-align:center;">+2</div>
                     <div class="ios-segment-btn" id="nb-manual-pen-dnf" onclick="setNbManualPenalty('DNF')" style="flex:1; text-align:center;">DNF</div>
@@ -1043,7 +1043,7 @@
             <div id="edit-last-index" style="color: var(--text-muted); font-size: 14px; font-weight: 600;">#1</div>
             <div id="edit-last-time" style="font-size: 42px; font-weight: 900; color: var(--text-main); line-height: 1; margin: 8px 0; font-variant-numeric: tabular-nums;">0.00</div>
 
-            <div class="ios-segment-control" style="width: 100%; margin: 15px 0 20px 0; display: flex;">
+            <div class="ios-segment-control penalty-segment" style="width: 100%; margin: 15px 0 20px 0; display: flex;">
                 <div class="ios-segment-btn active" id="edit-last-pen-none" onclick="setNbEditLastPenalty('')" style="flex:1; text-align:center;">无惩罚</div>
                 <div class="ios-segment-btn" id="edit-last-pen-plus2" onclick="setNbEditLastPenalty('+2')" style="flex:1; text-align:center;">+2</div>
                 <div class="ios-segment-btn" id="edit-last-pen-dnf" onclick="setNbEditLastPenalty('DNF')" style="flex:1; text-align:center;">DNF</div>
@@ -1065,7 +1065,7 @@
             <h3>记录本次成绩</h3>
             <div id="post-solve-time" class="solve-confirm-time">0.00</div>
 
-            <div class="ios-segment-control" style="width: 100%; margin: 15px 0 20px 0; display: flex;">
+            <div class="ios-segment-control penalty-segment" style="width: 100%; margin: 15px 0 20px 0; display: flex;">
                 <div class="ios-segment-btn active" id="post-pen-none" onclick="setPostPenalty('')" style="flex:1; text-align:center;">无惩罚</div>
                 <div class="ios-segment-btn" id="post-pen-plus2" onclick="setPostPenalty('+2')" style="flex:1; text-align:center;">+2</div>
                 <div class="ios-segment-btn" id="post-pen-dnf" onclick="setPostPenalty('DNF')" style="flex:1; text-align:center;">DNF</div>
@@ -1095,12 +1095,12 @@
                 <!-- 顶部功能区，包含定制化的项目选择器与“更多”下拉菜单 -->
                 <div class="sidebar-header-row">
                     <!-- 替换原生 select，改为高级 UI 按钮 -->
-                    <div id="timer-event-selector" class="timer-event-selector" onclick="openTimerEventPopup()">
+                    <button type="button" id="timer-event-selector" class="timer-event-selector timer-toolbar-button" aria-haspopup="dialog" aria-controls="timer-event-popup" aria-expanded="false" onclick="openTimerEventPopup()">
                         <span id="timer-event-icon" class="cubing-icon event-333" style="font-size: 18px;"></span>
                         <span id="timer-event-name">三阶</span>
-                        <span class="setting-chevron-wrap" aria-hidden="true"><svg class="setting-chevron" viewBox="0 0 20 20" width="16" height="16"><path d="m8 5 5 5-5 5" transform="translate(2 0)"/></svg></span>
-                    </div>
-                    <button class="btn pk-start-btn btn-more" onclick="toggleTimerMoreMenu(event)">更多</button>
+                        <span class="setting-chevron-wrap" aria-hidden="true"><svg class="setting-chevron" viewBox="0 0 20 20" width="16" height="16"><path d="m5 7.5 5 5 5-5"/></svg></span>
+                    </button>
+                    <button type="button" class="btn btn-more timer-toolbar-button" onclick="toggleTimerMoreMenu(event)">更多</button>
 
                     <!-- 更多下拉悬浮窗 -->
                     <div id="timer-more-dropdown" class="timer-more-dropdown">
@@ -1115,9 +1115,9 @@
                 </div>
 
                 <!-- 计时器项目选择悬浮卡片 -->
-                <div id="timer-event-popup" class="edit-score-popup" onclick="closeTimerEventPopup(event)">
+                <div id="timer-event-popup" class="edit-score-popup" role="dialog" aria-labelledby="timer-event-popup-title" onclick="closeTimerEventPopup(event)">
                     <div class="edit-score-content chal-event-content" onclick="event.stopPropagation()">
-                        <h3>选择项目</h3>
+                        <h3 id="timer-event-popup-title">选择项目</h3>
                         <div class="timer-project-picker-stage">
                             <div id="timer-event-grid" class="chal-event-grid"></div>
                             <div id="timer-practice-panel" hidden>
@@ -1198,7 +1198,7 @@
                         </div>
                         <!-- 惩罚状态滑块 -->
                         <div class="edit-penalty-row">
-                            <div class="ios-segment-control edit-penalty-choice">
+                            <div class="ios-segment-control penalty-segment edit-penalty-choice">
                                 <div class="ios-segment-btn active" id="edit-pen-none" onclick="setEditPenalty('')">无惩罚</div>
                                 <div class="ios-segment-btn" id="edit-pen-plus2" onclick="setEditPenalty('+2')">+2</div>
                                 <div class="ios-segment-btn" id="edit-pen-dnf" onclick="setEditPenalty('DNF')">DNF</div>
@@ -1244,18 +1244,16 @@
                     </div>
                 </div>
 
-                <!-- 平均成绩详情展开卡片 (新增) -->
-                <div id="avg-details-popup" class="edit-score-popup">
-                    <div class="edit-score-content" style="max-height: 80vh; display: flex; flex-direction: column;">
-                        <h3 style="margin-top: 0; margin-bottom: 15px; font-size: 18px; text-align: center; width: 100%;">成绩详情</h3>
-
-                        <!-- 详情列表滚动容器 -->
-                        <div id="avg-details-list" class="avg-scroll-container" style="flex: 1; max-height: 50vh; width: 100%;">
-                            <!-- JS 会在这里动态插入每一行的成绩和打乱 -->
-                        </div>
-
-                        <div class="edit-popup-actions" style="margin-top: 20px; justify-content: center;">
-                            <button class="edit-btn-cancel" style="width: 100%;" onclick="closeAvgDetails()">关闭</button>
+                <div id="avg-details-popup" class="edit-score-popup" role="dialog" aria-modal="true" aria-labelledby="avg-details-heading">
+                    <div class="edit-score-content">
+                        <h3 id="avg-details-heading">成绩详情</h3>
+                        <div class="avg-details-scroll-area">
+                            <div id="avg-details-list" tabindex="0" role="region" aria-labelledby="avg-details-heading">
+                                <div id="avg-details-items"></div>
+                            </div>
+                            <div id="avg-details-scrollbar" role="scrollbar" aria-label="滚动成绩详情" aria-controls="avg-details-list" aria-orientation="vertical" aria-valuemin="0" aria-valuemax="0" aria-valuenow="0" tabindex="0" hidden>
+                                <span></span>
+                            </div>
                         </div>
                     </div>
                 </div>
@@ -1292,7 +1290,7 @@
                                 <div class="ios-segment-btn" onclick="setStatType(1, 'mo')" id="btn-stat1-mo">Mean</div>
                             </div>
                             <span class="stat-of">of</span>
-                            <input type="number" class="ios-input half-input" id="input-stat1-count" value="5" onchange="setStatCount(1, this.value)">
+                            <input type="number" class="ios-input settings-text-input half-input" id="input-stat1-count" value="5" onchange="setStatCount(1, this.value)">
                         </div>
                     </div>
 
@@ -1308,7 +1306,7 @@
                                 <div class="ios-segment-btn" onclick="setStatType(2, 'mo')" id="btn-stat2-mo">Mean</div>
                             </div>
                             <span class="stat-of">of</span>
-                            <input type="number" class="ios-input half-input" id="input-stat2-count" value="12" onchange="setStatCount(2, this.value)">
+                            <input type="number" class="ios-input settings-text-input half-input" id="input-stat2-count" value="12" onchange="setStatCount(2, this.value)">
                         </div>
                     </div>
 
@@ -1370,7 +1368,7 @@
                         <span>颜色：最快单次</span>
                         <div class="ui-control-right color-wrapper">
                             <div id="color-single-display" class="color-display-block" onclick="openColorModal('single')"></div>
-                            <input type="text" id="color-single-hex" value="#f59e0b" class="ios-input hex-input" onchange="updateColor('single', this.value)">
+                            <input type="text" id="color-single-hex" value="#f59e0b" class="ios-input settings-text-input hex-input" onchange="updateColor('single', this.value)">
                         </div>
                     </div>
 
@@ -1378,14 +1376,14 @@
                         <span>颜色：最快平均</span>
                         <div class="ui-control-right color-wrapper">
                             <div id="color-avg-display" class="color-display-block" onclick="openColorModal('avg')"></div>
-                            <input type="text" id="color-avg-hex" value="#f59e0b" class="ios-input hex-input" onchange="updateColor('avg', this.value)">
+                            <input type="text" id="color-avg-hex" value="#f59e0b" class="ios-input settings-text-input hex-input" onchange="updateColor('avg', this.value)">
                         </div>
                     </div>
 
-                    <div class="ios-setting-group custom-ui-group"><span>背景颜色</span><div class="ui-control-right color-wrapper"><div id="color-background-display" class="color-display-block" onclick="openColorModal('background')"></div><input type="text" id="color-background-hex" class="ios-input hex-input" onchange="updateColor('background',this.value)"></div></div>
+                    <div class="ios-setting-group custom-ui-group"><span>背景颜色</span><div class="ui-control-right color-wrapper"><div id="color-background-display" class="color-display-block" onclick="openColorModal('background')"></div><input type="text" id="color-background-hex" class="ios-input settings-text-input hex-input" onchange="updateColor('background',this.value)"></div></div>
 <div class="ios-setting-group custom-ui-group"><span>背景图片</span><button type="button" id="timer-background-import" class="btn pk-start-btn" onclick="document.getElementById('timer-background-file').click()">导入图片</button><input id="timer-background-file" type="file" accept="image/*" hidden onchange="importTimerBackground(this.files[0]);this.value=''"></div>
-<div class="ios-setting-group custom-ui-group" id="timer-background-adapt-row"><span>全局字体颜色适应背景</span><div id="timer-background-adapt-actions"><button type="button" id="timer-font-contrast-reset" class="btn pk-start-btn" aria-label="重置字体颜色" title="重置字体颜色" onclick="resetTimerTextContrast()"><svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10a8 8 0 1 1 1 8M4 4v6h6" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button><button type="button" id="timer-font-contrast-adapt" class="btn pk-start-btn" onclick="toggleTimerTextContrast()">适应背景</button></div></div>
-<div class="ios-setting-group custom-ui-group"><span>全局字体颜色</span><div class="ui-control-right color-wrapper"><div id="color-font-display" class="color-display-block" onclick="openColorModal('font')"></div><input type="text" id="color-font-hex" class="ios-input hex-input" onchange="updateColor('font',this.value)"></div></div><div class="ios-setting-group custom-ui-group"><span>显示背景图片</span><div id="timer-background-toggle"><span>否</span><label class="cs-switch"><input id="timer-background-enabled" type="checkbox" aria-label="显示背景图片" onchange="uiSettings.timerBackgroundEnabled=this.checked;applyTimerBackground();queueTimerOptionSave()"><span class="cs-slider"></span></label><span>是</span></div></div>
+<div class="ios-setting-group custom-ui-group" id="timer-background-adapt-row"><span>计时页字体颜色适应背景</span><div id="timer-background-adapt-actions"><button type="button" id="timer-font-contrast-reset" class="btn pk-start-btn" aria-label="重置字体颜色" title="重置字体颜色" onclick="resetTimerTextContrast()"><svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10a8 8 0 1 1 1 8M4 4v6h6" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button><button type="button" id="timer-font-contrast-adapt" class="btn pk-start-btn" onclick="toggleTimerTextContrast()">适应背景</button></div></div>
+<div class="ios-setting-group custom-ui-group"><span>计时页字体颜色</span><div class="ui-control-right color-wrapper"><div id="color-font-display" class="color-display-block" onclick="openColorModal('font')"></div><input type="text" id="color-font-hex" class="ios-input settings-text-input hex-input" onchange="updateColor('font',this.value)"></div></div><div class="ios-setting-group custom-ui-group"><span>显示背景图片</span><div id="timer-background-toggle"><span>否</span><label class="cs-switch"><input id="timer-background-enabled" type="checkbox" aria-label="显示背景图片" onchange="uiSettings.timerBackgroundEnabled=this.checked;applyTimerBackground();queueTimerOptionSave()"><span class="cs-slider"></span></label><span>是</span></div></div>
 <div class="ios-setting-group custom-ui-group"><span>背景不透明度</span><div class="ui-control-right ui-slider-wrapper"><span id="timer-background-opacity-value">100%</span><input id="timer-background-opacity" type="range" min="0" max="100" value="100" aria-label="背景不透明度" oninput="uiSettings.timerBackgroundOpacity=Number(this.value);applyTimerBackground()" onchange="queueTimerOptionSave()"></div></div>
 <div class="ios-setting-group custom-ui-group"><span>背景模糊度</span><div class="ui-control-right ui-slider-wrapper"><span id="timer-background-blur-value">0%</span><input id="timer-background-blur" type="range" min="0" max="100" step="1" value="0" aria-label="背景模糊度" oninput="uiSettings.timerBackgroundBlur=30*Math.pow(Number(this.value)/100,2);applyTimerBackground()" onchange="queueTimerOptionSave()"></div></div>
 <hr class="settings-divider">
@@ -1470,9 +1468,9 @@
                 </div>
 
                 <!-- 电脑端专属：侧边栏底部毛玻璃导航栏 -->
-                <div class="desktop-sidebar-nav">
-                    <div class="desktop-sidebar-btn active" onclick="switchSidebarTab('history')" id="btn-sidebar-history">
-                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+                <nav class="desktop-sidebar-nav" aria-label="NB Timer">
+                    <button type="button" class="desktop-sidebar-btn active" onclick="switchSidebarTab('history')" id="btn-sidebar-history" aria-label="成绩列表" aria-pressed="true">
+                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                             <line x1="8" y1="6" x2="21" y2="6"></line>
                             <line x1="8" y1="12" x2="21" y2="12"></line>
                             <line x1="8" y1="18" x2="21" y2="18"></line>
@@ -1480,15 +1478,18 @@
                             <line x1="3" y1="12" x2="3.01" y2="12"></line>
                             <line x1="3" y1="18" x2="3.01" y2="18"></line>
                         </svg>
-                    </div>
-                    <div class="desktop-sidebar-btn" onclick="switchSidebarTab('settings')" id="btn-sidebar-settings">
-                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+                    </button>
+                    <button type="button" class="desktop-sidebar-btn" onclick="switchSidebarTab('settings')" id="btn-sidebar-settings" aria-label="设置" aria-pressed="false">
+                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                             <circle cx="12" cy="12" r="3"></circle>
                             <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
                         </svg>
-                    </div>
-                </div>
-                <button type="button" id="timer-goal-desktop" class="timer-goal-trigger" aria-label="训练目标" aria-haspopup="dialog" aria-controls="timer-goal-dialog">
+                    </button>
+                    <button type="button" class="desktop-sidebar-btn timer-dock-action" aria-label="音乐" aria-haspopup="dialog" aria-controls="timer-music-dialog">
+                        <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 17V5l11-2v12M9 8l11-2"/><ellipse cx="6" cy="17" rx="3" ry="2"/><ellipse cx="17" cy="15" rx="3" ry="2"/></svg>
+                    </button>
+                </nav>
+                <button type="button" id="timer-goal-desktop" class="timer-goal-trigger" aria-label="训练目标" aria-haspopup="dialog" aria-controls="timer-goal-dialog" hidden>
                     <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1" fill="currentColor"/></svg>
                     <span class="timer-goal-badge" aria-hidden="true" hidden><span data-goal-count></span><span class="timer-goal-slash">/</span><span data-goal-target></span></span>
                 </button>
@@ -1567,19 +1568,20 @@
         </div>
 
         <!-- 移动端专属：底部毛玻璃导航栏 (新增设置入口) -->
-        <button type="button" class="timer-bottom-circle timer-bottom-back" aria-label="返回上一页" onclick="goBackFromTimer()">
-            <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 6-6 6 6 6" /></svg>
-        </button>
-        <button type="button" id="timer-goal-button" class="timer-bottom-circle timer-bottom-goal timer-goal-trigger" aria-label="训练目标" aria-haspopup="dialog" aria-controls="timer-goal-dialog">
+
+        <button type="button" id="timer-goal-button" class="timer-bottom-circle timer-bottom-goal timer-goal-trigger" aria-label="训练目标" aria-haspopup="dialog" aria-controls="timer-goal-dialog" hidden>
             <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1" fill="currentColor"/></svg>
             <span class="timer-goal-badge" aria-hidden="true" hidden><span data-goal-count></span><span class="timer-goal-slash">/</span><span data-goal-target></span></span>
         </button>
         <span id="timer-goal-announcement" class="timer-goal-announcement" role="status"></span>
-        <div class="timer-bottom-bar">
-            <div class="timer-tab-btn active" onclick="switchTimerTab('main')" id="btn-tab-main">
+        <nav class="timer-bottom-bar" aria-label="NB Timer">
+            <button type="button" class="timer-tab-btn timer-dock-action timer-bottom-back" aria-label="返回上一页" onclick="goBackFromTimer()">
+                <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 6-6 6 6 6"/></svg>
+            </button>
+            <button type="button" class="timer-tab-btn active" onclick="switchTimerTab('main')" id="btn-tab-main" aria-label="计时" aria-pressed="true">
                 <span id="timer-bottom-event-icon" class="cubing-icon event-333" style="font-size: 28px;"></span>
-            </div>
-            <div class="timer-tab-btn" onclick="switchTimerTab('list')" id="btn-tab-list">
+            </button>
+            <button type="button" class="timer-tab-btn" onclick="switchTimerTab('list')" id="btn-tab-list" aria-label="成绩列表" aria-pressed="false">
                 <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
                     <line x1="8" y1="6" x2="21" y2="6"></line>
                     <line x1="8" y1="12" x2="21" y2="12"></line>
@@ -1588,16 +1590,24 @@
                     <line x1="3" y1="12" x2="3.01" y2="12"></line>
                     <line x1="3" y1="18" x2="3.01" y2="18"></line>
                 </svg>
-            </div>
-            <!-- 新增：第三个设置选项按钮 -->
-            <div class="timer-tab-btn" onclick="switchTimerTab('settings')" id="btn-tab-settings">
+            </button>
+            <button type="button" class="timer-tab-btn" onclick="switchTimerTab('settings')" id="btn-tab-settings" aria-label="设置" aria-pressed="false">
                 <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
                     <circle cx="12" cy="12" r="3"></circle>
                     <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
                 </svg>
-            </div>
-        </div>
+            </button>
+            <button type="button" class="timer-tab-btn timer-dock-action timer-bottom-music" aria-label="音乐" aria-haspopup="dialog" aria-controls="timer-music-dialog">
+                <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 17V5l11-2v12M9 8l11-2"/><ellipse cx="6" cy="17" rx="3" ry="2"/><ellipse cx="17" cy="15" rx="3" ry="2"/></svg>
+            </button>
+        </nav>
     </div>
+
+    <dialog id="timer-music-dialog" aria-labelledby="timer-music-title">
+        <h3 id="timer-music-title">音乐播放器</h3>
+        <a href="https://music.163.com/" target="_blank" rel="noopener noreferrer" data-music-platform="netease">网易云音乐</a>
+        <a href="https://y.qq.com/" target="_blank" rel="noopener noreferrer" data-music-platform="qq">QQ音乐</a>
+    </dialog>
 
     <div id="ranking-page" class="page-container">
         <div class="card">
@@ -2124,11 +2134,13 @@
     <script src="timer_history_list.js?v=1.94.0"></script>
     <script src="loading_status.js?v=shared-loading"></script>
     <script src="dataset_loader.js?v=1.101.0"></script>
-    <script src="main.js?v=1.101.0-timer-tab-toolbar"></script>
+    <script src="main.js?v=2.0.14"></script>
     <script src="timer_goal.js?v=1.100.0-goal-layout" defer></script>
+    <script src="timer_avg_details.js?v=2.0.13" defer></script>
+    <script src="timer_music_links.js?v=2.0.0-release" defer></script>
     <script src="site_background.js?v=favorites-footer-contrast" defer></script>
-    <script src="forum.js?v=1.102.0-keyboard"></script>
-    <script src="account.js?v=1.99.0"></script>
+    <script src="forum.js?v=2.0.15"></script>
+    <script src="account.js?v=2.0.1"></script>
     <script src="account_security_question.js?v=shared-loading"></script>
 
 <div id="timer-daily-overlay" class="timer-daily-overlay" role="dialog" aria-modal="true" aria-labelledby="timer-daily-title" hidden onclick="if(event.target===this)closeTimerDailyStats()"><div class="timer-chart-card timer-inset-card timer-daily-card"><div class="timer-daily-heading timer-chart-heading"><h3 id="timer-daily-title">日常统计</h3><button type="button" aria-label="关闭日常统计" onclick="closeTimerDailyStats()">×</button></div><div class="timer-daily-tabs"><span class="timer-daily-thumb" aria-hidden="true"></span><button type="button" data-period="day" onclick="setTimerDailyPeriod('day')">日</button><button type="button" data-period="month" onclick="setTimerDailyPeriod('month')">月</button><button type="button" data-period="year" onclick="setTimerDailyPeriod('year')">年</button></div><div class="timer-daily-date"><button id="timer-daily-prev" type="button" aria-label="上一时间段" onclick="moveTimerDailyPeriod(-1)"><span aria-hidden="true">&lt;</span></button><span id="timer-daily-range"></span><button id="timer-daily-next" type="button" aria-label="下一时间段" onclick="moveTimerDailyPeriod(1)"><span aria-hidden="true">&gt;</span></button></div><div id="timer-daily-chart" class="timer-daily-chart"></div><div class="timer-daily-metrics"><div><span>还原次数</span><strong id="timer-daily-count">0/0</strong></div><div><span>平均</span><strong id="timer-daily-mean">N/A</strong></div><div><span>最快单次</span><strong id="timer-daily-best">-</strong></div><div><span>最慢单次</span><strong id="timer-daily-worst">-</strong></div></div></div></div>
@@ -2158,7 +2170,7 @@
         </form>
     </div>
 </dialog>
-<div id="smart-analysis-overlay" class="smart-analysis-overlay" role="dialog" aria-modal="true" aria-label="复原数据分析" hidden><div class="smart-analysis-card timer-inset-card"><div class="timer-daily-heading timer-chart-heading"><h3>数据分析</h3><button type="button" onclick="closeTimerSmartAnalysis()" aria-label="关闭数据分析">×</button></div><div class="smart-analysis-tabs"><button type="button" id="smart-analysis-tab-data" class="active" onclick="setTimerSmartAnalysisTab('data')">数据</button><button type="button" id="smart-analysis-tab-solution" onclick="setTimerSmartAnalysisTab('solution')">解法</button></div><div id="smart-analysis-data" class="smart-analysis-content"></div><div id="smart-analysis-solution" class="smart-analysis-content" hidden></div><div id="smart-analysis-scramble" class="smart-analysis-footer"></div></div></div>
+<div id="smart-analysis-overlay" class="smart-analysis-overlay" role="dialog" aria-modal="true" aria-label="复原数据分析" hidden><div class="smart-analysis-card timer-inset-card"><div class="timer-daily-heading timer-chart-heading"><h3>数据分析</h3><button type="button" onclick="closeTimerSmartAnalysis()" aria-label="关闭数据分析">×</button></div><div class="smart-analysis-tabs" role="group" aria-label="数据分析视图"><button type="button" id="smart-analysis-tab-data" class="active" aria-pressed="true" onclick="setTimerSmartAnalysisTab('data')">数据</button><button type="button" id="smart-analysis-tab-solution" aria-pressed="false" onclick="setTimerSmartAnalysisTab('solution')">解法</button></div><div id="smart-analysis-data" class="smart-analysis-content"></div><div id="smart-analysis-solution" class="smart-analysis-content" hidden></div><div id="smart-analysis-scramble" class="smart-analysis-footer"></div></div></div>
 <div id="timer-battery-notice" class="timer-battery-notice" role="status" aria-live="polite" hidden><div class="timer-battery-notice-card"><button type="button" onclick="closeTimerBatteryNotice()" aria-label="关闭电量提示">×</button><span class="timer-battery-notice-symbol" aria-hidden="true">!</span><p id="timer-battery-notice-text"></p></div></div>
 <div id="challenge-bluetooth-dialog" class="cube-appearance-overlay" role="dialog" aria-modal="true" aria-labelledby="challenge-bluetooth-title" hidden>
     <div class="cube-appearance-card">
@@ -2174,11 +2186,11 @@
         <p class="challenge-bluetooth-feedback" role="status" hidden></p>
     </div>
 </div>
-    <script src="timer_smart.js?v=1.101.0-timer-options"></script>
+    <script src="timer_smart.js?v=2.0.9"></script>
     <script src="timer_bluetooth.js?v=1.70.0"></script>
     <script src="challenge_timer_sync.js?v=1.101.0"></script>
     <script src="challenge_smart.js?v=1.101.0-challenge-sync"></script>
-    <script src="my_home/my_home.js?v=1.100.0-music" defer></script>
+    <script src="my_home/my_home.js?v=2.0.12" defer></script>
     <script src="timer_score_favorites.js?v=1.85.0"></script>
     <script src="formulas/formula_favorites.js?v=shared-loading"></script>
 </body>
