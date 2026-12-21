@@ -12,30 +12,23 @@
     const nativePicker = get('native');
     const preview = get('preview');
     const toggle = get('enabled');
-    const defaultColor = 'vivid';
+    const defaultColor = '#F1F5F9';
     const lightInk = '#ffffff';
     const darkInk = '#334155';
-    const presets = new Map([
-        [defaultColor, {name:'炫彩', layer:'var(--site-background-vivid)', ink:lightInk}],
-        ['dream', {name:'梦幻', layer:'var(--site-background-dream)', ink:darkInk}]
-    ]);
-    const colors = [...Array.from(presets, ([id, preset]) => [id, preset.name]),
+    const colors = [
         ['#FFFFFF','纯白'], ['#F1F5F9','浅灰'], ['#DBEAFE','淡蓝'], ['#DCFCE7','薄荷绿'],
-        ['#FEF3C7','浅黄'], ['#FCE7F3','浅粉'], ['#EDE9FE','淡紫'], ['#A8B6C7','蓝灰']];
+        ['#FEF3C7','浅黄'], ['#FCE7F3','浅粉'], ['#EDE9FE','淡紫'], ['#A8B6C7','蓝灰'], ['#D6EEE9','海盐绿'], ['#F2DDD0','暖陶色']];
     const hexColor = /^#[0-9A-F]{6}$/i;
     const jpeg = /^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/;
-    const label = color => presets.get(color)?.name ?? color;
     let settings = readSettings();
     let sampledBackground;
 
     function readSettings() {
         try {
             const value = JSON.parse(localStorage.getItem(key));
-            // The original gradient was saved as an empty color.
-            const storedColor = value?.color === '' ? 'dream' : value?.color;
-            const color = presets.has(storedColor) ? storedColor
-                : typeof storedColor === 'string' && hexColor.test(storedColor) ? storedColor.toUpperCase()
-                : defaultColor;
+            const storedColor = value?.color;
+            const color = typeof storedColor === 'string' && hexColor.test(storedColor)
+                ? storedColor.toUpperCase() : defaultColor;
             const image = jpeg.test(value?.image) ? value.image : '';
             return {color, image, enabled:Boolean(image && value?.enabled === true)};
         } catch {
@@ -45,7 +38,7 @@
 
     function paintSwatch(element, color) {
         element.dataset.color = color;
-        element.style.backgroundColor = presets.has(color) ? '' : color;
+        element.style.backgroundColor = color;
     }
 
     function luminance(red, green, blue) {
@@ -78,32 +71,49 @@
         const pixels = context.getImageData(0, 0, canvas.width, canvas.height).data;
         let total = 0;
         for (let i = 0; i < pixels.length; i += 4) total += luminance(pixels[i], pixels[i + 1], pixels[i + 2]);
-        return dividerInk(total / (pixels.length / 4));
+        const divider = dividerInk(total / (pixels.length / 4));
+        function sampleHeader() {
+            const scale = Math.max(innerWidth / image.width, innerHeight / image.height);
+            const w = innerWidth / scale, h = innerHeight / scale;
+            context.drawImage(image,(image.width-w)/2,(image.height-h)/2,w,Math.min(h,64/scale),0,0,16,8);
+            const top = context.getImageData(0,0,16,8).data;
+            let sum = 0;
+            for (let i=0;i<top.length;i+=4) sum += luminance(top[i],top[i+1],top[i+2]);
+            root.classList.toggle('dark-site-header',sum / 128 < .21);
+        }
+        return {divider,sampleHeader};
     }
 
+    window.addEventListener('resize', () => {
+        if (settings.enabled && sampledBackground?.image === settings.image)
+            sampledBackground.ink.then(value => { if (settings.enabled && sampledBackground.image === settings.image && value) value.sampleHeader(); });
+    });
     function applyDividerInk(color, image) {
-        root.style.setProperty('--site-divider-ink', presets.get(color)?.ink ?? dividerInk(hexLuminance(color)));
+        root.style.setProperty('--site-divider-ink', dividerInk(hexLuminance(color)));
+        root.classList.toggle('dark-site-header',hexLuminance(color)<.21);
         if (!image) return;
         if (sampledBackground?.image !== image) {
             sampledBackground = {image, ink:imageDividerInk(image).catch(() => null)};
         }
         sampledBackground.ink.then(ink => {
-            if (ink && settings.enabled && settings.image === image) root.style.setProperty('--site-divider-ink', ink);
+            if (ink && settings.enabled && settings.image === image) {
+                root.style.setProperty('--site-divider-ink', ink.divider);
+                ink.sampleHeader();
+            }
         });
     }
 
     function apply() {
         const {color, image, enabled} = settings;
-        const preset = presets.get(color);
-        root.style.setProperty('--site-background-color', preset ? '' : color);
-        root.style.setProperty('--site-background-layer', enabled ? `url("${image}")` : preset?.layer ?? 'none');
+        root.style.setProperty('--site-background-color', color);
+        root.style.setProperty('--site-background-layer', enabled ? `url("${image}")` : 'none');
         applyDividerInk(color, enabled ? image : '');
         paintSwatch(swatch, color);
-        hex.value = label(color);
+        hex.value = color;
         toggle.checked = enabled;
         toggle.disabled = !image;
-        nativePicker.value = preset ? '#ffffff' : color;
-        preview.value = label(color);
+        nativePicker.value = color;
+        preview.value = color;
         for (const button of dialog.querySelectorAll('[data-color]')) {
             button.setAttribute('aria-pressed', String(button.dataset.color === color));
         }
@@ -141,12 +151,12 @@
     get('reset').addEventListener('click', () => chooseColor(defaultColor));
     nativePicker.addEventListener('input', () => { preview.value = nativePicker.value.toUpperCase(); });
     nativePicker.addEventListener('change', () => chooseColor(nativePicker.value.toUpperCase()));
-    dialog.addEventListener('close', () => { preview.value = label(settings.color); });
+    dialog.addEventListener('close', () => { preview.value = settings.color; });
     hex.addEventListener('change', () => {
         const input = hex.value.trim();
         const color = (input.startsWith('#') ? input : '#' + input).toUpperCase();
         if (hexColor.test(color)) chooseColor(color);
-        else hex.value = label(settings.color);
+        else hex.value = settings.color;
     });
     hex.addEventListener('keydown', event => { if (event.key === 'Enter') hex.blur(); });
 

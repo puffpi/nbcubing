@@ -8,16 +8,29 @@
     const minutesPerHour = 60000;
     const wrapHour = value => (value % 24 + 24) % 24;
 
-    window.createMyHomeDaylight = ({ THREE, page, scene, sun, ambient, lamps, clouds, lanterns, streetLights, skyRenderer, water, lampPools, reducedMotion, invalidateShadows, repaint }) => {
+    function readSettings() {
         let saved;
         try { saved = JSON.parse(localStorage.getItem(storageKey)); } catch {}
-        const settings = {
+        return {
             cycle: saved?.cycle === true,
             realTime: saved?.realTime === true,
             fixed: Object.hasOwn(presets, saved?.fixed) ? saved.fixed : 'noon',
             celestial: celestialLabels.has(saved?.celestial) ? saved.celestial : 'earth',
             start: Number.isFinite(saved?.start) ? saved.start : Date.now() - 12 * minutesPerHour
         };
+    }
+
+    function daylightHour(settings, now) {
+        if (!settings.cycle) return presets[settings.fixed];
+        if (!settings.realTime) return wrapHour((now - settings.start) / minutesPerHour);
+        const date = new Date(now);
+        return date.getHours() + date.getMinutes() / 60 + date.getSeconds() / 3600;
+    }
+
+    window.getMyHomeDaylightHour = (now = Date.now()) => daylightHour(readSettings(), now);
+
+    window.createMyHomeDaylight = ({ THREE, page, scene, sun, ambient, lamps, clouds, lanterns, streetLights, skyRenderer, water, lampPools, reducedMotion, invalidateShadows, repaint }) => {
+        const settings = readSettings();
         const night = ['#13213d', '#435477', '#909bc9', '#364768', '#8496c2', '#5579a0', '#857b75'];
         const morning = ['#556990', '#ebae86', '#ffdd9e', '#c3a9a6', '#ffe2bc', '#c2d4ed', '#b79d8d'];
         const noon = ['#3e7d91', '#b6dcd2', '#fff2bb', '#c1ddd2', '#fff1da', '#eaf7fb', '#9b8c79'];
@@ -40,22 +53,15 @@
         let nextUpdate = 0;
         let shadowHour = NaN, displayHour = NaN, timeShift;
 
-        function hourAt(now) {
-            if (!settings.cycle) return presets[settings.fixed];
-            if (!settings.realTime) return wrapHour((now - settings.start) / minutesPerHour);
-            const date = new Date(now);
-            return date.getHours() + date.getMinutes() / 60 + date.getSeconds() / 3600;
-        }
+        const hourAt = now => daylightHour(settings, now);
 
         function syncControls() {
             const fixedSky = settings.celestial !== 'earth';
             page.dataset.celestial = settings.celestial;
             for (const group of daylightGroups) {
                 const option = group.dataset.daylightOption;
-                for (const button of group.querySelectorAll('button')) {
-                    button.setAttribute('aria-pressed', String(settings[option] === (button.dataset.value === 'true')));
-                    button.disabled = fixedSky || (option === 'realTime' && (!settings.cycle || Boolean(timeShift)));
-                }
+                group.checked = settings[option];
+                group.disabled = fixedSky || (option === 'realTime' && (!settings.cycle || Boolean(timeShift)));
             }
             for (const [trigger, labels, option] of pickers) trigger.querySelector('span').textContent = labels.get(settings[option]);
             fixedPicker.disabled = fixedSky || settings.cycle;
@@ -167,10 +173,7 @@
             repaint();
         }
         for (const group of daylightGroups) {
-            group.addEventListener('click', event => {
-                const button = event.target.closest('button');
-                if (button && !button.disabled) change(group.dataset.daylightOption, button.dataset.value === 'true');
-            });
+            group.addEventListener('change', () => change(group.dataset.daylightOption, group.checked));
         }
         for (const [trigger, labels, option] of pickers) {
             trigger.addEventListener('click', () => {

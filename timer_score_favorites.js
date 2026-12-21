@@ -145,7 +145,7 @@
     });
     window.addEventListener('storage', event => {
         if (event.key !== storageKey) return;
-        if (list.closest('.page-container').classList.contains('active')) render();
+        if (list.closest('.page-container').matches('.active, .mobile-profile-embedded')) render();
         if (active) paint(read().some(entry => entry.id === (active.id || active.record.favoriteId)));
     });
 

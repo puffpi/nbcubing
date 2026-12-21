@@ -113,3 +113,25 @@ body:has(.formula-page.active:not(#formula-favorites-page)) #formula-favorites-f
  -webkit-backdrop-filter:blur(12px) saturate(1.12);
  box-shadow:inset 0 1px 0 rgba(255,255,255,.72),0 2px 8px rgba(39,58,83,.045);
 }
+
+.formula-variant-shell:not(:has(.formula-favorite-star)) .formula-variant {
+ padding-right:var(--formula-label-gap);
+}
+
+.mobile-method-guide ol { margin: 0; padding-inline-start: 1.35em; }
+.mobile-method-guide li + li { margin-top: 12px; }
+.mobile-method-guide h4 { margin: 0 0 8px; font-size: 16px; }
+.mobile-method-guide code { display: block; overflow-wrap: anywhere; font-size: 14px; }
+.mobile-method-guide .method-sources { margin-top: 20px; }
+
+.formula-page .formula-method-intro {
+ padding: 20px;
+}
+.formula-page .formula-method-intro h3 {
+ margin: 0 0 20px;
+ text-align: left;
+ line-height: 1.3;
+}
+.formula-page .formula-method-intro p:not(:last-child) { margin-bottom: 20px; }
+.formula-page .formula-method-intro > :last-child { margin-bottom: 0; }
+.mobile-method-guide li + li { margin-top: 20px; }

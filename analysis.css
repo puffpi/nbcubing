@@ -226,3 +226,14 @@
     font-size: 20px;
 }
 .discovery-page :is(#d-lab-source, #d-source-list .d-source-option) > small { font-size: 13px; font-weight: 400; }
+
+.discovery-page .d-card:has(> .d-heading:first-child):not(:has(> .d-heading .d-close)) {
+    padding-inline:20px;
+    padding-top:20px;
+}
+.discovery-page .d-card > .d-heading:first-child > h3:first-child {
+    align-self:flex-start;
+    line-height:1;
+    padding:0;
+    margin:0;
+}

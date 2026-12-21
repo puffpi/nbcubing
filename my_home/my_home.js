@@ -32,7 +32,7 @@
         return ((hash ^ Math.imul(hash, 2246822519)) >>> 0) / 4294967296;
     };
     const musicButton = ui('.my-home-music');
-    const musicTrack = 'https://cdn.pixabay.com/download/audio/2022/05/27/audio_1808fbf07a.mp3?filename=calm-minecraft-style-music-111111.mp3';
+    const musicTrack = 'music/lofi_study.mp3';
     const musicPreferenceKey = 'nb-my-home-music-enabled';
     let activeMusic = null;
     let musicStartTimer;
@@ -199,6 +199,7 @@
             const hitBox = (x, y, z, w, h, d) => new THREE.Box3(
                 new THREE.Vector3(x - w / 2, y, z - d / 2), new THREE.Vector3(x + w / 2, y + h, z + d / 2));
             this.walkTargets = [
+                ...window.myHomePlots.map(({x,z},i)=>['plot-'+i,hitBox(x,2,z,2.92,.53,2.1)]),
                 ['shop', hitBox(shop.x, shop.y + .26, shop.z + 1.01, 5.08, 1.34, .68)],
                 ['ranch', hitBox(feeder.x, feeder.y, feeder.z + .17, 2.14, 2.5, 1.98)]
             ];
@@ -267,6 +268,8 @@
             this.water = window.createMyHomeWater(THREE, scene, this.terrain, noise, this.coarsePointer.matches);
             this.ranch = window.createMyHomeRanch(THREE, scene, this.terrain.ranch);
             this.ranch.animate(0);
+            this.fields = window.createMyHomeFields(THREE,scene);
+            this.inventory = window.createMyHomeInventory(ui('.my-home-harvest'), (...args)=>this.manage(...args));
             this.management = window.createMyHomeManagement(page, (action, id, quantity) => this.manage(action, id, quantity));
             this.renderer = renderer;
             this.gl = renderer.getContext();
@@ -345,16 +348,17 @@
 
         createTileTexture(style) {
             const { THREE } = this;
-            const size = style === 'turf' ? 64 : 32;
+            // Sample different windows of a single grain map per material.
+            const size = style === 'plain' ? 32 : 128;
             const grain = {
                 plain: (x, y, speck) => 235 + 20 * speck,
                 turf: (x, y, speck) => {
                     const tuft = noise(x >> 2, 73, y >> 2);
                     const patch = Math.sin(x * .17 + Math.sin(y * .13)) * Math.cos(y * .21);
-                    const blade = (x + Math.floor(y * .52) + Math.floor(tuft * 7)) % 9 === 0;
-                    return 232 + 12 * patch + 21 * speck - (blade ? 9 + tuft * 23 : tuft * 8);
+                    const blade = noise((x + (y >> 1)), 51, y >> 1);
+                    return 213 + 13 * patch + 17 * tuft + 19 * speck + 22 * blade - (blade < .18 ? 16 : 0);
                 },
-                sand: (x, y, speck) => 238 + 11 * speck +
+                sand: (x, y, speck) => 223 + 22 * speck + 16 * noise(x >> 1, 72, y >> 1) +
                     ((y + Math.floor(1.8 * Math.sin(x / 6))) % 8 === 0 ? -18 : 0),
                 soil: (x, y, speck) => 229 + 20 * noise(x >> 1, 32, y >> 1) +
                     (speck < .12 ? -29 : speck * 7),
@@ -400,6 +404,9 @@
                     const normal = faceVectors[face];
                     const light = terrain ? turfLighting[face] : 1;
                     const index = positions.length / 3;
+                    const span = style === 'turf' ? 56 : 36;
+                    const startU = Math.floor(noise(x, y + face * 31, z) * (128-span));
+                    const startV = Math.floor(noise(z, y + face * 17 + 52, x) * (128-span));
                     const first = face * 4;
                     for (let corner = first; corner < first + 4; corner++) {
                         positions.push(x + .5 + position.getX(corner), y + .5 + position.getY(corner),
@@ -407,7 +414,9 @@
                         normals.push(...normal);
                         colors.push(this.color.r * light, this.color.g * light, this.color.b * light);
                         const u = uv.getX(corner), v = uv.getY(corner);
-                        uvs.push(terrain && grain < .5 ? 1 - u : u, terrain && grain > .65 ? 1 - v : v);
+                        if (style === 'plain') uvs.push(u,v);
+                        else uvs.push((startU + (grain < .5 ? 1-u : u)*span)/128,
+                            (startV + (grain > .65 ? 1-v : v)*span)/128);
                     }
                     indices.push(index, index + 2, index + 1, index + 2, index + 3, index + 1);
                 }
@@ -449,6 +458,20 @@
                 for (const [style, tiles] of groups) {
                     chunk.add(this.buildTileMesh(tiles, style));
                 }
+                const flecks=[];
+                for(const style of ['turf','sand','rock']) for(const [x,y,z] of groups.get(style) || []) {
+                    if(y<1 || this.blocks.has(keyOf(x,y+1,z)) || this.terrain.structure.has(keyOf(x,y+1,z))) continue;
+                    // Sparse clusters of fine relief, with the tile grain showing between them.
+                    const u=noise(x,71,z),v=noise(x,83,z);
+                    if(noise(x,67,z)>.65) continue;
+                    const color=style==='turf'?'#91a462':style==='sand'?'#ceb886':'#89877f';
+                    for(let k=0;k<2;k++) {
+                        const t=noise(x,95+k,z);
+                        flecks.push({x:x+.11+.74*u+k*.048,y:y+1.002,z:z+.12+.76*v+k*.023,
+                            width:.028+.031*t,height:.012+.016*t,depth:.027+.018*u,color});
+                    }
+                }
+                if(flecks.length) chunk.add(this.pieceMesh(flecks,this.solidMaterial));
                 const flowers = this.scatterFlowers(groups.get('turf') ?? []);
                 if (flowers) chunk.add(flowers);
                 this.worldTiles.add(chunk);
@@ -459,6 +482,7 @@
 
         scatterFlowers(tiles) {
             const plants = tiles.filter(([x, y, z]) => noise(x, y + 41, z) > 0.956 &&
+                !(x >= -8 && x < 8 && z >= -31 && z < -20) &&
                 !this.blocks.has(keyOf(x, y + 1, z)) && !this.terrain.structure.has(keyOf(x, y + 1, z)));
             if (!plants.length) return;
             const flowers = new this.THREE.InstancedMesh(this.tileGeometry, this.solidMaterial, plants.length * 5);
@@ -606,7 +630,7 @@
                 x + .26 > rail.x && x - .26 < rail.maxX && z + .26 > rail.z && z - .26 < rail.maxZ)) {
                 return true;
             }
-            if (y < 2.97 && head > 2.13 && Math.abs(x - this.terrain.ranch.x) < 10 && Math.abs(z - this.terrain.ranch.z) < 9 &&
+            if (y < 2.97 && head > 2.13 && Math.abs(x - this.terrain.ranch.x) < 10 && Math.abs(z - this.terrain.ranch.z) < 16 &&
                 this.terrain.fenceSegments.some(rail => {
                     const t = limit(((x - rail.x) * rail.dx + (z - rail.z) * rail.dz) / rail.lengthSquared, 0, 1);
                     return (x - rail.x - rail.dx * t) ** 2 + (z - rail.z - rail.dz * t) ** 2 < .35 ** 2;
@@ -886,6 +910,8 @@
         presentFarmState(state) {
             if (document.hidden || !page.classList.contains('active')) return;
             this.ranch.refresh(state);
+            this.fields.refresh(state);
+            this.inventory.update(state);
             this.ranch.animate(this.sceneTime);
             this.management.update(state);
             clearTimeout(this.feedAlarm);
@@ -1038,6 +1064,8 @@
             this.landmarks.update(camera, this.tileFrustum, this.view === 'walk' && !this.cameraMove, this.zoom, shadowRefresh);
             const within = (site, range) => this.view !== 'walk' || this.cameraMove ||
                 (camera.position.x - site.x) ** 2 + (camera.position.z - site.z) ** 2 < range ** 2;
+            for(const animal of this.ranch.flock) if(animal.label) animal.label.visible=this.view==='walk';
+            this.fields.root.visible = within({x:0,z:-25},38);
             this.ranch.root.visible = within(this.terrain.ranch, 38);
             if (!dialogOpen && !this.reducedMotion.matches) {
                 this.sceneTime += dt;
@@ -1099,7 +1127,7 @@
             return page.hasAttribute('data-rotated') ? { x: y, y: -x } : { x, y };
         }
 
-        siteAt(clientX, clientY) {
+        siteAt(clientX, clientY, pickAnimal=false) {
             if (this.cameraMove) return;
             const walking = this.view === 'walk';
             if (clientX == null) this.sitePoint.set(0, 0);
@@ -1112,6 +1140,15 @@
             }
             this.siteRay.setFromCamera(this.sitePoint, this.updateCamera());
             const { ray } = this.siteRay;
+            if(pickAnimal && this.ranch.root.visible) {
+                let closest=walking?4.25:Infinity, picked;
+                for(const animal of this.ranch.flock) {
+                    if(!animal.body.visible || animal.dead) continue;
+                    const hit=this.siteRay.intersectObject(animal.body,true).find(h=>h.object.isMesh);
+                    if(hit && hit.distance<closest) { closest=hit.distance; picked=animal; }
+                }
+                if(picked) return picked;
+            }
             let nearest = walking ? 4.25 : Infinity;
             let target;
             for (const [name, bounds] of walking ? this.walkTargets : this.siteBounds) {
@@ -1183,6 +1220,42 @@
             const farm = ui('.my-home-farm');
             const shop = ui('.my-home-shop');
             const funds = ui('.my-home-funds');
+            const harvest = ui('.my-home-harvest');
+            const naming=ui('.animal-name');
+            const animalInput=naming.querySelector('input');
+            const positionNaming = () => {
+                if (!naming.open) return;
+                const viewport = window.visualViewport;
+                const nativeInset = parseFloat(getComputedStyle(document.documentElement)
+                    .getPropertyValue('--nb-forum-ime-bottom')) || 0;
+                const covered = Math.max(nativeInset, viewport ? innerHeight - viewport.height - viewport.offsetTop : 0);
+                const spare = (innerHeight - naming.offsetHeight) / 2;
+                const lift = Math.min(Math.max(0, spare - 4), Math.max(0, covered + 12 - spare));
+                naming.style.setProperty('--naming-lift', lift + 'px');
+            };
+            animalInput.addEventListener('focus', () => {
+
+                positionNaming();
+            });
+            naming.addEventListener('close', () => {
+
+                naming.style.removeProperty('--naming-lift');
+            });
+            window.addEventListener('nb-ime-change', positionNaming);
+            window.addEventListener('resize', positionNaming);
+            window.visualViewport?.addEventListener('resize', positionNaming);
+            let chosen;
+            naming.querySelector('[data-cancel]').onclick=()=>naming.querySelector('form').requestSubmit();
+            naming.querySelector('.animal-form').onsubmit=async event=>{
+                event.preventDefault();
+                const confirm=event.submitter;
+                if(confirm) confirm.disabled=true;
+                try {
+                    const message=await this.manage('rename',chosen.kind,{slot:chosen.index,name:animalInput.value});
+                    if(message==='已保存') naming.querySelector('form').requestSubmit();
+                    else naming.querySelector('output').textContent=message;
+                } finally { if(confirm) confirm.disabled=false; }
+            };
             const siteDialogs = { ranch: farm, shop };
             const stick = ui('.my-home-stick');
             const knob = stick.querySelector('span');
@@ -1200,10 +1273,19 @@
                 dialog.showModal();
             };
             const interact = (x, y) => {
-                const target = this.siteAt(x, y);
-                if (target) show(siteDialogs[target]);
+                const target = this.siteAt(x, y, true);
+                if (target?.body) {
+                    chosen=target;
+                    animalInput.value=target.title||'';
+                    naming.querySelector('output').textContent='';
+                    show(naming);
+
+                } else if (target?.startsWith('plot-')) {
+                    this.inventory.open(Number(target.slice(5)));
+                    show(harvest);
+                } else if (target) show(siteDialogs[target]);
             };
-            for (const dialog of [settings, funds, farm, shop]) {
+            for (const dialog of [settings, funds, farm, shop, harvest, naming]) {
                 dialog.querySelector('.my-home-help-heading form').addEventListener('submit', event => {
                     if (aimDialog !== dialog) return;
                     event.preventDefault();
@@ -1225,13 +1307,7 @@
             };
             tabs.forEach(tab => tab.addEventListener('click', () => chooseSettingsTab(tab.dataset.myHomeSettingsTab)));
             const actions = {
-                home: () => {
-                    this.home();
-                    if (this.view === 'walk' && !this.coarsePointer.matches) {
-                        canvas.focus({ preventScroll: true });
-                        this.captureMouse();
-                    }
-                },
+                bag: () => { this.inventory.open(); show(harvest); },
                 settings: () => {
                     chooseSettingsTab('lighting');
                     show(settings);
@@ -1485,9 +1561,9 @@
         showLoading();
         const three = loadHomeScript(assetUrl('../vendor/three.min.js', 'r128'), () => !!window.THREE);
         const scripts = [
-            ['world', 'World'], ['ranch', 'Ranch'], ['management', 'Management', '1.91.0'], ['landmarks', 'Landmarks'],
-            ['daylight', 'Daylight', 'daylight-preview'], ['sky', 'Sky', '1.81.0'], ['water', 'Water', '1.81.0'],
-            ['celestial', 'Celestial'], ['clouds', 'Clouds'], ['controls', 'Controls', '1.82.0']
+            ['fields','Fields','farm5'], ['inventory','Inventory','farm5'], ['world', 'World','farm5'], ['ranch', 'Ranch','farm6'], ['management', 'Management', 'guest1'], ['landmarks', 'Landmarks'],
+            ['daylight', 'Daylight', 'farm5'], ['sky', 'Sky', '1.81.0'], ['water', 'Water', 'farm5'],
+            ['celestial', 'Celestial'], ['clouds', 'Clouds'], ['controls', 'Controls', 'farm5']
         ].map(([file, factory, version]) => loadHomeScript(assetUrl(`my_home_${file}.js`, version),
             () => !!window[`createMyHome${factory}`]));
         const overview = Promise.all([three, fetchHouseData('my_home_house_overview.bin', 3000)])

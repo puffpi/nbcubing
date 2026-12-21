@@ -25,9 +25,11 @@ function closeAccountQuestion() {
     syncAccountQuestionView();
 }
 
-async function startAccountQuestion(name, wcaId, destination = {page:'account'}) {
-    const identity = { name:name.trim(), wcaId:wcaId.trim().toUpperCase() };
-    if (!identity.name || !/^\d{4}[A-Z]{4}\d{2}$/.test(identity.wcaId)) throw new Error('请输入姓名和有效的 WCA ID。');
+async function startAccountQuestion(name, wcaId, destination = {page:'account'}, guest = false) {
+    const phone = wcaId.normalize('NFKC').trim().toUpperCase();
+    if (guest && (!name.trim() || !/^[a-zA-Z0-9_-]{8,32}$/.test(phone))) throw new Error('请输入姓名和 8–32 位账号，可用字母、数字、下划线和短横线。');
+    const identity = guest ? {name:name.trim(),phone} : { name:name.trim(), wcaId:wcaId.trim().toUpperCase() };
+    if (!guest && (!identity.name || !/^\d{4}[A-Z]{4}\d{2}$/.test(identity.wcaId))) throw new Error('请输入姓名和有效的 WCA ID。');
     const result = await accountRequest('question_start', identity);
     if (!['setup','answer','legacy_password'].includes(result.stage)) throw new Error('暂时无法读取密保，请稍后重试。');
     showAccountQuestionForm({ ...identity, stage:result.stage, destination }, result.question);
@@ -95,7 +97,7 @@ async function submitAccountQuestion(event) {
     showLoadingStatus(status, setup ? '正在保存密保问题…' : '正在登录…');
     try {
         const result = await accountRequest(setup ? 'question_setup' : 'question_login', {
-            name:flow.name, wcaId:flow.wcaId, answer:answer.value,
+            name:flow.name, ...(flow.phone ? {phone:flow.phone} : {wcaId:flow.wcaId}), answer:answer.value,
             ...(setup ? {question:question.value} : {})
         }, {proofToken:flow.proofSession?.access_token});
         if (!result.session && flow.proofSession) await applyAccountSession(flow.proofSession);

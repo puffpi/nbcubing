@@ -137,11 +137,11 @@ body.my-home-open > .global-nav-header { visibility: hidden; }
         background: color-mix(in srgb, var(--scramble-glass-fill), white 20%);
     }
 }
-#my-home-page .my-home-top :is([data-my-home-action="settings"], .my-home-music, .my-home-view-toggle, [data-my-home-action="home"]) {
+#my-home-page .my-home-top :is([data-my-home-action="settings"], .my-home-music, .my-home-view-toggle, [data-my-home-action="bag"]) {
     width: var(--my-home-top-button-height);
     padding: 0;
 }
-.my-home-top :is([data-my-home-action="settings"], .my-home-music, .my-home-view-toggle, [data-my-home-action="home"]) svg {
+.my-home-top :is([data-my-home-action="settings"], .my-home-music, .my-home-view-toggle, [data-my-home-action="bag"]) svg {
     width: 19px;
     height: 19px;
     fill: none;
@@ -325,9 +325,8 @@ body.my-home-open > .global-nav-header { visibility: hidden; }
 .my-home-help-heading h2 { margin: 0; color: inherit; font-size: 17px; line-height: 26px; text-align: start; }
 .my-home-help-heading form { display: grid; flex: none; margin: 0; }
 #my-home-page .my-home-help .my-home-help-heading button:focus-visible {
-    outline: none;
-    text-decoration: underline;
-    text-underline-offset: 4px;
+    outline: 2px solid var(--primary-color);
+    outline-offset: 1px;
 }
 #my-home-page .my-home-settings .my-home-help-heading button { color: var(--timer-score-ink, var(--text-main)) !important; }
 .my-home-help-heading button {
@@ -659,3 +658,126 @@ body.my-home-open > .global-nav-header { visibility: hidden; }
 #my-home-page[data-rotated] { --my-home-top-gap: max(10px, var(--my-home-safe-top)); }
 #my-home-page[data-rotated] .my-home-touch { --stick-inset: clamp(46px, 14vw, 72px); }
 #my-home-page[data-rotated] .my-home-dock { bottom: max(10px, var(--my-home-safe-bottom)); }
+
+@media (pointer:coarse) and (max-height:540px), (pointer:coarse) and (max-width:540px) {
+    #my-home-page .my-home-touch { --jump-size:52px; }
+    #my-home-page .my-home-touch svg { width:30px; height:30px; }
+}
+.harvest-body { display:grid; gap:20px; margin-top:20px; font-size:14px; line-height:1.55; }
+.harvest-grid,.harvest-sale,.harvest-footer { display:flex; gap:10px; align-items:center; }
+.harvest-grid { font-weight:600; }
+#my-home-page .harvest-grid button { flex:1; position:relative; border-radius:12px; background:var(--my-home-control); font-size:32px; padding:10px 0 22px; }
+.harvest-grid small { display:block; font-size:12px; }
+.harvest-grid b { position:absolute; right:7px; bottom:3px; font-size:13px; }
+#my-home-page .harvest-grid button[aria-pressed=true] { outline:2px solid var(--primary-color); }
+.harvest-sale { justify-content:space-between; }
+.harvest-sale > span { font-size:56px; }
+.harvest-footer { justify-content:flex-end; }
+#my-home-page .harvest-footer button { padding:9px 15px; border-radius:10px; background:var(--my-home-control); }
+#my-home-page .harvest-footer button:last-child { background:#475569; color:white; }
+.harvest-body button:disabled { opacity:.5; }
+.my-home-harvest > output:not(:empty) { display:block; margin-top:12px; font-size:14px; }
+
+#my-home-page .my-home-help-heading { height:26px; align-items:center; }
+#my-home-page .my-home-help-heading h2 { margin:0; padding:0; outline:none; line-height:26px; }
+#my-home-page .my-home-help-heading form button { width:26px; height:26px; min-height:0; padding:0; border:none; background:none; box-shadow:none; color:var(--text-main)!important; }
+#my-home-page .my-home-harvest { width:min(450px,calc(100% - 40px)); }
+.harvest-grid { justify-content:center; gap:10px; }
+#my-home-page .harvest-grid button { flex:0 1 76px; height:74px; padding:3px 0 14px; font:inherit; font-size:25px; line-height:1.22; }
+#my-home-page .harvest-grid button,#my-home-page .harvest-footer button {
+    appearance:none; border:1px solid #e2e8f0; border-radius:9px; color:var(--text-main);
+    background:rgba(248,250,252,.4); box-shadow:none; cursor:pointer;
+}
+#my-home-page .harvest-footer button:last-child { background:#475569; color:white; border-color:transparent; }
+.harvest-grid b { font-size:11px; bottom:2px; right:5px; }
+.harvest-grid small { font-weight:500; }
+.harvest-footer:empty { display:none; }
+#my-home-page .my-home-shop { width:min(480px,calc(100% - 40px)); scrollbar-width:none; }
+.my-home-shop::-webkit-scrollbar { display:none; }
+.my-home-shop .my-home-management-list { grid-template-columns:repeat(2,minmax(0,1fr)); column-gap:14px; }
+.my-home-shop .my-home-management-row { flex-direction:column; align-items:stretch; gap:4px; }
+.my-home-shop .my-home-management-row > div:first-child,.my-home-shop .my-home-management-controls { display:flex; justify-content:space-between; align-items:center; gap:3px; }
+.my-home-shop .my-home-management-row > div:first-child { flex-wrap:wrap; }
+#my-home-page .my-home-shop .my-home-management-controls > button { padding-inline:7px; }
+@media(max-height:560px),(max-width:560px) {
+    #my-home-page .my-home-shop { width:min(860px,calc(100% - 40px)); }
+    .my-home-shop .my-home-management-list { grid-template-columns:repeat(auto-fit,minmax(min(100%,166px),1fr)); gap:4px 10px; }
+    .my-home-shop .my-home-feeder-balance { margin:8px 0; padding:4px 8px; }
+    .my-home-shop .my-home-management-row { padding:3px 0; }
+}
+
+.my-home-shop .my-home-management-row[hidden], .my-home-shop .shop-next[hidden] {display:none!important}
+#my-home-page .shop-next { font:inherit; padding:3px 10px; background:var(--my-home-control); border:1px solid #e2e8f0; border-radius:9px; color:inherit; cursor:pointer }
+@media(max-height:554px),(max-width:554px) {
+    #my-home-page .my-home-shop {width:min(480px,calc(100% - 40px))}
+    .my-home-shop .my-home-management-list {grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+
+#my-home-page .my-home-touch {
+    --jump-size:min(var(--home-key,52px),21.2vmin);
+    --touch-center:max(calc(var(--touch-inset) + 44px),calc(1.5 * var(--jump-size) + var(--direction-gap) + 12px + max(var(--my-home-safe-left),var(--my-home-safe-right),var(--my-home-safe-bottom))));
+    bottom:calc(var(--touch-center) - 44px);
+}
+#my-home-page .my-home-touch button svg {width:58%;height:58%}
+#my-home-page .my-home-management-controls > button, #my-home-page .harvest-footer button {
+    appearance:none; border:1px solid #e2e8f0; background:rgba(248,250,252,.4); color:var(--text-main); box-shadow:none; border-radius:9px; padding:0 12px; min-height:34px;
+}
+#my-home-page .harvest-footer button:last-child {background:#475569;color:white;border-color:transparent}
+#my-home-page .my-home-quantity { background:rgba(248,250,252,.4); border:1px solid #e2e8f0; border-radius:9px; overflow:hidden; }
+#my-home-page .my-home-quantity button {width:29px;height:29px;min-height:0;padding:0;background:none;border:0;font-size:17px;display:grid;place-items:center}
+#my-home-page .my-home-quantity output {width:44px;font-family:inherit;border-inline:1px solid #e2e8f0;font-size:14px;font-weight:600}
+#my-home-page .my-home-harvest { width:min(450px,calc(100% - 40px)); }
+#my-home-page .my-home-harvest.is-bag { min-height:min(258px,72vmin); }
+#my-home-page .harvest-grid button {display:grid;align-content:center;justify-items:center;flex:0 1 90px;height:86px;padding:0;gap:3px}
+#my-home-page .is-bag .harvest-grid {justify-content:flex-start;flex-wrap:wrap;gap:8px}
+#my-home-page .is-bag .harvest-grid button {flex:0 0 56px;height:56px;font-size:24px;padding-bottom:6px}
+.is-bag .harvest-grid small { position:absolute;clip-path:inset(50%); }
+.harvest-grid b {line-height:12px;bottom:2px}
+.harvest-footer {flex-wrap:wrap}
+#my-home-page .harvest-detail,#my-home-page .animal-name { width:min(344px,calc(100% - 40px)) }
+.animal-form {display:grid;gap:20px;margin-top:20px}
+.animal-form input {width:100%}
+
+#my-home-page .harvest-detail .my-home-help-heading button:focus-visible {text-decoration:none}
+#my-home-page .harvest-footer button:last-child {font-size:14px}
+
+#my-home-page .my-home-shop .my-home-management-controls > button { border:1px solid #e2e8f0; box-shadow:none; outline-offset:2px; }
+
+#my-home-page .animal-form input.settings-text-input {width:100%;height:36px;box-sizing:border-box;padding:7px 11px;border:1px solid var(--border-color);background:var(--bg-color);border-radius:10px;font-family:inherit;font-size:14px;font-weight:500;line-height:20px}
+#my-home-page .animal-form input.settings-text-input:focus {border-color:var(--primary-color)}
+#my-home-page .my-home-harvest.is-bag {height:min(310px,calc(100% - 40px));min-height:0}
+#my-home-page[data-rotated] .my-home-harvest.is-bag {height:min(310px,calc(100dvw - 40px))}
+
+#my-home-page .my-home-harvest.is-bag[open] { display:flex; flex-direction:column; }
+.is-bag .harvest-body { flex:1 0 auto; grid-template-rows:auto 1fr auto; }
+.is-bag .harvest-footer { align-self:end; }
+.is-bag > output:empty { display:none; }
+
+/* Keep the naming dialog compact even in the CSS-rotated fallback. */
+#my-home-page[data-rotated] dialog.animal-name[open] {
+    width: min(320px, calc(100lvh - 40px));
+    top: 50lvh;
+    left: 50%;
+}
+@media (pointer: coarse) and (orientation: landscape) and (max-height: 599px), (pointer: coarse) and (orientation: portrait) and (max-width: 599px) {
+    #my-home-page:not([data-rotated]) dialog.animal-name[open] {
+        position: fixed;
+        inset: 0;
+        margin: auto;
+        translate: 0 calc(-1 * var(--naming-lift, 0px));
+        transition: translate 140ms ease;
+        width: min(320px, calc(100% - 40px));
+        padding: 16px;
+    }
+    #my-home-page[data-rotated] dialog.animal-name[open] { padding: 16px; }
+    #my-home-page .animal-name .animal-form {
+        grid-template-columns: minmax(0, 1fr) auto;
+        gap: 10px;
+        margin-top: 12px;
+        align-items: center;
+    }
+    #my-home-page .animal-form input.settings-text-input { min-width: 0; font-size: 16px; }
+    #my-home-page .animal-form .harvest-footer { margin: 0; flex-wrap: nowrap; gap: 6px; }
+    #my-home-page .animal-form .harvest-footer button { padding-inline: 9px; min-width: 0; }
+    #my-home-page .animal-name output:empty { display: none; }
+}

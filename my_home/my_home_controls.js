@@ -12,6 +12,7 @@
         try { saved = JSON.parse(localStorage.getItem(storageKey)); } catch {}
         const preferences = {
             movement: saved?.movement === 'joystick' ? 'joystick' : 'direction',
+            size: Number.isInteger(saved?.size) ? Math.min(76,Math.max(36,saved.size)) : null,
             swap: saved?.swap === true,
             fps: options.fps.some(([value]) => value === saved?.fps) ? saved.fps : 60
         };
@@ -36,9 +37,12 @@
                 const key = picker.dataset.homeOption;
                 picker.querySelector('span').textContent = options[key].find(([value]) => value === preferences[key])[1];
             }
-            for (const button of swap.querySelectorAll('button')) {
-                button.setAttribute('aria-pressed', String((button.dataset.value === 'true') === preferences.swap));
-            }
+            const size=preferences.size ?? (matchMedia('(max-width:540px),(max-height:540px)').matches?52:46);
+            page.style.setProperty('--home-key',size+'px');
+            page.querySelector('#home-size output').value=size;
+            page.querySelector('#home-size-minus').disabled=size<=36;
+            page.querySelector('#home-size-plus').disabled=size>=76;
+            swap.checked = preferences.swap;
         }
 
         function change(key, value) {
@@ -57,10 +61,10 @@
                 if (!menu.hidden) menu.scrollIntoView({ block: 'nearest', inline: 'nearest' });
             });
         }
-        swap.addEventListener('click', event => {
-            const button = event.target.closest('button');
-            if (button) change('swap', button.dataset.value === 'true');
-        });
+        for(const [id,delta] of [['minus',-2],['plus',2]]) {
+            page.querySelector('#home-size-'+id).onclick=()=>change('size',Number(page.querySelector('#home-size output').value)+delta);
+        }
+        swap.addEventListener('change', () => change('swap', swap.checked));
         dialog.addEventListener('click', event => {
             for (const picker of pickers) if (!picker.parentElement.contains(event.target)) setInlinePickerOpen(picker, false);
         });

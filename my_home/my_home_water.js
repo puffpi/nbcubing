@@ -172,6 +172,18 @@
                         clamp(.50 + fresnel * .30 + mirrorStrength * .21, 0., .91));
                 }`
         });
+        // Irrigation channels share the stream shader, reflection pass and clock.
+        function channel(x,z,w,d) {
+            const y=2.074, l=x-w/2,r=x+w/2,a=z-d/2,b=z+d/2;
+            appendQuad(surfacePoints,[l,y,a],[l,y,b],[r,y,b],[r,y,a]);
+            streamBounds.expandByPoint(point.set(l,y,a));
+            streamBounds.expandByPoint(point.set(r,y,b));
+        }
+        for (const side of [-1,1]) {
+            channel(side*7.34,-25.9,.48,7.96);
+            for (let row=0;row<3;row++) channel(side*4,-23.29-row*2.65,6.2,.36);
+        }
+        channel(0,-29.7,14.2,.52);
         const surface = mesh(surfacePoints, surfaceMaterial);
         surface.renderOrder = 1;
         scene.add(surface);

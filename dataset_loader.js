@@ -10,11 +10,13 @@
 
     async function readDataset(response, name) {
         if (!response?.ok) throw new Error('数据不可用：' + name);
-        const data = await response.json();
+        const background = name === 'history_data.json' || name === 'timer_china_ranks.json';
+        const data = background && globalThis.readProfileData
+            ? await globalThis.readProfileData(response) : await response.json();
         const valid = arrayDatasets.has(name)
             ? Array.isArray(data) && data.length > 0
             : data && typeof data === 'object' && !Array.isArray(data) && Object.keys(data).length > 0;
-        if (!valid) throw new Error('数据格式错误：' + name);
+        if (!valid || (name === 'wca_data.json' && !data.every(p => p?.person?.wca_id && p.personal_records)) || (name === 'competitions_zh.json' && !data.every(c => c?.id && c.startDate)) || (name === 'history_data.json' && !Object.values(data).every(events => events && Object.values(events).every(Array.isArray)))) throw new Error('数据格式错误：' + name);
         return data;
     }
 
@@ -44,12 +46,46 @@
         const cache = await Promise.resolve().then(() => globalThis.caches?.open(cacheName)).catch(() => null);
         const save = cache ? response => { void cache.put(local.href, response).catch(() => {}); } : null;
 
-        if (globalThis.navigator?.onLine !== false) {
-            try {
-                return await fetchDataset(remoteRoot + name, name, name === 'persons.json' ? 8000 : 4500, save, 'no-store');
-            } catch {
-                // A network error or an invalid response must still reach the offline sources.
+        if (['wca_data.json','history_data.json','competitions_zh.json'].includes(name)) {
+            // Keep one validated snapshot per public file. Never replace it on network failure.
+            const bundled = new URL(local);
+            bundled.searchParams.set('nb-local', '1');
+            const initial = (async () => {
+                if (cache) {
+                    try { return await readDataset(await cache.match(local.href), name); }
+                    catch { /* cold cache */ }
+                }
+                return fetchDataset(bundled.href, name, 8000, null, 'default');
+            })();
+            let current, pending, checked = 0;
+            function refresh() {
+                if (pending) return pending;
+                if (globalThis.navigator?.onLine === false) return Promise.reject(new Error('offline'));
+                checked = Date.now();
+                pending = fetchDataset(remoteRoot + name, name, 15000, save, 'no-cache')
+                    .finally(() => { pending = null; });
+                return pending;
             }
+            const latest = refresh();
+            current = await Promise.any([initial, latest]);
+            const apply = data => {
+                if (data === current || JSON.stringify(data) === JSON.stringify(current)) return;
+                current = data;
+                window.dispatchEvent(new CustomEvent('nb-public-update', {detail:{name,data}}));
+            };
+            latest.then(data => setTimeout(() => apply(data), 0), () => {});
+            const check = () => {
+                if (!document.hidden && !pending && Date.now() - checked >= 300000)
+                    refresh().then(apply, () => {});
+            };
+            setInterval(check, 60000);
+            document.addEventListener('visibilitychange', check);
+            window.addEventListener('online', () => { checked = 0; check(); });
+            return current;
+        }
+        if (globalThis.navigator?.onLine !== false) {
+            try { return await fetchDataset(remoteRoot + name, name, name === 'persons.json' ? 8000 : 4500, save, 'no-store'); }
+            catch { /* try offline sources */ }
         }
         if (cache) {
             try {

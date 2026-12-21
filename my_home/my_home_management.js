@@ -91,7 +91,7 @@
 
         const pens = animalKinds.map(id => {
             const { name } = animals[id];
-            const row = actionRow(ui('[data-my-home-pens]'), name + '圈', '出售');
+            const row = actionRow(ui('[data-my-home-pens]'), id === 'horse' ? '马厩' : name + '圈', '出售');
             row.button.setAttribute('aria-label', '出售 1 只' + name);
             row.button.addEventListener('click', () => void request('farm', 'sell', id, 1, row.button));
             return { id, ...row };
@@ -102,7 +102,7 @@
             let quantity = 1;
             const readout = make('output', String(quantity));
             readout.setAttribute('aria-label', name + '购买数量');
-            row.description.textContent = formatMoney(price) + (id === 'feed' ? ' / 袋' : ' / 只');
+            row.description.textContent = formatMoney(price) + (id === 'feed' ? ' / 袋' : animals[id] ? ' / 只' : ' / 粒');
             const stepper = make('div');
             stepper.className = 'my-home-quantity';
             const minus = make('button', '−');
@@ -138,7 +138,33 @@
                 }
             };
         });
+        // Keep the balance and purchase controls visible on short screens.
+        const items = [...shopDialog.querySelectorAll('.my-home-management-row')];
+        const pager = make('button');
+        pager.type = 'button';
+        pager.className = 'shop-next';
+        shopDialog.querySelector('.my-home-feeder-balance').append(pager);
+        let shopPage = 0;
+        function pageItems() {
+            if (!shopDialog.open) return;
+            const height = page.hasAttribute('data-rotated') ? innerWidth : innerHeight;
+            const size = height < 310 ? 2 : height < 555 ? 4 : 8;
+            const pages = Math.ceil(items.length / size);
+            shopPage %= pages;
+            items.forEach((row,i)=>row.hidden = Math.floor(i/size)!==shopPage);
+            pager.hidden = pages===1;
+            pager.textContent = (shopPage+1)+' / '+pages+'  ›';
+            pager.setAttribute('aria-label','切换商品页，当前第'+(shopPage+1)+'页');
+        }
+        pager.onclick = () => {
+            shopPage++;
+            shopDialog.querySelector('[data-management-status]').hidden = true;
+            pageItems();
+        };
+        new MutationObserver(pageItems).observe(shopDialog,{attributes:true,attributeFilter:['open']});
+        window.addEventListener('resize', pageItems);
         shopDialog.addEventListener('close', () => {
+            shopPage = 0;
             ++shopVisit;
             stopHold();
             shopDialog.querySelector('[data-management-status]').hidden = true;

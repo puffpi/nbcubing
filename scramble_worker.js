@@ -242,7 +242,7 @@ function randomOrientation(right,up,front) {
     const horizontal=['',up,up+'2',up+"'"][randomInt(4)];
     return [vertical,horizontal].filter(Boolean).join(' ');
 }
-function generate(event, legacyFto) {
+function generate(event) {
  // Fisher and Mirror Blocks share the 3x3 layer-turn mechanism.
  if(event==='mirror'||event==='fisher')return generate('333');
  if(event==='gear')return randomMoves(['R','U','F'],10,['','2','3','4','5','6',"5'","4'","3'","2'","'"]);
@@ -272,7 +272,7 @@ function generate(event, legacyFto) {
     }
     if(event==='skewb') return checkedMoves('skewb',['R','L','U','B'],11,['',"'"]);
     if(event==='sq1') return getSquare1Scramble();
-    if(event==='fto') return getFtoScramble(legacyFto);
+    if(event==='fto') return getFtoScramble();
     if(event==='minx') return Array.from({length:7},()=>{
         const turns=Array.from({length:10},(_,i)=>(i%2?'D':'R')+(randomInt(2)?'++':'--'));
         return turns.join(' ')+(turns.at(-1)==='D++'?" U":" U'");
@@ -357,16 +357,16 @@ function getSquare1Scramble() {
     return moves.join(' / ') + ' /';
 }
 
-function getFtoScramble(legacy) {
+function getFtoScramble() {
     const faces = ['U', 'D', 'F', 'B', 'L', 'R', 'BL', 'BR'];
     const opposite = { U:'D', D:'U', F:'B', B:'F', L:'BR', BR:'L', R:'BL', BL:'R' };
     const result = [];
-    const length = legacy ? 25 + randomInt(6) : 27 + randomInt(3);
-    let backTurns = legacy ? 0 : 2 + randomInt(4);
+    const length = 27 + randomInt(3);
+    let backTurns = 2 + randomInt(4);
     let previous = '', beforePrevious = '';
     for (let index = 0; index < length; index++) {
-        const useBack = !legacy && index >= 20 && randomInt(length - index) < backTurns;
-        const availableFaces = legacy ? faces : useBack ? faces.slice(6) : faces.slice(0, 6);
+        const useBack = index >= 20 && randomInt(length - index) < backTurns;
+        const availableFaces = useBack ? faces.slice(6) : faces.slice(0, 6);
         const choices = availableFaces.filter(face => face !== previous &&
             !(face === beforePrevious && opposite[face] === previous));
         const face = choices[Math.floor(randomUnit() * choices.length)];

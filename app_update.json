@@ -1,6 +1,6 @@
 {
-  "versionCode": 73,
-  "versionName": "2.0.0",
+  "versionCode": 88,
+  "versionName": "2.13.0",
   "apkUrl": "https://www.pgyer.com/cubespace-android",
-  "notes": "个人主页保留经典与卡片两种布局，调整 NB Timer 导航、成绩详情与音乐入口，优化论坛键盘跟随、家园音乐重试和网站毛玻璃样式。"
+  "notes": "新增消息与联系人、音乐播放器、ZBLL 公式集和家园种植及收益统计，优化手机和平板导航、月赛计时和成绩查询体验。"
 }

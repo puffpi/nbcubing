@@ -18,7 +18,7 @@ function saveAccountDeviceProfile(profile) {
         else localStorage.removeItem(accountDeviceStorage);
     } catch { /* The current session still works when local storage is unavailable. */ }
 }
-function showAccountIdentity() {
+function showAccountIdentity(notify = true) {
     const profile = accountProfile;
     accountEl('account-nav-entry').textContent = profile ? '我的主页' : '登录';
     accountEl('account-signed-in').hidden = !profile;
@@ -26,9 +26,9 @@ function showAccountIdentity() {
     if (typeof syncAccountQuestionView === 'function') syncAccountQuestionView();
     if (profile) accountEl('account-profile-title').textContent = accountWelcome();
     const wca = accountEl('setting-wcaid');
-    if (wca) wca.textContent = profile?.wca_id || '未登录';
+    if (wca) wca.textContent = profile?.wca_id?.startsWith('GST_') ? '游客' : profile?.wca_id || '未登录';
     if (typeof loadAccountDashboard === 'function' && accountEl('account-page').classList.contains('active')) loadAccountDashboard();
-    window.dispatchEvent(new Event('account-identity-changed'));
+    if (notify) window.dispatchEvent(new Event('account-identity-changed'));
 }
 
 async function accountClient() {
@@ -175,8 +175,8 @@ async function refreshAccountOnce(revision) {
         saveMonthlyOffline(store);
     } catch (error) { console.warn('月赛离线身份保存失败',error); }
     if(profile) {
-        uiSettings.username=profile.nickname;uiSettings.wcaId=profile.wca_id;saveTimerData();
-        const name=accountEl('setting-username'),wca=accountEl('setting-wcaid');if(name)name.value=profile.nickname;if(wca)wca.textContent=profile.wca_id;
+        uiSettings.username=profile.nickname;uiSettings.wcaId=profile.wca_id.startsWith('GST_')?'':profile.wca_id;saveTimerData();
+        const name=accountEl('setting-username'),wca=accountEl('setting-wcaid');if(name)name.value=profile.nickname;if(wca)wca.textContent=profile.wca_id.startsWith('GST_')?'游客':profile.wca_id;
         localStorage.removeItem('forumGuestName');
     }
     renderMonthlyRankingEntry();
@@ -214,25 +214,27 @@ async function applyAccountSession(session) {
         if (accountProfile?.user_id !== signed.data?.session?.user?.id || !accountProfile) throw error;
     }
 }
-function navigateToAccountPage(destination) {
+function navigateToAccountPage(destination, isForward = true) {
     const page = accountEl('account-page');
     accountPageDestination = destination;
     if (!page.classList.contains('active') && typeof closeAccountQuestion === 'function') closeAccountQuestion();
-    page.classList.remove('account-resolving');
-    navigateTo('account-page',true);
+    page.classList.toggle('account-resolving', destination.page === 'account' && (!accountProfile || publicProfileView || accountDashboardId !== accountProfile.wca_id));
+    navigateTo('account-page', isForward);
 }
-async function openAccountPage() {
+async function openAccountPage(isForward = true) {
     const destination = {page:'account'};
-    navigateToAccountPage(destination);
-    accountEl('account-page').classList.add('account-resolving');
-    showLoadingStatus(accountEl('account-status'), '正在检查登录状态…');
+    const page = accountEl('account-page');
+    navigateToAccountPage(destination, isForward);
+    // Commit the route and cached view before touching session or dashboard data.
+    await new Promise(resolve => requestAnimationFrame(() => setTimeout(resolve, 0)));
+    if (accountPageDestination !== destination || !page.classList.contains('active')) return;
     if (accountProfile) {
         accountEl('account-status').textContent = '';
-        accountEl('account-page').classList.remove('account-resolving');
-        showAccountIdentity();
+        showAccountIdentity(false);
         void refreshAccount().catch(error => console.warn('账号自动恢复暂不可用', error));
         return;
     }
+    showLoadingStatus(accountEl('account-status'), '正在检查登录状态…');
     try {
         await refreshAccount();
         if (accountPageDestination !== destination) return;
@@ -243,6 +245,21 @@ async function openAccountPage() {
         accountEl('account-status').textContent = accountError(error);
     }
 }
+const guestToggle = accountEl('guest-login');
+guestToggle.addEventListener('click', () => {
+    const form = guestToggle.form, input = form.elements.wcaId;
+    const guest = form.dataset.mode !== 'guest';
+    form.dataset.mode = guest ? 'guest' : 'wca';
+    accountEl('login-id-label').textContent = guest ? '账号（推荐使用电话号码，避免忘记）' : 'WCA ID';
+    guestToggle.textContent = guest ? '返回' : '游客登录';
+    input.value = '';
+    input.type = 'text';
+    input.autocomplete = 'off';
+    input.minLength = guest ? 8 : 10;
+    input.maxLength = guest ? 32 : 10;
+    input.placeholder = guest ? '8–32 位字母、数字、下划线或短横线' : '2009ZEMD01';
+    accountEl('account-status').textContent = '';
+});
 async function submitAccountForm(event) {
     event.preventDefault();
     const form = event.currentTarget, status = accountEl('account-status'), button = form.querySelector('button[type="submit"]');
@@ -251,10 +268,12 @@ async function submitAccountForm(event) {
     button.disabled = true;
     showLoadingStatus(status, '正在核对账号…');
     try {
-        await startAccountQuestion(name.value, wcaId.value, accountPageDestination);
+        guestToggle.disabled = true;
+        await startAccountQuestion(name.value, wcaId.value, accountPageDestination, form.dataset.mode === 'guest');
     } catch (error) {
         status.textContent = accountError(error);
     } finally {
+        guestToggle.disabled = false;
         button.disabled = false;
     }
 }
@@ -526,7 +545,7 @@ window.addEventListener('storage', event => {
 document.addEventListener('visibilitychange', () => {
     if (document.hidden) return;
     void flushMonthlyOffline();
-    if (accountEl('settings-page').classList.contains('active')) void recoverAccountDeveloperAccess();
+    if (accountEl('settings-page').matches('.active, .mobile-profile-embedded')) void recoverAccountDeveloperAccess();
 });
 markMonthlyParticipated=function(){/* Completion is committed by the database RPC. */};
 syncMonthlyResultToCloud=function(){/* RPC commits the leaderboard with the last attempt. */};
@@ -859,10 +878,17 @@ async function loadAccountDashboard(force=false){
  document.getElementById('account-page').classList.remove('account-has-athlete');
  document.getElementById('account-page').classList.remove('account-resolving');
  if(!/^\d{4}[A-Z]{4}\d{2}$/.test(id))return;
- const notice=adNode('p','ad-loading');
- showLoadingStatus(notice, '正在读取你的选手档案…');
+ const notice=adNode('section','card account-profile-loading');
+ const status=adNode('div','monthly-entry-loading');
+ status.setAttribute('role','status');
+ const spinner=adNode('span','spinner');
+ spinner.setAttribute('aria-hidden','true');
+ status.append(spinner,adNode('span','monthly-entry-status','载入中…'));
+ notice.append(status);
  root.append(notice);
  const current=()=>sequence===accountDashboardSequence&&accountProfile?.wca_id===id;
+ await Promise.race([new Promise(resolve=>requestAnimationFrame(()=>setTimeout(resolve,0))),new Promise(resolve=>setTimeout(resolve,80))]);
+ if(!current())return;
  try{
   let player=accountAthletes.get(id)||(typeof allCubersData!=='undefined'?allCubersData.find(p=>p.person?.wca_id===id):null);
   if(!player){try{const cached=JSON.parse(localStorage.getItem('accountAthlete:'+id)||'null');if(cached&&Date.now()-cached.at<86400000&&cached.player?.person?.wca_id===id)player=cached.player;}catch{}}
@@ -876,7 +902,7 @@ async function loadAccountDashboard(force=false){
   try{
    let loaded=accountDashboardHistory;
    if(!loaded){const historyPromise=rosterIds.includes(id)?ensureHistoryData().then(()=>allHistoryData[id]||null):fetchRemotePersonHistory(id);const results=await Promise.allSettled([historyPromise,ensureChineseCompetitions()]);if(results[0].status==='rejected')throw results[0].reason;loaded=results[0].value;remotePersonHistory.set(id,loaded);}
-   if(current()){accountDashboardHistory=loaded || {};renderAccountDashboard();}
+   if(current() && accountDashboardHistory !== loaded){accountDashboardHistory=loaded || {};renderAccountDashboard();}
   }catch(error){if(current()){const notice=root.querySelector('.ad-history-status');if(notice){notice.replaceChildren(adNode('span','','历史成绩暂时未能加载。'),adButton('重新加载',()=>loadAccountDashboard(true),'ad-link'));}}}
  }catch(error){if(current()){document.getElementById('account-page').classList.remove('account-resolving');root.replaceChildren(adNode('p','ad-loading','选手档案暂时无法连接，请稍后重试。'),adButton('重试',()=>loadAccountDashboard(true),'btn btn-outline'));accountDashboardId='';}}
 }
@@ -998,6 +1024,8 @@ function renderAccountLegacyHistory(root,history){
 }
 async function updateAccountLegacyHistory(container) {
     if (!accountDashboardHistory) return;
+    const render = Symbol();
+    container.historyRender = render;
     const type = accountDashboardType;
     const eventId = accountDashboardEvent;
     let results = accountDashboardHistory[eventId];
@@ -1033,9 +1061,7 @@ async function updateAccountLegacyHistory(container) {
         try { await ensureChartJs(); }
         catch (error) { console.warn('图表组件加载失败', error); }
     }
-    if (!container.isConnected || eventId !== accountDashboardEvent || type !== accountDashboardType) return;
-    const profilePage = container.closest('.page-container');
-    const currentScrollY = window.scrollY;
+    if (!container.isConnected || container.historyRender !== render || eventId !== accountDashboardEvent || type !== accountDashboardType) return;
     if (plotData.length > 0 && window.Chart) {
         let chartValues = plotData.map(p => eventId === '333fm' && type === 'single' ? p.y : p.y / 100);
         let labels = plotData.map(p => p.x);
@@ -1083,7 +1109,8 @@ async function updateAccountLegacyHistory(container) {
                 },
                 options: {
                     responsive: true, maintainAspectRatio: false,
-                    animations: {
+                    animation: plotData.length > 160 ? false : {},
+                    animations: plotData.length > 160 ? false : {
                         y: { duration: 1000, easing: 'easeOutQuart', from: (ctx) => ctx.chart.scales.y ? ctx.chart.scales.y.bottom : 300 }
                     },
                     interaction: { mode: 'index', intersect: false, axis: 'x' },
@@ -1138,14 +1165,37 @@ async function updateAccountLegacyHistory(container) {
     }
 
     const tbody = container.querySelector('#account-history-detail-tbody');
+    const table = tbody.closest('table');
+    table.querySelectorAll('.history-chunk').forEach(group => group.remove());
     tbody.innerHTML = '';
     const reversedResults = [...results].reverse();
+    const longTable = results.length > 120;
+    tbody.closest('.table-responsive').classList.toggle('long-profile-results', longTable);
 
     const prStyle = 'color: #f59e0b; font-weight: bold;';
     const roundMap = { '1': '初赛', '2': '复赛', '3': '半决赛', 'f': '决赛', 'c': '联合初/复赛', 'd': '第一轮', 'e': '第二轮', 'b': 'B组决赛', 'h': '资格赛' };
 
     let lastComp = '';
-    reversedResults.forEach(r => {
+    const batch = document.createDocumentFragment();
+    // One horizontal scroller. Offscreen groups retain their size without laying out every cell.
+    function flushRows() {
+        if (!batch.childElementCount) return;
+        let group = tbody;
+        if (longTable && tbody.childElementCount) {
+            group = document.createElement('tbody');
+            group.className = 'history-chunk';
+            table.append(group);
+        }
+        if (longTable) group.style.containIntrinsicBlockSize = 'auto ' + (batch.childElementCount * 58) + 'px';
+        else group.style.removeProperty('contain-intrinsic-block-size');
+        group.append(batch);
+    }
+    if (longTable) {
+        await new Promise(requestAnimationFrame);
+        if (!container.isConnected || container.historyRender !== render) return;
+    }
+    let batchStart = performance.now();
+    for (const r of reversedResults) {
         let displayComp = '';
         if (r.comp !== lastComp) {
             displayComp = `<div style="font-size: 14px; font-weight: bold; color: var(--text-main); line-height: 1.4;">${getChineseCompetitionName(r.comp)}</div>
@@ -1213,12 +1263,16 @@ async function updateAccountLegacyHistory(container) {
             <td style="font-size: 15px; color: var(--text-main);">${avgHtml}</td>
             <td style="font-family: SFMono-Regular, Consolas, monospace; font-size: 15px; color: var(--text-main);">${finalDetails}</td>
         `;
-        tbody.appendChild(tr);
-    });
-
-    if (profilePage?.classList.contains('active')) {
-        window.scrollTo({ top: currentScrollY, behavior: 'instant' });
+        batch.appendChild(tr);
+        if (batch.childElementCount >= 48 || performance.now() - batchStart >= 4) {
+            flushRows();
+            // Yield to input and paint; never restore an old scroll position after a yield.
+            await new Promise(requestAnimationFrame);
+            if (!container.isConnected || container.historyRender !== render) return;
+            batchStart = performance.now();
+        }
     }
+    flushRows();
 }
 
 
@@ -1261,14 +1315,14 @@ function openPersonLayoutModal(){
  for(const [value,name] of [['dense','经典'],['card','卡片']]){const option=adButton(name,()=>{setPersonLayout(value);applyUiSettings();closeCubeAppearanceModal();},'cube-appearance-option'+(selected===value?' active':''));list.append(option);}modal.hidden=false;
 }
 
-async function renderUnifiedPersonPage(player,preserveScroll=false,navigate=true){
+async function renderUnifiedPersonPage(player,preserveScroll=false,navigate=true,alreadyOpen=false){
  const previousScroll=window.scrollY,sequence=++accountDashboardSequence;
  publicProfileView=true;accountDashboardId='';document.getElementById('account-dashboard')?.replaceChildren();
  const page=document.getElementById('person-page');page.classList.add('unified-person-page');
  accountDashboardPlayer=player;const id=player.person.wca_id;
  accountDashboardHistory=allHistoryData[id]||remotePersonHistory.get(id)||null;
  accountDashboardEvent=navigate?'333':lastPublicProfile?.event||'333';if(!navigate)accountDashboardType=lastPublicProfile?.type||'average';lastPublicProfile={player,event:accountDashboardEvent,type:accountDashboardType};renderAccountDashboard();
- if(navigate)navigateTo('person-page',true);
+ if(navigate&&!alreadyOpen)navigateTo('person-page',true);
  if(preserveScroll&&page.classList.contains('active'))window.scrollTo({top:previousScroll,behavior:'instant'});
  if(accountDashboardHistory)return;
  try{const historyPromise=rosterIds.includes(id)?ensureHistoryData().then(()=>allHistoryData[id]||{}):fetchRemotePersonHistory(id);const result=await Promise.allSettled([historyPromise,ensureChineseCompetitions()]);if(result[0].status==='rejected')throw result[0].reason;

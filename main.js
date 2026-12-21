@@ -75,7 +75,7 @@ function ensureTwistyPlayer() {
             script.remove();
             reject(new Error(message));
         };
-        const timeout = setTimeout(() => fail('打乱图组件加载超时'), 15000);
+        const timeout = setTimeout(() => fail('打乱图组件加载超时'), 7000);
         script.onload = () => {
             clearTimeout(timeout);
             if (customElements.get('twisty-player')) resolve();
@@ -120,43 +120,12 @@ const remotePersonHistory = new Map();
 const remoteHistoryInflight = new Map();
 let remoteHistoryRequest = 0;
 
-function normalizeRemotePersonHistory(personData) {
-    if (!personData || !personData.results || typeof personData.results !== 'object') return null;
-    const history = {};
-    for (const [competitionId, events] of Object.entries(personData.results)) {
-        if (!events || typeof events !== 'object') continue;
-        const competition = chineseCompsById.get(competitionId);
-        const year = competitionId.match(/(?:19|20)\d{2}$/)?.[0] || '';
-        for (const [eventId, rounds] of Object.entries(events)) {
-            if (!Array.isArray(rounds)) continue;
-            for (const round of rounds) {
-                const solves = Array.isArray(round.solves?.[0])
-                    ? round.solves[0]
-                    : Array.isArray(round.solves) && typeof round.solves[0] === 'string'
-                        ? round.solves[0].trim().split(/\s+/)
-                        : (Array.isArray(round.solves) ? round.solves : []);
-                (history[eventId] ||= []).push({
-                    date: competition?.startDate || year,
-                    comp: competition?.name || competitionId,
-                    round: round.round || '',
-                    pos: round.position,
-                    single: Number(round.best) || 0,
-                    average: Number(round.average) || 0,
-                    ...Object.fromEntries(Array.from({ length: 5 }, (_, i) => [`v${i + 1}`, Number(solves[i]) || 0]))
-                });
-            }
-        }
-    }
-    for (const rounds of Object.values(history)) rounds.sort((a, b) => a.date.localeCompare(b.date));
-    return Object.keys(history).length ? history : null;
-}
-
 async function fetchRemotePersonHistory(wcaId) {
     if (remoteHistoryInflight.has(wcaId)) return remoteHistoryInflight.get(wcaId);
     const url = `https://raw.githubusercontent.com/robiningelbrecht/wca-rest-api/refs/heads/v1/persons/${encodeURIComponent(wcaId)}.json`;
     const request = fetch(url).then(async response => {
         if (!response.ok) throw new Error(`历史成绩请求失败：HTTP ${response.status}`);
-        return normalizeRemotePersonHistory(await response.json());
+        return readProfileData(response, chineseCompsById);
     }).finally(() => remoteHistoryInflight.delete(wcaId));
     remoteHistoryInflight.set(wcaId, request);
     return request;
@@ -176,6 +145,39 @@ function ensureChineseCompetitions() {
     });
     return chineseCompetitionsPromise;
 }
+
+// Refresh only views already built. A first visit still uses the normal loader.
+let newsRefreshTimer;
+window.addEventListener('nb-public-update', ({detail:{name,data}}) => {
+    if (name === 'wca_data.json') {
+        allCubersData = data;
+        if (document.getElementById('table-body').childElementCount) updateRanking(false);
+        renderHomeRecords();
+    } else if (name === 'history_data.json') {
+        allHistoryData = data;
+        historyDataPromise = Promise.resolve(data);
+    } else if (name === 'competitions_zh.json') {
+        chineseCompsById = new Map(data.map(c => [c.id,c]));
+        chineseCompsByName = new Map(data.map(c => [c.name,c]));
+        const year = document.getElementById('comps-year'), selected = year.value;
+        year.options.length = 1;
+        const years = [...new Set(data.map(c => c.startDate.slice(0,4)))].sort().reverse();
+        years.forEach(y => year.add(new Option(y,y)));
+        if (years.includes(selected)) year.value = selected;
+        void fetchCompetitions();
+    }
+    if (document.getElementById('records-tbody').childElementCount &&
+        (name !== 'history_data.json' || recordsMode !== 'current')) generateRecords(false);
+    clearTimeout(newsRefreshTimer);
+    newsRefreshTimer = setTimeout(() => {
+        if (!isDataReady || !isHistoryDataReady || !newsTimelinePromise) return;
+        buildNewsTimeline();
+        if (document.querySelector('#all-news-list .news-card-item')) {
+            window.currentNewsPage = Math.min(window.currentNewsPage, Math.max(1,Math.ceil(window.allNewsData.length/window.NEWS_PER_PAGE)));
+            renderNewsPage();
+        }
+    }, 120);
+});
 
 function getChineseCompetitionName(name, id) {
     const entry = (id && chineseCompsById.get(id)) || chineseCompsById.get(name) || chineseCompsByName.get(name);
@@ -521,7 +523,8 @@ document.addEventListener("DOMContentLoaded", () => {
         }
     });
 
-    initData();
+    void finishStartup();
+    void initData();
 });
 
 function formatName(rawName) {
@@ -533,6 +536,7 @@ function formatName(rawName) {
 
 let cfopDataPromise = null;
 let collDataPromise = null;
+let zbllDataPromise = null;
 let formulaViewerPromise = null;
 function preloadCfopData() {
     if (window.CFOP_ALGORITHMS) return Promise.resolve(window.CFOP_ALGORITHMS);
@@ -560,6 +564,12 @@ function preloadCollData() {
         document.body.appendChild(script);
     }).catch(error => { collDataPromise = null; throw error; });
     return collDataPromise;
+}
+function preloadZbllData() {
+    zbllDataPromise ??= loadOptionalScript('formulas/zbll_data.js?v=2.2.0', () => !!window.ZBLL_ALGORITHMS)
+        .then(() => window.ZBLL_ALGORITHMS)
+        .catch(error => { zbllDataPromise = null; throw error; });
+    return zbllDataPromise;
 }
 function preloadFormulaViewer() {
     if (window.FormulaViewer) return Promise.resolve(window.FormulaViewer);
@@ -591,22 +601,30 @@ const collCategoryTitles = {
     coll_pi: 'Pi Case', coll_sune: 'Sune Case', coll_antisune: 'Anti-Sune Case',
     coll_l: 'L Case', coll_t: 'T Case', coll_u: 'U Case', coll_h: 'H Case'
 };
+const zbllCategoryTitles = {
+    zbll_t: 'T Case', zbll_u: 'U Case', zbll_l: 'L Case', zbll_h: 'H Case',
+    zbll_pi: 'Pi Case', zbll_sune: 'Sune Case', zbll_antisune: 'Anti-Sune Case'
+};
+const isZbllCategory = type => Object.hasOwn(zbllCategoryTitles, type);
 const isCollCategory = type => Object.hasOwn(collCategoryTitles, type);
 function formatFormulaCaseName(type, name) {
-    const label = isCollCategory(type) ? collCategoryTitles[type].replace(/ Case$/, '') : type.toUpperCase();
+    const label = (zbllCategoryTitles[type] || collCategoryTitles[type])?.replace(/ Case$/, '') ?? type.toUpperCase();
     return `${label} ${name}`;
 }
-const formulaDiagramType = type => isCollCategory(type) ? 'coll' : type;
+const formulaDiagramType = type => isCollCategory(type) || isZbllCategory(type) ? 'coll' : type;
 const formulaDiagramCache = new Map();
 function formulaCaseDiagram(type, item) {
     const key = type + ':' + item.alg;
     if (!formulaDiagramCache.has(key)) formulaDiagramCache.set(key, window.FormulaViewer.diagram(item.alg, formulaDiagramType(type)));
     return formulaDiagramCache.get(key);
 }
-const formulaDataFor = type => isCollCategory(type) ? preloadCollData() : preloadCfopData();
+function formulaDataFor(type) {
+    if (isZbllCategory(type)) return preloadZbllData();
+    return isCollCategory(type) ? preloadCollData() : preloadCfopData();
+}
 
 async function openFormulaCategory(type) {
-    const titles = { cross: 'Cross', f2l: 'F2L', oll: 'OLL', pll: 'PLL', ...collCategoryTitles };
+    const titles = { cross: 'Cross', f2l: 'F2L', oll: 'OLL', pll: 'PLL', ...collCategoryTitles, ...zbllCategoryTitles };
     if (!titles[type]) return;
     const request = ++formulaCategoryRequest;
     resumeFormulaCategory = null;
@@ -765,7 +783,14 @@ async function openFormulaCase(type, name) {
             document.getElementById('formula-detail-image').innerHTML = viewer.diagram(algorithm, formulaDiagramType(type));
             formulaDetailCube?.play(algorithm, speeds[speedIndex]);
         };
-        variants.appendChild(window.FormulaFavorites ? FormulaFavorites.variant(row, type, name, index) : row);
+        if (window.FormulaFavorites) {
+            variants.appendChild(FormulaFavorites.variant(row, type, name, index));
+        } else {
+            const shell = document.createElement('div');
+            shell.className = 'formula-variant-shell';
+            shell.appendChild(row);
+            variants.appendChild(shell);
+        }
     });
     navigateTo('formula-detail-page', true);
     const cubeContainer = document.getElementById('formula-detail-cube');
@@ -799,7 +824,10 @@ const tableScrollContainer = body => body.closest('.table-responsive, .competiti
 function navigateTo(pageId, isForward = false) {
     if (pageId !== 'monthly-timer-page' && requestMonthlyExit(() => navigateTo(pageId, isForward))) return;
     const currentPage = document.querySelector('.page-container.active');
-    if (isForward && currentPage) {
+    const mobileNavigation = window.MobileNavigation;
+    if (mobileNavigation?.transitionPracticeDock(pageId, () => navigateTo(pageId, isForward))) return;
+    const replacingSectionPage = mobileNavigation?.replacesPage(currentPage?.id, pageId);
+    if (!replacingSectionPage && currentPage && (isForward || mobileNavigation?.preservesParent(currentPage.id, pageId))) {
         const entry = { id: currentPage.id, scrollY: window.scrollY };
         const returningToList = currentPage.id === 'comps-page'
             ? pageId === 'competition-detail-page'
@@ -814,7 +842,7 @@ function navigateTo(pageId, isForward = false) {
             }
         }
         historyStack.push(entry);
-    } else if (!isForward) {
+    } else if (!replacingSectionPage && !isForward) {
         historyStack = [];
     }
 
@@ -840,6 +868,7 @@ function goBack() {
 
     if (document.querySelector('#challenge-page.active') && chalState === 'RUNNING') return;
 
+    if (window.MobileNavigation?.transitionPracticeDock(historyStack.at(-1)?.id || 'home-page', goBack)) return;
     if (inlinePkState !== 0) cancelInlinePK();
 
     if (historyStack.length > 0) {
@@ -898,8 +927,6 @@ function showTableStatus(body, message = '载入中...', loading = true) {
 
 function renderTableAfterEntry(page, tbodyId, render, { completeWhenHidden = false } = {}) {
     const loadingRow = showTableStatus(document.getElementById(tbodyId));
-    const animation = page.getAnimations().find(item => item.animationName === 'glassPageEnter');
-    const entry = animation?.finished ?? Promise.resolve();
     enteringTables.set(page.id, loadingRow);
     const finish = () => {
         if (enteringTables.get(page.id) !== loadingRow) return false;
@@ -908,23 +935,25 @@ function renderTableAfterEntry(page, tbodyId, render, { completeWhenHidden = fal
         render();
         return true;
     };
-    if (!animation) return entry.then(finish);
-    return entry.then(
-        () => new Promise(resolve => {
-            // Give the final animation frame time to paint before mounting the rows.
-            requestAnimationFrame(() => requestAnimationFrame(() => resolve(finish())));
-        }),
-        finish
-    );
+    if (document.hidden || completeWhenHidden) return Promise.resolve().then(finish);
+    // Paint the selected navigation item and page shell before building the table.
+    return new Promise(resolve => requestAnimationFrame(() => {
+        requestAnimationFrame(() => resolve(finish()));
+    }));
 }
 
 function showPage(pageId, restoreTable = false) {
     if (pageId !== 'monthly-timer-page' && requestMonthlyExit(() => showPage(pageId, restoreTable))) return;
-    if (pageId !== 'timer-page') closeTimerEventPopup(undefined, true);
-
-    if (pageId !== 'timer-page') document.getElementById('timer-group-stats-popup').style.display = 'none';
     const previousPage = document.querySelector('.page-container.active');
     const enteringPage = previousPage?.id !== pageId;
+    if (enteringPage && previousPage?.id === 'person-page') previousPage.querySelector('.chat-profile-loading')?.remove();
+    if (enteringPage && previousPage?.id === 'monthly-timer-page') timerDiagramJobs.get('monthly-scramble-display')?.controller.abort();
+    if (enteringPage && previousPage?.id === 'timer-page') {
+        closeTimerEventPopup(undefined, true);
+        document.getElementById('timer-group-stats-popup').style.display = 'none';
+        window.TimerMusic?.stop();
+        timerDiagramJobs.get('timer-scramble-display')?.controller.abort();
+    }
     if (enteringPage && previousPage?.id === 'comps-page' && pageId !== 'competition-detail-page') ++competitionListSequence;
     if (previousPage?.classList.contains('discovery-page') && previousPage.id !== pageId) window.Discovery?.leave();
     if (previousPage && previousPage.id !== pageId && (inlinePkState || pendingPkPlayerB)) cancelInlinePK();
@@ -942,22 +971,35 @@ function showPage(pageId, restoreTable = false) {
         competitionCountdownTimer = null;
         competitionAvailabilityTimer = null;
     }
-    if (pageId !== 'timer-page' && typeof resetInspection === 'function') resetInspection();
+    if (enteringPage && previousPage?.id === 'timer-page') resetInspection();
     const page = document.getElementById(pageId);
     const tableBodyId = tablePageBodies[pageId];
     if (tableBodyId) {
+        page.classList.add('nav-warm');
         page.classList.toggle('table-view-restored', restoreTable);
         if (restoreTable) document.getElementById(tableBodyId).classList.remove('ranking-transition-in');
     }
     const hasDeferredTable = Boolean(tableBodyId);
+    const firstRow = tableBodyId && document.getElementById(tableBodyId).firstElementChild;
+    // Reuse live rows, including their listeners and current filter selection.
+    const reuseRows = enteringPage && !restoreTable && firstRow && !firstRow.classList.contains('table-status-row');
+    if (reuseRows) firstRow.parentNode.classList.remove('ranking-transition-in');
     if (enteringPage || !hasDeferredTable) {
         document.querySelectorAll('.page-container.active').forEach(activePage => activePage.classList.remove('active'));
-        void page.offsetWidth;
         page.classList.add('active');
+        window.MobileNavigation?.pageChanged(pageId);
     }
     if (pageId === 'formula-category-page') resumeFormulaCategory?.();
     if (enteringPage && pageId === 'monthly-page' && previousPage?.id === 'monthly-ranking-page') {
         void renderMonthlyList();
+    }
+    if (reuseRows) {
+        if (pageId === 'comps-page' && competitionNeedsRefresh) {
+            requestAnimationFrame(() => setTimeout(() => {
+                if (competitionNeedsRefresh && page.classList.contains('active')) renderCompsPage(true);
+            }, 0));
+        }
+        return;
     }
     if (enteringPage && tableBodyId && pageId !== 'comps-page' && !restoreTable) {
         const render = pageId === 'ranking-page' ? updateRanking : generateRecords;
@@ -975,7 +1017,7 @@ function showPage(pageId, restoreTable = false) {
     if (pageId === 'challenge-page' && previousPage?.id !== pageId && chalCategory === 'smart') ChallengeSmart.enter();
     if (pageId === 'cube-explorer-page') window.CubeExplorer?.enter();
     if (page.classList.contains('discovery-page')) window.Discovery?.enter(pageId);
-    if(pageId==='person-page'&&typeof restorePublicProfile==='function')restorePublicProfile();
+    if(pageId==='person-page'&&!page.querySelector('.chat-profile-loading')&&typeof restorePublicProfile==='function')restorePublicProfile();
     if (pageId === 'competition-detail-page' && (activeCompetitionWcaData || activeCompetitionWcif)) startCompetitionCountdown();
     if (pageId === 'competition-detail-page' && activeCompetitionDetail) startCompetitionAvailabilityRefresh(activeCompetitionDetail);
 }
@@ -1070,9 +1112,7 @@ async function executeInlinePK() {
     let pB_id = pendingPkPlayerB.id;
     cancelInlinePK();
 
-    document.getElementById('global-loading').style.display = 'flex';
-    const players = await Promise.all([resolvePlayerAsync(pA_id, '选手A'), resolvePlayerAsync(pB_id, '选手B')]);
-    document.getElementById('global-loading').style.display = 'none';
+    const players = await withPlayerLoading(() => Promise.all([resolvePlayerAsync(pA_id, '选手A'), resolvePlayerAsync(pB_id, '选手B')]));
 
     if(players[0] && players[1]) {
         addPkHistory(players[0], players[1]);
@@ -1166,16 +1206,14 @@ function renderSearchHistory() {
 function openSearchPage() {
     document.getElementById('search-input').value = '';
     navigateTo('search-page');
-    void loadPlayerDirectory();
+    if (!directoryReady) void loadPlayerDirectory();
 }
 
 async function performSearch() {
     const val = document.getElementById('search-input').value.trim();
     if (!val) return alert('请输入想要查询的选手姓名或 WCA ID！');
 
-    document.getElementById('global-loading').style.display = 'flex';
-    const player = await resolvePlayerAsync(val, '成绩查询');
-    document.getElementById('global-loading').style.display = 'none';
+    const player = await withPlayerLoading(() => resolvePlayerAsync(val, '成绩查询'));
 
     if (player) {
         addSearchHistory(player);
@@ -1185,10 +1223,7 @@ async function performSearch() {
 
 // 修复：点击名字跳转个人主页的函数
 async function showPerson(wcaId) {
-    document.getElementById('global-loading').style.display = 'flex';
-    // 利用已有的 resolvePlayerAsync 函数获取数据
-    const player = await resolvePlayerAsync(wcaId, '个人主页');
-    document.getElementById('global-loading').style.display = 'none';
+    const player = await withPlayerLoading(() => resolvePlayerAsync(wcaId, '个人主页'));
 
     if (player) {
         // 可选：将点击查看的选手也加入搜索历史记录
@@ -1201,7 +1236,7 @@ async function fetchWcaPerson(path) {
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), 18000);
     try {
-        const response = await fetch(`https://www.worldcubeassociation.org/api/v0/persons${path}`, {signal: controller.signal});
+        const response = await fetch(`https://www.worldcubeassociation.org/api/v0/persons${path}`, {signal: controller.signal, cache: 'no-store'});
         if (response.status === 404) return null;
         if (!response.ok) throw new Error(`WCA HTTP ${response.status}`);
         return await response.json();
@@ -1210,8 +1245,17 @@ async function fetchWcaPerson(path) {
     }
 }
 
+async function loadCurrentWcaPlayer(id, fallback) {
+    try {
+        return await fetchWcaPerson('/' + encodeURIComponent(id)) || fallback || null;
+    } catch (error) {
+        if (fallback) return fallback;
+        throw error;
+    }
+}
+
 function showWcaLookupMessage(message) {
-    document.getElementById('global-loading').style.display = 'none';
+
     hidePkLookupLoading();
     alert(message);
 }
@@ -1223,16 +1267,16 @@ async function resolvePlayerAsync(input, sideLabel) {
     }
 
     let exact = allCubersData.find(c => c && c.person && c.person.wca_id.toUpperCase() === input.toUpperCase());
-    if (exact) return exact;
+    if (exact) return loadCurrentWcaPlayer(exact.person.wca_id, exact);
 
     let matches = allCubersData.filter(c => c && c.person &&
         (c.person.name.toLowerCase().includes(input.toLowerCase()) ||
          c.person.wca_id.toUpperCase().includes(input.toUpperCase()))
     );
 
-    if (matches.length === 1) return matches[0];
+    if (matches.length === 1) return loadCurrentWcaPlayer(matches[0].person.wca_id, matches[0]);
     if (matches.length > 1) {
-        document.getElementById('global-loading').style.display = 'none';
+
         return await showSelectionModal(matches, sideLabel);
     }
 
@@ -1277,6 +1321,15 @@ async function resolvePlayerAsync(input, sideLabel) {
     return null;
 }
 
+async function withPlayerLoading(lookup) {
+    try {
+        await showPkLookupLoading();
+        return await lookup();
+    } finally {
+        hidePkLookupLoading();
+    }
+}
+
 function showPkLookupLoading() {
     document.getElementById('pk-lookup-loading').hidden = false;
     if (document.hidden) return Promise.resolve();
@@ -1302,7 +1355,7 @@ function showSelectionModal(matches, sideLabel, selectOnly = false) {
             previousFocus?.focus({ preventScroll: true });
         };
         hidePkLookupLoading();
-        document.getElementById('global-loading').style.display = 'none';
+
         document.getElementById('pk-modal-side').innerText = sideLabel;
         const list = document.getElementById('pk-modal-list');
         list.innerHTML = '';
@@ -1313,10 +1366,10 @@ function showSelectionModal(matches, sideLabel, selectOnly = false) {
             btn.innerText = `${formatName(m.person.name)}（${m.person.wca_id}）`;
             btn.onclick = async () => {
                 close();
-                if (!selectOnly && !m.personal_records) {
+                if (!selectOnly) {
                     try {
                         await showPkLookupLoading();
-                        const player = await fetchWcaPerson('/' + encodeURIComponent(m.person.wca_id));
+                        const player = await loadCurrentWcaPlayer(m.person.wca_id, m.personal_records ? m : null);
                         if (!player) showWcaLookupMessage(`在 WCA 官方数据库中未找到 ID 为 [${m.person.wca_id}] 的选手！`);
                         resolve(player);
                     } catch (error) {
@@ -2150,6 +2203,15 @@ function setRecordHistoryType(type) {
     generateRecords();
 }
 
+const ningboOverallAverage = {
+    rankSum: 5402,
+    nationalRank: 66,
+    continentalRank: 300,
+    worldRank: 1515,
+    competition: '2026WCA丽水魔方公开赛',
+    date: '2026-12-06'
+};
+
 function generateRecords(animateRows = true) {
     if (enteringTables.has('records-page')) return;
     const tbody = document.getElementById('records-tbody');
@@ -2268,13 +2330,13 @@ function generateCurrentRecords(tbody) {
         <td class="clickable-name-cell">
             <span class="clickable-name" onclick="showPerson('2024GUOC01')">郭畅（Chang Guo）</span>
         </td>
-        <td class="highlight-score">5266</td>
-        <td><span class="rank-top100">NR 68</span></td>
-        <td>AsR 295</td>
-        <td>WR 1524</td>
+        <td class="highlight-score">${ningboOverallAverage.rankSum}</td>
+        <td><span class="rank-top100">NR ${ningboOverallAverage.nationalRank}</span></td>
+        <td>AsR ${ningboOverallAverage.continentalRank}</td>
+        <td>WR ${ningboOverallAverage.worldRank}</td>
         <td class="result-competition">
-            <div style="font-size: 13px; font-weight: bold; color: var(--text-main); white-space: nowrap;">${getChineseCompetitionName('Hefei August Open 2026')}</div>
-            <div style="font-size: 12px; color: var(--text-muted); margin-top: 3px; white-space: nowrap;">2026-08-15</div>
+            <div style="font-size: 13px; font-weight: bold; color: var(--text-main); white-space: nowrap;">${ningboOverallAverage.competition}</div>
+            <div style="font-size: 12px; color: var(--text-muted); margin-top: 3px; white-space: nowrap;">${ningboOverallAverage.date}</div>
         </td>
     `;
     tbody.appendChild(customTrAvg);
@@ -2371,18 +2433,30 @@ let recordsMode = 'current'; // 当前模式
 let recordsHistoryType = 'single'; // 单次/平均
 let recordsHistoryEvent = '333'; // 默认三阶
 
+async function finishStartup() {
+    const loader = document.getElementById('global-loading');
+    if (!loader) return;
+    // Use the running tiles' timeline so loading never restarts the mosaic.
+    const tiles = loader.querySelectorAll('.startup-mosaic i');
+    const animations = Array.from(tiles, tile => tile.getAnimations?.()[0]).filter(Boolean);
+    try {
+        if (animations.length) {
+            await Promise.allSettled(animations.map(tile => tile.finished));
+        }
+    } finally {
+        loader.style.display = 'none';
+        document.documentElement.classList.remove('site-starting');
+    }
+}
+
 async function initData() {
     // 核心修复：必须在决定路由前，优先读取本地排版设置
     loadTimerData();
 
-    const loader = document.getElementById('global-loading');
     try {
-        await finishStartupAnimationCycle();
-        if(loader)loader.style.display='none';
         if(!document.querySelector('.page-container.active'))goHome();
         await ensureLocalPlayers();
         isDataReady = true;
-        if (loader) loader.style.display = 'none';
         // Diagram resources load on entering the timer.
 
         // 👇 核心新增：初始化纪录页面的项目图标 👇
@@ -2610,6 +2684,7 @@ function prepareInspectionCue(){
  }
 }
 function unlockInspectionCue(event){
+ if(event?.target?.closest?.('#avg-details-popup'))return;
  prepareInspectionCue();if(!event.isTrusted||!uiSettings.inspectionVoice)return;
  for(const player of inspectionCuePlayers.values())if(!player.dataset.unlocked&&!inspectionCueSources.has(player)){
  player.dataset.unlocked='pending';player.muted=true;
@@ -2622,6 +2697,7 @@ document.addEventListener('keydown',unlockInspectionCue,{capture:true});
 let inspectionUtterance=null;
 function inspectionSystemVoice(){return window.speechSynthesis?.getVoices().find(voice=>voice.lang.toLowerCase().startsWith('en'))||null;}
 function prepareInspectionVoice(event){
+ if(event?.target?.closest?.('#avg-details-popup'))return;
  if(!uiSettings.inspectionVoice||!window.speechSynthesis||!window.SpeechSynthesisUtterance)return;
  const synth=window.speechSynthesis;synth.getVoices();if(synth.paused)synth.resume();
  if(event?.isTrusted&&event.pointerType==='touch'&&!synth.speaking){const warmup=new SpeechSynthesisUtterance('');warmup.lang='en-US';warmup.voice=inspectionSystemVoice();synth.speak(warmup);}
@@ -3551,6 +3627,8 @@ function closeTimerTrendModal() {
 }
 
 function switchSidebarTab(tab) {
+    if (tab === 'music' && (timerState !== 'IDLE' ||
+        (currentTimerMode === 'smart' && ['INSPECTION', 'SOLVING'].includes(timerSmartAttempt.phase)))) return false;
     document.querySelectorAll('.sidebar-view').forEach(el => el.classList.remove('active'));
     document.getElementById(`sidebar-view-${tab}`).classList.add('active');
     for (const button of document.querySelectorAll('.desktop-sidebar-btn[aria-pressed]')) {
@@ -3559,6 +3637,8 @@ function switchSidebarTab(tab) {
         button.setAttribute('aria-pressed', String(selected));
     }
     if (tab === 'history') timerHistoryList.refresh();
+    window.TimerMusic?.setActive(tab === 'music');
+    return true;
 }
 
 let timerStatRefreshTask=0;
@@ -4028,7 +4108,7 @@ async function loadEditScramblePreview(record, puzzleEvent, unsupported, preview
             player.setAttribute('control-panel', 'none');
             player.setAttribute('background', 'none');
             player.setAttribute('puzzle', getCubingJsPuzzle(puzzleEvent));
-            player.setAttribute('visualization', puzzleEvent === 'fto' ? 'auto' : '2D');
+            player.setAttribute('visualization', '2D');
             const scramble = puzzleEvent === 'fto' ? getFtoDiagramScramble(record.scramble || '', record.ftoOrientation) : record.scramble;
             player.setAttribute('alg', String(scramble || '').replace(/<br\s*\/?>/gi, ' '));
             player.setAttribute('aria-hidden', 'true');
@@ -4036,30 +4116,20 @@ async function loadEditScramblePreview(record, puzzleEvent, unsupported, preview
             player.timestamp = 'end';
             preview.appendChild(player);
             const model = player.experimentalModel;
-            if (puzzleEvent === 'fto') await orientFtoDiagram(player, model, record.ftoOrientation);
             checkCurrent();
             const parsed = await model.puzzleAlg.get();
             if (parsed.issues.errors.length) throw new Error('打乱内容无法绘图');
             const position = await model.legacyPosition.get();
             checkCurrent();
-            if (puzzleEvent === 'fto') {
-                const puzzle = await player.experimentalCurrentThreeJSPuzzleObject();
-                checkCurrent();
-                puzzle.onPositionChange(position);
-                task.vantages = Array.from(await player.experimentalCurrentVantages());
-                if (!task.vantages.length) throw new Error('预览视角尚未创建');
-                await Promise.all(task.vantages.map(vantage => vantage.render()));
-            } else {
-                // These are the same SVG-construction and position promises
-                // used by cubing.js's 2D renderer, not a guessed paint delay.
-                const scene = await waitForEditPreviewValue(task, player.contentWrapper, () => player.contentWrapper.querySelector('twisty-2d-scene-wrapper'));
-                task.scene = scene;
-                const wrapper = await waitForEditPreviewValue(task, scene.contentWrapper, () => scene.currentTwisty2DPuzzleWrapper());
-                const puzzle = await wrapper.twisty2DPuzzle();
-                checkCurrent();
-                task.puzzle = puzzle;
-                puzzle.svgWrapper.draw(position.pattern);
-            }
+            // These are the same SVG-construction and position promises
+            // used by cubing.js's 2D renderer, not a guessed paint delay.
+            const scene = await waitForEditPreviewValue(task, player.contentWrapper, () => player.contentWrapper.querySelector('twisty-2d-scene-wrapper'));
+            task.scene = scene;
+            const wrapper = await waitForEditPreviewValue(task, scene.contentWrapper, () => scene.currentTwisty2DPuzzleWrapper());
+            const puzzle = await wrapper.twisty2DPuzzle();
+            checkCurrent();
+            task.puzzle = puzzle;
+            puzzle.svgWrapper.draw(position.pattern);
             checkCurrent();
             player.removeAttribute('aria-hidden');
             preview.dataset.state = 'ready';
@@ -4117,11 +4187,18 @@ function openEditPopup(index) {
     document.getElementById('edit-score-popup').style.display = 'flex';
 }
 
+// Saved attempts can contain HTML breaks, real newlines or a single flat string.
+function timerScrambleLines(value, event) {
+    const moves = String(value || '').replace(/<br\s*\/?\s*>/gi, ' ').replace(/\s+/g, ' ').trim();
+    if (event !== 'minx' && event !== 'smart-minx') return moves;
+    return moves.replace(/(^| )(U['’′]?)(?: +|(?=[RD][+-]{2}))/g, '$1$2\n');
+}
+
 function renderTimerSingleScore(record, historyKey, number) {
     renderTimerScoreHeading('edit-index', historyKey, record, `# ${number}`);
     document.getElementById('edit-time').textContent = record.displayTime;
     document.getElementById('edit-timestamp').textContent = timerRecordDateLabel(record);
-    document.getElementById('edit-scramble').textContent = String(record.scramble || '').replace(/<br\s*\/?>/gi, '\n');
+    document.getElementById('edit-scramble').textContent = timerScrambleLines(record.scramble, historyKey);
     const puzzleEvent = getFtoPracticeProject(historyKey)?.id || historyKey.replace(/^smart-/, '');
     void loadEditScramblePreview(record, puzzleEvent, timerOtherEvents.some(event => event.id === puzzleEvent));
 }
@@ -4218,6 +4295,7 @@ function openAvgPopup(index, count, typeLabel, avgValue) {
     let copyTitle = `${rangeStr}  ${avgTypeDesc} ${typeLabel} = ${avgValue}`;
 
     currentAvgData = {
+        historyKey,
         range: rangeStr,
         title: `${typeLabel} = ${avgValue}`,
         copyTitle: copyTitle,
@@ -4282,7 +4360,7 @@ function openAvgDetails() {
             <div class="avg-detail-scramble"></div>
         `;
         item.querySelector('.avg-detail-date').textContent = timerRecordDateLabel(s);
-        item.querySelector('.avg-detail-scramble').textContent = (s.scramble || '').replace(/<br\s*\/?>/gi, '\n');
+        item.querySelector('.avg-detail-scramble').textContent = timerScrambleLines(s.scramble, currentAvgData.historyKey);
         items.appendChild(item);
     });
 
@@ -4380,19 +4458,22 @@ function switchTimerTab(tabName) {
 
     if (!matchMedia('(max-width:768px), (pointer:coarse) and (max-width:1400px)').matches) return;
 
-    if (tabName !== 'main' && tabName !== 'list' && tabName !== 'settings') return;
+    if (!['main', 'list', 'settings', 'music'].includes(tabName)) return;
+    if (tabName === 'music' && !switchSidebarTab('music')) return;
 
     const showMain = tabName === 'main';
     document.getElementById('timer-tab-main').classList.toggle('active-tab', showMain);
     // History and settings share one toolbar. Keep the panel active when only its content changes.
     document.getElementById('timer-tab-list').classList.toggle('active-tab', !showMain);
-    for (const tab of ['main', 'list', 'settings']) {
+    for (const tab of ['main', 'list', 'settings', 'music']) {
         const button = document.getElementById('btn-tab-' + tab);
         const selected = tab === tabName;
         button.classList.toggle('active', selected);
         button.setAttribute('aria-pressed', String(selected));
     }
-    if (!showMain) switchSidebarTab(tabName === 'list' ? 'history' : 'settings');
+    if (tabName === 'list') switchSidebarTab('history');
+    else if (tabName === 'settings') switchSidebarTab('settings');
+    else if (showMain) window.TimerMusic?.setActive(false);
 }
 
 // ================= 计时器项目选择悬浮窗逻辑 =================
@@ -4448,7 +4529,7 @@ function getTimerAttemptScramble(){return getTimerRelayEvents(currentTimerEvent)
 let timerTempEvent = '333';
 
 function initTimer() {
-    ensureTwistyPlayer().catch(error => console.warn(error));
+    ensureTwistyPlayer().catch(error => console.warn('打乱图组件加载失败', error));
     loadTimerData();
     if (typeof syncCachedMonthlyTimerHistory === 'function') syncCachedMonthlyTimerHistory();
     restoreTimerProject();
@@ -4707,7 +4788,7 @@ function getSquare1Scramble() {
 let timerScrambleReady = false, challengeScrambleReady = false, monthlyScrambleReady = false;
 let currentMonthlyScramble = "";
 let timerScrambleRequest = 0, challengeScrambleRequest = 0, monthlyScrambleRequest = 0;
-function getScrambleByEvent(ev, legacyFto = false) { return nbScrambleEngine.getScramble(ev, legacyFto); }
+function getScrambleByEvent(ev) { return nbScrambleEngine.getScramble(ev); }
 
 // =========================================
 // 官方打乱图组件事件映射与动态缩放补偿字典
@@ -4861,7 +4942,7 @@ function renderTimerScramble(scramble,displayEvent){
         moves.textContent = scramble;
         text.replaceChildren(label, moves);
     } else {
-        text.innerHTML = scramble;
+        text.innerHTML = displayEvent === 'minx' ? timerScrambleLines(scramble, displayEvent).replaceAll('\n', '<br>') : scramble;
     }
     document.getElementById('timer-page').classList.toggle('long-scramble',
         ['555', '666', '777', 'minx'].includes(currentTimerEvent) || scramble.replace(/<[^>]*>/g, '').length > 260);
@@ -4869,7 +4950,7 @@ function renderTimerScramble(scramble,displayEvent){
     // 同步更新右下角打乱图
     const displayEl = document.getElementById('timer-scramble-display');
     const unsupported=timerOtherEvents.some(e=>e.id===currentTimerEvent)&&!getTimerRelayEvents(currentTimerEvent);const panel=document.getElementById('timer-scramble-draw-panel');if(panel)panel.hidden=unsupported;
-    if(displayEl&&!unsupported)void updateTimerDiagram('timer-scramble-display',getFtoDiagramScramble(scramble,orientation),displayEvent,orientation);else timerDiagramJobs.get('timer-scramble-display')?.controller.abort();
+    if(displayEl&&!unsupported)void updateTimerDiagram('timer-scramble-display',getFtoDiagramScramble(scramble,orientation),displayEvent);else timerDiagramJobs.get('timer-scramble-display')?.controller.abort();
 }
 
 const timerDiagramJobs = new Map();
@@ -4884,81 +4965,42 @@ async function waitForTimerDiagramValue(signal, read) {
     }
 }
 
-function fitFtoCanvasFrame(canvas, context) {
-    const drawImage = context.drawImage.bind(context);
-    context.drawImage = (source, ...args) => {
-        const destination = args.length === 8 ? 4 : 0;
-        if (args[destination] === 0 && args[destination + 1] === 0) {
-            args[destination + 2] = canvas.width;
-            args[destination + 3] = canvas.height;
-        }
-        drawImage(source, ...args);
-    };
-}
-
-async function orientFtoDiagram(player, model, orientation) {
-    if (orientation !== 'yellow-blue') return;
-    const { latitude, longitude } = await model.twistySceneModel.orbitCoordinates.get();
-    // Look from the opposite vertex, then roll the image so yellow is on top.
-    player.cameraLatitude = -latitude;
-    player.cameraLongitude = longitude + 180;
-    player.style.transform += ' rotate(180deg)';
-}
-
-async function renderTimerDiagram(id, scramble, event, signal, orientation) {
+async function renderTimerDiagram(id, scramble, event, signal) {
     await ensureTwistyPlayer();
     signal.throwIfAborted();
     const existing = document.getElementById(id);
-    const player = document.createElement('twisty-player');
+    const reuseFto = event === 'fto' && existing.dataset.fto2dReady === 'true';
+    const player = reuseFto ? existing : document.createElement('twisty-player');
     player.id = id;
     player.dataset.diagramPending = '';
-    player.setAttribute('control-panel', 'none');
-    player.setAttribute('background', 'none');
-    player.setAttribute('puzzle', getCubingJsPuzzle(event));
-    player.setAttribute('visualization', event === 'fto' ? 'auto' : '2D');
+    if (!reuseFto) {
+        player.setAttribute('control-panel', 'none');
+        player.setAttribute('background', 'none');
+        player.setAttribute('puzzle', getCubingJsPuzzle(event));
+        player.setAttribute('visualization', '2D');
+        player.style.cssText = existing.style.cssText;
+        player.style.transform = 'scale(' + getScrambleZoom(event) + ')';
+    }
     player.setAttribute('alg', String(scramble).replace(/<br\s*\/?>/gi, ' '));
-    player.style.cssText = existing.style.cssText;
-    player.style.transform = 'scale(' + getScrambleZoom(event) + ')';
     player.timestamp = 'end';
-    existing.replaceWith(player);
+    if (!reuseFto) existing.replaceWith(player);
     const model = await waitForTimerDiagramValue(signal, () => player.experimentalModel);
-    if (event === 'fto') await orientFtoDiagram(player, model, orientation);
     const parsed = await model.puzzleAlg.get();
     signal.throwIfAborted();
     if (parsed.issues.errors.length) throw new Error('打乱内容无法绘图');
     const position = await model.legacyPosition.get();
     signal.throwIfAborted();
-    if (event === 'fto') {
-        const puzzle = await player.experimentalCurrentThreeJSPuzzleObject();
-        signal.throwIfAborted();
-        puzzle.onPositionChange(position);
-        const vantages = await waitForTimerDiagramValue(signal, async () => {
-            const views = Array.from(await player.experimentalCurrentVantages());
-            return views.length ? views : null;
-        });
-        await Promise.all(vantages.map(async vantage => {
-            const { canvas, context } = await vantage.canvasInfo();
-            signal.throwIfAborted();
-            // The pooled FTO renderer can copy a frame at its old pixel ratio after the
-            // browser changes zoom or device emulation. Fit that copy to this canvas.
-            if (context) fitFtoCanvasFrame(canvas, context);
-            if (player.offsetWidth && player.offsetHeight) {
-                await waitForTimerDiagramValue(signal, () => canvas.clientWidth && canvas.clientHeight);
-                await vantage.render();
-            }
-        }));
-    } else {
-        const scene = await waitForTimerDiagramValue(signal, () => player.contentWrapper?.querySelector('twisty-2d-scene-wrapper'));
-        const wrapper = await waitForTimerDiagramValue(signal, () => scene.currentTwisty2DPuzzleWrapper?.());
-        const puzzle = await wrapper.twisty2DPuzzle();
-        signal.throwIfAborted();
-        puzzle.svgWrapper.draw(position.pattern);
-    }
+    const scene = await waitForTimerDiagramValue(signal, () => player.contentWrapper?.querySelector('twisty-2d-scene-wrapper'));
+    const wrapper = await waitForTimerDiagramValue(signal, () => scene.currentTwisty2DPuzzleWrapper?.());
+    const puzzle = await wrapper.twisty2DPuzzle();
+    signal.throwIfAborted();
+    puzzle.svgWrapper.draw(position.pattern);
+    if (event === 'fto') player.dataset.fto2dReady = 'true';
     signal.throwIfAborted();
     return player;
 }
 
-async function updateTimerDiagram(id, scramble, event, orientation) {
+async function updateTimerDiagram(id, scramble, event) {
     timerDiagramJobs.get(id)?.controller.abort();
     const initial = document.getElementById(id);
     if (!initial) return;
@@ -4979,7 +5021,7 @@ async function updateTimerDiagram(id, scramble, event, orientation) {
     const spinner = document.createElement('span');
     spinner.className = 'spinner timer-diagram-spinner';
     status.replaceChildren(spinner);
-    status.onclick = () => void updateTimerDiagram(id, scramble, event, orientation);
+    status.onclick = () => void updateTimerDiagram(id, scramble, event);
 
     for (let attempt = 0; attempt < 2 && !controller.signal.aborted; attempt++) {
         const attemptController = new AbortController();
@@ -4991,9 +5033,9 @@ async function updateTimerDiagram(id, scramble, event, orientation) {
             const interrupted = new Promise((_, reject) => {
                 abort = () => reject(signal.reason);
                 signal.addEventListener('abort', abort, { once: true });
-                timeout = setTimeout(() => attemptController.abort(new Error('打乱图加载超时')), 18000);
+                timeout = setTimeout(() => attemptController.abort(new Error('打乱图加载超时')), 9000);
             });
-            const player = await Promise.race([renderTimerDiagram(id, scramble, event, signal, orientation), interrupted]);
+            const player = await Promise.race([renderTimerDiagram(id, scramble, event, signal), interrupted]);
             signal.throwIfAborted();
             delete player.dataset.diagramPending;
             status.hidden = true;
@@ -5005,6 +5047,7 @@ async function updateTimerDiagram(id, scramble, event, orientation) {
                 status.textContent = '打乱图加载失败，点击重试';
                 status.disabled = false;
                 console.warn('打乱图加载失败', error);
+                return;
             }
         } finally {
             clearTimeout(timeout);
@@ -5024,9 +5067,9 @@ document.addEventListener('keydown', (e) => {
         if (e.key === 'Escape') { e.preventDefault(); closeTimerGroupStats(); }
         return;
     }
-    if (document.getElementById('timer-sort-dialog').open || document.getElementById('timer-music-dialog').open || document.getElementById('avg-details-popup').style.display === 'flex') return;
+    if (document.getElementById('timer-sort-dialog').open || document.getElementById('avg-details-popup').style.display === 'flex') return;
     if (['timer-import-modal', 'timer-export-modal', 'timer-db-result-modal'].some(id => document.getElementById(id)?.style.display === 'flex')) return;
-    if (e.target.closest?.('#timer-history-list, #timer-history-scrollbar, #font-size-slider, #scramble-size-slider, #nb-start-delay, .timer-bottom-bar button, .desktop-sidebar-nav button')) return;
+    if (e.target.closest?.('#timer-history-list, #timer-history-scrollbar, #sidebar-view-music, #font-size-slider, #scramble-size-slider, #nb-start-delay, .timer-bottom-bar button, .desktop-sidebar-nav button')) return;
     if (currentTimerMode === 'smart') return;
     if (!timerScrambleReady && timerState === 'IDLE' && e.code !== 'ArrowRight') return;
 
@@ -5034,7 +5077,7 @@ document.addEventListener('keydown', (e) => {
     const postModal = document.getElementById('post-solve-modal');
     if (postModal && postModal.style.display === 'flex') {
         e.preventDefault();
-        confirmPostSolve(); // 直接调用确定保存成绩
+        if (!e.repeat) confirmPostSolve(); // 长按停表键不能连带确认
         return;
     }
 
@@ -5056,6 +5099,7 @@ document.addEventListener('keydown', (e) => {
     }
 
     if (timerState === 'IDLE') {
+        if (e.code.startsWith('Arrow') && !nbGestureEnabled(e.code.slice(5).toLowerCase())) return;
         if (e.code === 'ArrowRight') {
             e.preventDefault();
             if(e.repeat) return;
@@ -5083,7 +5127,7 @@ document.addEventListener('keydown', (e) => {
             if (e.repeat) return;
             beginNbTimerHold(e);
         }
-    } else if (softwareTiming && timerState === 'RUNNING') {
+    } else if (softwareTiming && timerState === 'RUNNING' && e.code === 'Space' && !e.repeat) {
         e.preventDefault();
         stopTimer(nbTimerInputStamp(e));
     }
@@ -5093,9 +5137,9 @@ document.addEventListener('keyup', (e) => {
     const activePage = document.querySelector('.page-container.active');
     if (!activePage || activePage.id !== 'timer-page') return;
     if (document.getElementById('timer-group-stats-popup').style.display === 'flex') return;
-    if (document.getElementById('timer-sort-dialog').open || document.getElementById('timer-music-dialog').open || document.getElementById('avg-details-popup').style.display === 'flex') return;
+    if (document.getElementById('timer-sort-dialog').open || document.getElementById('avg-details-popup').style.display === 'flex') return;
     if (['timer-import-modal', 'timer-export-modal', 'timer-db-result-modal'].some(id => document.getElementById(id)?.style.display === 'flex')) return;
-    if (e.target.closest?.('#timer-history-list, #timer-history-scrollbar, .timer-bottom-bar button, .desktop-sidebar-nav button')) return;
+    if (e.target.closest?.('#timer-history-list, #timer-history-scrollbar, #sidebar-view-music, .timer-bottom-bar button, .desktop-sidebar-nav button')) return;
     if (currentTimerMode === 'smart' || nbTimerSource() !== 'timer') return;
     if (!timerScrambleReady && timerState === 'IDLE') return;
     if (uiSettings.inspection && timerState === 'IDLE' && pendingInspectionKey === 'Space' && e.code === 'Space') {
@@ -5257,6 +5301,7 @@ document.addEventListener('touchend', (e) => {
 
     const swipeAction = nbSwipeAction;
     nbSwipeAction = null;
+    if (swipeAction && !nbGestureEnabled(swipeAction)) return;
     if (swipeAction === 'right') {
         touchWasIdle = false;
         generateScramble();
@@ -5373,11 +5418,13 @@ function releaseMonthlyHold(event) {
 
 const monthlyTimingSurface = document.getElementById('monthly-timer-main-area');
 monthlyTimingSurface.addEventListener('touchstart', (e) => {
-    if (!monthlyTimingAvailable() || e.target.closest('#monthly-manual-toggle')) return;
+    if (!monthlyTimingAvailable() || e.target.closest('.monthly-timer-actions, .timer-diagram-status')) return;
     if (monthlyTimerState === 'RUNNING') {
         if (e.cancelable) e.preventDefault();
         stopMonthlyTimer();
     } else if (monthlyTimerState === 'IDLE') {
+        const scramble = e.target.closest('#monthly-scramble-text');
+        if (scramble && scramble.scrollHeight > scramble.clientHeight) return;
         monthlyTimerTouchId = e.changedTouches[0].identifier;
         beginMonthlyHold(e);
     }
@@ -5488,30 +5535,41 @@ function updateChallengeScrambleBounds() {
         const after = document.getElementById(`challenge-scramble-${side}-after`);
         const navigation = half.querySelector('.challenge-scramble-navigation');
         const navigationSpace = navigation.offsetHeight ? navigation.offsetHeight + 4 : 0;
-        const gap = 12;
         const fullContent = renderChallengeScramble(challengeScrambleTokens);
         if (before.innerHTML !== fullContent) before.innerHTML = fullContent;
         if (after.innerHTML) after.innerHTML = '';
         if (mobile) {
-            let size = scrambleSize;
-            before.style.fontSize = after.style.fontSize = `${size}px`;
-            const split = before.offsetHeight > timerTop - gap - 16 - navigationSpace;
+            const edge = 12;
+            const gap = 8;
+            const timerBottom = timerTop + timer.offsetHeight;
+            const beforeRoom = timerTop - gap - edge - navigationSpace;
+            const afterRoom = half.clientHeight - edge - gap - timerBottom;
+            function setSize(size) {
+                before.style.fontSize = after.style.fontSize = size + 'px';
+            }
+            setSize(scrambleSize);
+            const split = before.offsetHeight > beforeRoom;
             if (split) {
-                const midpoint = Math.ceil(challengeScrambleTokens.length / 2);
-                before.innerHTML = renderChallengeScramble(challengeScrambleTokens.slice(0, midpoint));
-                after.innerHTML = renderChallengeScramble(challengeScrambleTokens.slice(midpoint));
+                const available = Math.max(1, beforeRoom) + Math.max(1, afterRoom);
+                const cut = Math.max(1, Math.min(challengeScrambleTokens.length - 1,
+                    Math.round(challengeScrambleTokens.length * Math.max(1, beforeRoom) / available)));
+                before.innerHTML = renderChallengeScramble(challengeScrambleTokens.slice(0, cut));
+                after.innerHTML = renderChallengeScramble(challengeScrambleTokens.slice(cut));
+                const fits = () => before.offsetHeight <= beforeRoom && after.offsetHeight <= afterRoom;
+                if (!fits()) {
+                    let low = Math.min(10, scrambleSize);
+                    let high = scrambleSize;
+                    while (high - low > .5) {
+                        const size = (low + high) / 2;
+                        setSize(size);
+                        if (fits()) low = size;
+                        else high = size;
+                    }
+                    setSize(low);
+                }
             }
-            for (let i = 0; i < 20; i++) {
-                before.style.fontSize = after.style.fontSize = `${size}px`;
-                const upperGap = timerTop - 16 - before.offsetHeight;
-                const lowerBottom = timerTop + timer.offsetHeight + upperGap + after.offsetHeight;
-                if (upperGap >= gap + navigationSpace && (!split || lowerBottom <= half.clientHeight - 16)) break;
-                size = Math.max(10, size * .92);
-            }
-            before.style.top = '16px';
-            after.style.top = split
-                ? `${timerTop + timer.offsetHeight + timerTop - 16 - before.offsetHeight}px`
-                : '';
+            before.style.top = edge + 'px';
+            after.style.top = split ? Math.max(timerBottom + gap, half.clientHeight - edge - after.offsetHeight) + 'px' : '';
         } else {
             before.style.fontSize = after.style.fontSize = '';
             before.style.top = side === 'top'
@@ -5544,7 +5602,7 @@ async function generateChallengeScramble() {
     challengeRenderedEvent = event;
     challengeScrambleIsMinx = chalCurrentEvent === 'minx';
     const tokens = challengeScrambleIsMinx
-        ? scramble.split(/<br\s*\/?\s*>/i).map(group => group.trim()).filter(Boolean)
+        ? timerScrambleLines(scramble, 'minx').split('\n')
         : scramble.replace(/<br\s*\/?\s*>/gi, ' ').trim().split(/\s+/);
     challengeScrambleHistory.push(tokens);
     showChallengeScramble(challengeScrambleHistory.length - 1);
@@ -5637,26 +5695,42 @@ function configureChallengeFontPreview(modal, body, confirm) {
     const pageStyle = getComputedStyle(page);
     const pending = {};
     body.innerHTML = challengeFontControls.map(({id, label, min, max}) => {
-        const size = Math.round(getChallengeFontSize(pageStyle, id));
-        const value = `${size} px`;
-        const sliderId = `chal-${id}-size-slider`;
-        return `<label class="chal-font-label" for="${sliderId}">${label}</label>
-            <div class="chal-font-slider">
-                <output for="${sliderId}">${value}</output>
-                <input type="range" id="${sliderId}" min="${min}" max="${max}" step="1" value="${size}" aria-valuetext="${value}">
-            </div>`;
-    }).join('');
+        const value = Math.round(getChallengeFontSize(pageStyle, id));
+        const inputId = 'chal-' + id + '-size-input';
+        return `<div class="chal-font-row">
+            <label for="${inputId}">${label}</label>
+            <div class="ce-stepper">
+                <button type="button" data-step="-1" aria-label="缩小${label}字号">−</button>
+                <input type="number" id="${inputId}" min="${min}" max="${max}" step="1" value="${value}" inputmode="numeric" aria-describedby="chal-font-unit">
+                <button type="button" data-step="1" aria-label="增大${label}字号">+</button>
+            </div>
+        </div>`;
+    }).join('') + '<span id="chal-font-unit" hidden>单位为像素</span>';
     modal.classList.add('challenge-font-preview');
-    for (const {id, key} of challengeFontControls) {
-        const input = document.getElementById(`chal-${id}-size-slider`);
-        input.addEventListener('input', () => {
-            pending[key] = input.valueAsNumber;
-            const value = `${input.value} px`;
-            input.previousElementSibling.textContent = value;
-            input.setAttribute('aria-valuetext', value);
-            page.style.setProperty(`--chal-${id}-preview-size`, `${input.value}px`);
+    for (const {id, key, min, max} of challengeFontControls) {
+        const input = document.getElementById('chal-' + id + '-size-input');
+        const buttons = [...input.parentElement.querySelectorAll('button')];
+        const updateButtons = value => {
+            buttons[0].disabled = value <= min;
+            buttons[1].disabled = value >= max;
+        };
+        const setValue = value => {
+            const size = Math.min(max, Math.max(min, Math.round(value)));
+            input.value = size;
+            pending[key] = size;
+            updateButtons(size);
+            page.style.setProperty('--chal-' + id + '-preview-size', size + 'px');
             updateChallengeScrambleBounds();
-        });
+        };
+        const initial = input.valueAsNumber;
+        updateButtons(initial);
+        for (const button of buttons) {
+            button.onclick = () => setValue((input.valueAsNumber || pending[key] || initial) + Number(button.dataset.step));
+        }
+        input.oninput = () => {
+            if (input.validity.valid && Number.isFinite(input.valueAsNumber)) setValue(input.valueAsNumber);
+        };
+        input.onblur = () => setValue(input.valueAsNumber || pending[key] || initial);
     }
     confirm.onclick = () => {
         Object.assign(uiSettings, pending);
@@ -6272,7 +6346,7 @@ function applyUiSettings() {
     let fontObj = fontOptions.find(f => f.id === uiSettings.font) || fontOptions[0];
     const isSevenSegment = fontObj.id === 'sevenSegment';
     document.documentElement.style.setProperty('--timer-font', isSevenSegment ? fontOptions[0].family : fontObj.family);
-    for (const id of ['timer-display', 'monthly-timer-display']) {
+    for (const id of ['timer-display', 'monthly-timer-display', 'challenge-timer-top', 'challenge-timer-bottom']) {
         const style = document.getElementById(id)?.style;
         if (isSevenSegment) style?.setProperty('--timer-font', fontObj.family);
         else style?.removeProperty('--timer-font');
@@ -6310,7 +6384,7 @@ function applyUiSettings() {
     let avgHex = document.getElementById('color-avg-hex');
     if (avgHex) avgHex.value = uiSettings.colorAvg.toUpperCase();
 
-    const monthPeriod=document.getElementById('modern-month-period');if(monthPeriod)monthPeriod.textContent=getCurrentMonthKey().replace('-', ' / ');
+    for (const monthPeriod of document.querySelectorAll('[data-modern-month-period]')) monthPeriod.textContent=getCurrentMonthKey().replace('-', ' / ');
 
     // --- 👇直接在这里追加：读取并显示用户名和 WCA ID ---
     let userEl = document.getElementById('setting-username');
@@ -7354,19 +7428,27 @@ async function renderMonthlyScramble(attemptIndex, savedScrambles = null) {
         monthlyScrambleReady = true;
         manualButton.disabled = false;
         let textEl = document.getElementById('monthly-scramble-text');
-        if(textEl) textEl.innerHTML = scramble;
+        if (textEl) textEl.innerHTML = currentMonthlyEventTarget === 'minx'
+            ? timerScrambleLines(scramble, 'minx').replaceAll('\n', '<br>') : scramble;
         const monthlyPage = document.getElementById('monthly-timer-page');
         if (monthlyPage) monthlyPage.classList.toggle('long-scramble',
             ['555', '666', '777', 'minx'].includes(currentMonthlyEventTarget) || scramble.replace(/<[^>]*>/g, '').length > 260);
 
         const displayEl = document.getElementById('monthly-scramble-display');
-        if (displayEl) {
+        if (displayEl && currentMonthlyEventTarget === 'fto') {
+            void updateTimerDiagram(displayEl.id, scramble, currentMonthlyEventTarget);
+        } else if (displayEl) {
+            timerDiagramJobs.get(displayEl.id)?.controller.abort();
+            delete displayEl.dataset.diagramPending;
+            delete displayEl.dataset.fto2dReady;
+            const oldStatus = displayEl.parentElement.querySelector('.timer-diagram-status');
+            if (oldStatus) oldStatus.hidden = true;
             let cleanScramble = scramble.replace(/<br>/g, ' ');
 
             // 给官方组件的操作套上异常捕获罩，即使报错也只在后台静默处理
             try {
                 displayEl.setAttribute('puzzle', getCubingJsPuzzle(currentMonthlyEventTarget));
-                displayEl.setAttribute('visualization', currentMonthlyEventTarget === 'fto' ? 'auto' : '2D');
+                displayEl.setAttribute('visualization', '2D');
                 displayEl.setAttribute('alg', cleanScramble);
                 displayEl.style.transition = "transform 0.3s cubic-bezier(0.25, 0.8, 0.25, 1)";
                 displayEl.style.transform = `scale(${getScrambleZoom(currentMonthlyEventTarget)})`;
@@ -7402,7 +7484,7 @@ function startMonthlyTimer(stamp = performance.now()) {
         }
         monthlyAnimFrame = requestAnimationFrame(update);
     }
-    requestAnimationFrame(update);
+    monthlyAnimFrame = requestAnimationFrame(update);
 }
 
 function stopMonthlyTimer() {
@@ -7477,7 +7559,17 @@ function syncMonthlyTimerHistory(eventId, attempts) {
     saveTimerData();
 }
 
+function resumeMonthlyTimer() {
+    const modal = document.getElementById('monthly-penalty-modal');
+    if (modal.style.display !== 'flex' || !monthlyScrambleReady || monthlyHasFinished ||
+        !document.querySelector('#monthly-timer-page.active')) return;
+    modal.style.display = 'none';
+    setMonthlyPenalty('');
+    startMonthlyTimer(performance.now() - currentMonthlyRawMs);
+}
+
 function confirmMonthlyPenalty() {
+    if (document.getElementById('monthly-penalty-modal').style.display !== 'flex') return;
     document.getElementById('monthly-penalty-modal').style.display = 'none';
     finishMonthlyAttempt(currentMonthlyRawMs, currentMonthlyPen);
 }
@@ -7599,11 +7691,11 @@ document.addEventListener('keydown', (e) => {
         closeMonthlyManualInput();
         return;
     }
-    if (!monthlyTimingAvailable() || e.target.closest?.('#monthly-manual-toggle')) return;
+    if (!monthlyTimingAvailable() || e.target.closest?.('.monthly-timer-actions')) return;
     if (monthlyTimerState === 'IDLE' && e.code === 'Space') {
         e.preventDefault();
         if (!e.repeat) beginMonthlyHold(e);
-    } else if (monthlyTimerState === 'RUNNING') {
+    } else if (monthlyTimerState === 'RUNNING' && e.code === 'Space' && !e.repeat) {
         e.preventDefault();
         stopMonthlyTimer();
     }
@@ -7841,7 +7933,7 @@ if (typeof window.hasHomeEngineInit === 'undefined') {
     window.originalInitData = initData;
     initData = async function() {
         const ready = window.originalInitData();
-        void initHomeData();
+        void initHomeData().catch(error => console.warn('首页数据加载失败', error));
         await ready;
     };
 }
@@ -7873,15 +7965,19 @@ async function initHomeData() {
 
     const competitions = ensureChineseCompetitions().then(fetchCompetitions);
     const newsList = document.getElementById('news-list');
+    const recordsList = document.getElementById('mini-records-list');
     const records = ensureLocalPlayers().then(renderHomeRecords).catch(() => {
-        document.getElementById('mini-records-list').textContent = '纪录暂时无法读取，请稍后刷新';
-    });
-    const news = ensureNewsTimeline().catch(error => {
+        recordsList.textContent = '纪录暂时无法读取，请稍后刷新';
+    }).finally(() => recordsList.closest('.records-section').classList.remove('is-loading'));
+    // Give the first home frame priority over processing historical results.
+    const news = new Promise(resolve => {
+        if (window.requestIdleCallback) window.requestIdleCallback(() => resolve(), {timeout: 800});
+        else setTimeout(resolve, 50);
+    }).then(ensureNewsTimeline).catch(error => {
         console.warn('首页资讯加载失败', error);
         newsList.textContent = '资讯暂时无法读取，请稍后刷新';
     });
-    await Promise.all([competitions, records, news]);
-    document.querySelector('#home-page .home-board').hidden = false;
+    await Promise.allSettled([competitions, records, news]);
 }
 
 // ---------------- 1. 赛事引擎 ----------------
@@ -7916,6 +8012,7 @@ async function fetchCompetitions() {
             .sort((a, b) => a.start_date.localeCompare(b.start_date));
         const pastComps = competitions.filter(c => c.end_date < todayStr)
             .sort((a, b) => b.start_date.localeCompare(a.start_date));
+        competitionNeedsRefresh = true;
         window.allCompsData = [...upcomingComps, ...pastComps];
         if (document.getElementById('comps-page').classList.contains('active')) renderCompsPage();
 
@@ -8542,10 +8639,11 @@ function renderPaginationHTML(currentPage, totalItems, itemsPerPage, clickHandle
     return html;
 }
 
-function openCompsPage() {
-    window.currentCompsPage = 1;
-    navigateTo('comps-page', true);
-    renderCompsPage();
+function openCompsPage(isForward = true) {
+    window.currentCompsPage ||= 1;
+    const alreadyOpen = document.getElementById('comps-page').classList.contains('active');
+    navigateTo('comps-page', isForward);
+    if (alreadyOpen) renderCompsPage();
 }
 
 function goToCompsPage(page) {
@@ -8556,7 +8654,7 @@ function goToCompsPage(page) {
 }
 
 const competitionListEvents = new Set(), competitionMetadataRequests = new Map();
-let competitionListSequence = 0;
+let competitionListSequence = 0, competitionNeedsRefresh = false;
 function initCompetitionListFilters() {
     const year = document.getElementById('comps-year');
     if (year.options.length === 1) {
@@ -8598,7 +8696,6 @@ async function loadCompetitionListMetadata(comp){
     })().finally(()=>competitionMetadataRequests.delete(comp.id)));
     return competitionMetadataRequests.get(comp.id);
 }
-let competitionHighlightedId = null;
 function paintCompetitionList(){
     const grid=document.getElementById('all-comps-grid'),data=filteredCompetitionList(),rows=document.createDocumentFragment();
     window.currentCompsPage=Math.min(window.currentCompsPage,Math.max(1,Math.ceil(data.length/window.COMPS_PER_PAGE)));
@@ -8606,13 +8703,6 @@ function paintCompetitionList(){
     for(const comp of data.slice(start,start+window.COMPS_PER_PAGE)){
         const row=document.createElement('tr');
         row.dataset.competitionId = comp.id;
-        row.classList.toggle('competition-row-highlight', comp.id === competitionHighlightedId);
-        row.addEventListener('click', () => {
-            if (!matchMedia('(hover: none)').matches) return;
-            grid.querySelector('.competition-row-highlight')?.classList.remove('competition-row-highlight');
-            competitionHighlightedId = comp.id;
-            row.classList.add('competition-row-highlight');
-        });
         const values=[comp.end_date&&comp.end_date!==comp.start_date?`${comp.start_date} 至 ${comp.end_date}`:comp.start_date,comp.nameZh||getChineseCompetitionName(comp.name,comp.id),comp.province||'—',comp.cityName||comp.city||'—',[comp.venue,comp.venueAddress].filter(Boolean).join(' · ')||(Array.isArray(comp.eventIds)?'地点待公布':'地点暂未读取')];
         values.forEach((value,index)=>{const cell=document.createElement('td');if(index===1){const link=document.createElement('button');link.type='button';link.className='competition-name-link';link.textContent=value;link.onclick=()=>openCompetitionDetail(comp);cell.append(link);}else if(index===0){
             cell.className='competition-list-date';
@@ -8628,7 +8718,8 @@ function paintCompetitionList(){
     const pager=document.querySelector('#comps-page .pagination-controls');pager.classList.add('news-compact-pagination');pager.innerHTML=renderCompactPager(window.currentCompsPage,Math.max(1,Math.ceil(data.length/window.COMPS_PER_PAGE)),'goToCompsPage','openCompsPagePicker');
     return data;
 }
-async function renderCompsPage(){
+let paintedCompetitionData;
+async function renderCompsPage(resume = false){
     if (enteringTables.has('comps-page') || !document.getElementById('comps-page').classList.contains('active')) return;
     if (!window.allCompsData.length) {
         if (competitionListLoadFailed) {
@@ -8638,11 +8729,16 @@ async function renderCompsPage(){
     }
     initCompetitionListFilters();
     const sequence=++competitionListSequence,status=document.getElementById('comps-list-status');
-    const data=paintCompetitionList(),start=(window.currentCompsPage-1)*window.COMPS_PER_PAGE;
+    // Resume metadata requests without recreating unchanged competition rows.
+    const data = resume === true && paintedCompetitionData === window.allCompsData
+        ? filteredCompetitionList() : paintCompetitionList();
+    paintedCompetitionData = window.allCompsData;
+    const start=(window.currentCompsPage-1)*window.COMPS_PER_PAGE;
     const pending=(competitionListEvents.size?filteredCompetitionList(true):data.slice(start,start+window.COMPS_PER_PAGE)).filter(comp=>!Array.isArray(comp.eventIds));
     const showCount = (count, remaining = 0) => {
         status.textContent = `共 ${count} 场比赛${remaining ? ` · 正在补充 ${remaining} 场赛事资料` : ''}`;
     };
+    competitionNeedsRefresh = pending.length > 0;
     showCount(data.length, pending.length);
     if (!pending.length) return;
     let next = 0, finished = 0, failed = 0;
@@ -8659,11 +8755,12 @@ async function renderCompsPage(){
         }
     }));
     if (sequence !== competitionListSequence) return;
+    competitionNeedsRefresh = failed > 0;
     const updated = filteredCompetitionList();
     const rows = document.getElementById('all-comps-grid').rows;
     const shown = updated.slice(start, start + window.COMPS_PER_PAGE);
-    if (filteringByEvent && (shown.length !== rows.length ||
-        shown.some((comp, index) => rows[index].dataset.competitionId !== comp.id))) {
+    if (shown.length !== rows.length ||
+        shown.some((comp, index) => rows[index].dataset.competitionId !== comp.id)) {
         paintCompetitionList();
     } else {
         shown.forEach((comp, index) => {
@@ -8692,8 +8789,9 @@ function ensureNewsTimeline() {
 
 async function openNewsPage() {
     navigateTo('news-page', true);
-    window.currentNewsPage = 1;
     const list = document.getElementById('all-news-list');
+    if (list.querySelector('.news-card-item')) return;
+    window.currentNewsPage = 1;
     showLoadingStatus(list, '正在读取资讯…');
     try {
         await ensureNewsTimeline();
@@ -8898,7 +8996,7 @@ function renderHomeRecords() {
                 <span>郭畅（Chang Guo）</span>
             </div>
             <div style="font-family: 'SFMono-Regular', Consolas, monospace; font-size: 15px; font-weight: bold; color: var(--primary-color);">
-                NR68
+                NR${ningboOverallAverage.nationalRank}
             </div>
         </div>
     `;
@@ -9157,17 +9255,6 @@ function fitNavDropdown(item) {
 window.addEventListener('resize',()=>document.querySelectorAll('.nav-menu-item.dropdown-open').forEach(fitNavDropdown));
 window.visualViewport?.addEventListener('resize',()=>document.querySelectorAll('.nav-menu-item.dropdown-open').forEach(fitNavDropdown));
 
-function finishStartupAnimationCycle() {
- const mosaic=document.querySelector('#global-loading .startup-mosaic');
- if(!mosaic)return Promise.resolve();
- return new Promise(resolve=>{
-  let fallback;
-  const done=()=>{clearTimeout(fallback);mosaic.removeEventListener('animationiteration',onCycle);resolve();};
-  const onCycle=e=>{if(e.target===mosaic&&e.animationName==='startup-cycle')done();};
-  mosaic.addEventListener('animationiteration',onCycle);
-  fallback=setTimeout(done,3000);
- });
-}
 
 function openCompsPagePicker(){openNewsPagePicker('comps');}
 function openNewsPagePicker(kind='news'){
@@ -9353,7 +9440,7 @@ function setInspectionVoiceRate(value){const rate=Number(value);if(!Number.isFin
   ['btn-sidebar-history', openTimerGroupStats, false]
  ];
  let hold=null,suppressClickUntil=0;
- const allowed=(button,touchLayout)=>timerTouchLayout.matches===touchLayout&&document.getElementById('timer-page').classList.contains('active')&&button.classList.contains('active')&&timerState==='IDLE'&&(typeof timerSmartAttempt==='undefined'||!['INSPECTION','SOLVING'].includes(timerSmartAttempt.phase))&&!document.querySelector('.edit-score-popup[style*="display: flex"],.timer-setting-overlay[style*="display: flex"]');
+ const allowed=(button,touchLayout)=>nbGestureEnabled(button.id==='btn-tab-main'?'project':'stats')&&timerTouchLayout.matches===touchLayout&&document.getElementById('timer-page').classList.contains('active')&&button.classList.contains('active')&&timerState==='IDLE'&&(typeof timerSmartAttempt==='undefined'||!['INSPECTION','SOLVING'].includes(timerSmartAttempt.phase))&&!document.querySelector('.edit-score-popup[style*="display: flex"],.timer-setting-overlay[style*="display: flex"]');
  const cancel=()=>{if(hold)clearTimeout(hold.timeout);hold=null;};
  for (const [id, open, touchLayout] of actions) {
   const button=document.getElementById(id);
@@ -9384,11 +9471,11 @@ document.addEventListener('keydown',event=>{const popup=document.getElementById(
 
 
 let directoryWorker = null, directoryPage = 0, directoryPages = 1, directorySequence = 0, directoryCountries = [];
-let directoryRequest = null;
+let directoryRequest = null, directoryReady = false;
 
 async function loadPlayerDirectory() {
     await new Promise(resolve => requestAnimationFrame(() => setTimeout(resolve, 0)));
-    renderPlayerDirectory(0);
+    renderPlayerDirectory(directoryRequest?.page ?? 0);
 }
 
 function isCurrentDirectoryRequest(request) {
@@ -9469,6 +9556,7 @@ async function recoverDirectorySearch(request) {
 
 function renderPlayerDirectory(page = 0) {
     if (!document.getElementById('search-page').classList.contains('active')) return;
+    directoryReady = false;
     const request = directoryRequest = {
         id: ++directorySequence,
         page,
@@ -9503,6 +9591,7 @@ function renderPlayerDirectory(page = 0) {
                     }
                 }
                 displayDirectoryRecords(data, '选手列表');
+                directoryReady = true;
             };
             directoryWorker.onerror = () => {
                 directoryWorker.terminate();
@@ -9679,6 +9768,7 @@ document.addEventListener('click', event => {
     if (!(target instanceof Element) || target.closest('a, button, input, select, textarea, label, [role="button"], [contenteditable]')) return;
     const row = target.closest('tbody > tr:not(.table-status-row)');
     const table = row?.closest('table');
+    if (table?.closest('#comps-page, #cca-comps-page')) return;
     if (!table?.matches('table:has(> thead):not(.smart-analysis-table, .timer-group-stats-table, #pk-result-page table, #monthly-page table, #monthly-ranking-page table)')) return;
     const selected = table.querySelector(':scope > tbody > .table-row-selected');
     selected?.classList.remove('table-row-selected');

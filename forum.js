@@ -351,7 +351,13 @@ async function submitForumComment(event) {
         const { error } = await client.from('forum_comments').insert({ topic_id:topic.id,nickname,body,parent_id:forumReplyTarget?.id || null }); if(error) throw error;
         forumSaveNickname(nickname);
         if (activeForumTopic?.id === topic.id) { forumEl('forum-comment-body').value = ''; resizeForumComposer(); clearForumReplyTarget(); await loadForumComments(); }
-    } catch(error) { forumEl('forum-comments-status').textContent = forumError(error); }
+    } catch (error) {
+        if (activeForumTopic?.id === topic.id) {
+            const message = forumError(error);
+            if (error?.code === '23514') showForumReportNotice(message, false);
+            else forumEl('forum-comments-status').textContent = message;
+        }
+    }
     finally { button.disabled = false; }
 }
 function closeForumMenus() {
@@ -402,11 +408,14 @@ function forumTopicMenu(topic) {
     return holder;
 }
 
-function showForumReportNotice(message) {
+function showForumReportNotice(message, autoDismiss = true) {
     const dialog = forumEl('forum-report-notice');
     forumEl('forum-report-notice-text').textContent = message;
-    dialog.showModal();
-    lockPagePickerBackground(dialog);
+    if (!dialog.open) {
+        dialog.showModal();
+        lockPagePickerBackground(dialog);
+    }
+    if (!autoDismiss) return;
     const timer = setTimeout(() => dialog.close(), 3000);
     dialog.addEventListener('close', () => clearTimeout(timer), { once: true });
 }
@@ -597,7 +606,7 @@ window.addEventListener('account-identity-changed', () => {
 async function openForumDeveloper(button) {
     if (!forumDeveloperProfileMatches() || forumDeveloperUserId !== forumUser?.id) return;
     button.disabled = true;
-    const inSettings = () => forumEl('settings-page').classList.contains('active');
+    const inSettings = () => forumEl('settings-page').matches('.active, .mobile-profile-embedded');
     try {
         const client = await ensureForumClient();
         const { data, error } = await client.auth.getSession();
