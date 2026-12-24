@@ -7860,7 +7860,10 @@ html:has(#timer-goal-dialog[open]) { overflow: hidden; }
 .timer-goal-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 /* Shared by Cube Explorer, Challenge font settings and Timer goals. */
 .ce-stepper {
-    display: flex;
+    /* Keep the value visible even when WebView shrinks the control to fit. */
+    display: grid;
+    grid-template-columns: 29px 44px 29px;
+    min-width: max-content;
     align-items: center;
     flex: none;
     background: var(--nested-glass-fill);
@@ -7871,7 +7874,7 @@ html:has(#timer-goal-dialog[open]) { overflow: hidden; }
 .ce-stepper button {
     display: grid;
     place-items: center;
-    flex: 0 0 29px;
+    width: 100%;
     height: 29px;
     padding: 0;
     border: 0;
@@ -7890,8 +7893,7 @@ html:has(#timer-goal-dialog[open]) { overflow: hidden; }
 .ce-stepper input {
     align-self: stretch;
     box-sizing: border-box;
-    width: 44px;
-    min-width: 0;
+    width: 100%;
     margin: 0;
     padding: 0 2px;
     background: transparent;

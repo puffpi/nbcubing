@@ -1,6 +1,6 @@
 {
-  "versionCode": 94,
-  "versionName": "2.20.0",
+  "versionCode": 95,
+  "versionName": "2.20.1",
   "apkUrl": "https://www.pgyer.com/cubespace-android",
-  "notes": "新增 NB Timer 练习目标，优化日常统计动画、家园交互和导航体验，统一退出与更新弹窗的按钮样式。"
+  "notes": "修复 NB Timer 练习目标的数字框被压缩的问题，优化页面加载提示，恢复退出和更新弹窗的原有按钮样式。"
 }
