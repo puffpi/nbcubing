@@ -5,7 +5,7 @@
     const pending = document.createElement('section');
     pending.id = 'startup-pending';
     pending.className = 'page-container';
-    pending.innerHTML = '<div class="card" role="status"><span class="spinner"></span> 载入中…</div>';
+    pending.innerHTML = '<div role="status"><span class="loading-text"><span class="spinner" aria-hidden="true"></span>载入中...</span></div>';
     home.after(pending);
     let resume;
     function show(page, id) {

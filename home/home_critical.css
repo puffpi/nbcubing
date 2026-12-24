@@ -42,6 +42,21 @@ h1, h2, h3 { text-align: center; color: var(--text-main); }
 .monthly-entry-status { margin: 0px; font-family: inherit; font-size: 15px; font-weight: 500; line-height: 1.55; overflow-wrap: anywhere; }
 .monthly-entry-loading .monthly-entry-status { font-size: 14px; }
 :root { --monthly-loading-card-height: 190px; }
+/* Match the forum status before the main stylesheet arrives. */
+#startup-pending > [role="status"] {
+    box-sizing: border-box;
+    position: relative;
+    display: grid;
+    place-items: center;
+    color: var(--text-main);
+    height: var(--monthly-loading-card-height);
+    margin: 0;
+    background: var(--scramble-glass-fill);
+    border: 1px solid var(--scramble-glass-border);
+    border-radius: 16px;
+    backdrop-filter: blur(12px);
+}
+#startup-pending > [role="status"] .spinner { --spinner-size: 32px; }
 #home-page .records-section.is-loading { position: relative; height: var(--monthly-loading-card-height); }
 #home-page .records-section.is-loading > :not(.home-records-loading), #home-page .records-section:not(.is-loading) > .home-records-loading { display: none; }
 @media (max-width: 650px) {body { padding: 12px; }
