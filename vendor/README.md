@@ -4,10 +4,10 @@ Bundled browser dependencies (also copied into the Android APK):
 
 - Website chart dependency added 2026-10-23: `chart-4.5.1.umd.min.js`, Chart.js **4.5.1**, official UMD distribution from https://cdn.jsdelivr.net/npm/chart.js@4.5.1/dist/chart.umd.min.js ; MIT license in `CHARTJS_LICENSE.txt`. This addition has not yet been copied into a new APK.
 
-- `three.min.js`, `Reflector.js`, `OrbitControls.js`, `TransformControls.js`: Three.js **r128**, https://github.com/mrdoob/three.js/tree/r128 ; MIT license in `THREE_LICENSE.txt`.
+- `three.min.js`: Three.js **r128**, https://github.com/mrdoob/three.js/tree/r128 ; MIT license in `THREE_LICENSE.txt`. The former Cube Space plugins are retained in `archive/cube_space/vendor/`.
 - `supabase-2.49.8.js`: Supabase JS **2.49.8**, official UMD distribution from https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.8/dist/umd/supabase.js ; MIT license in `SUPABASE_LICENSE.txt`.
 
-These files are intentionally local so opening Cube Space and the monthly login form does not depend on a script CDN. Account login and cloud competitions still require network access to the configured Supabase project. No service keys are bundled.
+These files are intentionally local so opening My Home and the monthly login form does not depend on a script CDN. Account login and cloud competitions still require network access to the configured Supabase project. No service keys are bundled.
 
 - Website DC Timer database import (1.48.2): `sql-wasm.js` and `sql-wasm.wasm`, sql.js 1.13.0, pinned distribution https://cdn.jsdelivr.net/npm/sql.js@1.13.0/dist/ . Loaded only in the DC importer Worker when a database is selected; MIT license in `sql.js.LICENSE`. Source https://github.com/sql-js/sql.js/tree/v1.13.0 .
 - `lz-string-1.5.0.min.js`, lz-string 1.5.0, pinned https://cdn.jsdelivr.net/npm/lz-string@1.5.0/libs/lz-string.min.js ; MIT license in `LZ_STRING_LICENSE.txt`. Large local histories are losslessly compressed; database-import compression runs in a Worker. Source https://github.com/pieroxy/lz-string .

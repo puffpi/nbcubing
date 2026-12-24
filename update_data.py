@@ -106,14 +106,8 @@ HEADERS = {
 # ============================================================
 
 def load_ids_from_js():
-    """
-    自动读取同一目录下的 database.js，并提取其中的 rosterIds 列表
-    """
-    js_path = os.path.join(os.path.dirname(__file__), "database.js")
-
-    # 为了兼容直接在根目录运行的情况
-    if not os.path.exists(js_path):
-        js_path = "database.js"
+    """从网站共用的 results/database.js 提取 rosterIds。"""
+    js_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "results", "database.js")
 
     with open(js_path, "r", encoding="utf-8") as f:
         content = f.read()

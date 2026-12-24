@@ -1,0 +1,208 @@
+/* Desktop header and combined home and library views. */
+body > #desktop-navigation { display: none !important; }
+@media (min-width: 769px) and (pointer: fine), (min-width: 1401px) {
+    html { scrollbar-width: none; scrollbar-gutter: auto; }
+    html::-webkit-scrollbar { display: none; width: 0; height: 0; }
+
+    :root {
+        --site-nav-height: 64px;
+        --mobile-nav-clearance: 24px;
+        --mobile-content-top: calc(var(--site-nav-height) + var(--desktop-gap));
+    }
+    body > #desktop-navigation {
+        display: flex !important;
+        height: var(--site-nav-height);
+        z-index: 2500;
+    }
+    body:has(> :is(#monthly-timer-page,#my-home-page).active) > #desktop-navigation,
+    body > :is(#mobile-site-nav,#mobile-nav-top,#mobile-section-header,.mobile-nav-background) {
+        display: none !important;
+    }
+    #desktop-menu-tools { min-width: 148px; }
+    #formula-page > .section-divider { max-width: var(--desktop-library); }
+
+    /* Fixed actions follow the inner edge of the header. Stack the scroll shortcut above them. */
+    html body .forum-new-topic,
+    html body #formula-favorites-float,
+    html body #directory-pk-toggle,
+    html body #person-back-top {
+        right: calc(var(--navigation-gutter) + var(--desktop-gap)) !important;
+        bottom: var(--desktop-gap) !important;
+    }
+    html body #person-back-top[data-scrolled] {
+        display: flex !important;
+        --action-height: var(--mobile-action-height, 0px);
+        bottom: calc(var(--desktop-gap) + var(--action-height) + min(12px, var(--action-height))) !important;
+    }
+    #desktop-navigation .nav-logo,
+    #desktop-navigation .nav-logo:hover {
+        transform: none !important;
+        box-shadow: none !important;
+        transition: none;
+    }
+
+    /* Match the visible edges of the WCA list, ranking card and community grid. */
+    :root {
+        --desktop-wide: 1552px;
+        --desktop-results: 1250px;
+        --desktop-library: 900px;
+        --desktop-gap: 20px;
+    }
+    body > :is(#account-page, #profile-chat-person-page, #person-page).page-container.active {
+        box-sizing: border-box;
+        max-width: calc(var(--desktop-wide) + 2 * var(--desktop-gap)) !important;
+        margin-inline: auto;
+    }
+    #profile-chat-log { max-width: var(--desktop-wide); }
+    #news-page > .list-page-container,
+    #insight-page .d-shell { max-width: var(--desktop-results) !important; }
+    #formula-page .formula-library-grid,
+    :is(#forum-page, #forum-topic-page) .forum-shell { max-width: var(--desktop-library); }
+
+    /* Reserve the same gap above and below each desktop workspace. */
+    html body > :is(#timer-page, #challenge-page, #cube-explorer-page).page-container.active {
+        box-sizing: border-box;
+        width: 100% !important;
+        max-width: calc(var(--desktop-wide) + 2 * var(--desktop-gap)) !important;
+        height: 100dvh !important;
+        min-height: 0;
+        padding: var(--mobile-content-top) var(--desktop-gap) var(--desktop-gap) !important;
+        margin-inline: auto !important;
+    }
+    html body > #challenge-page.page-container.active { position: relative !important; inset: auto !important; }
+    html body:has(> :is(#timer-page, #challenge-page).active) > #desktop-navigation { display: flex !important; }
+    #timer-page > .page-header { display: none !important; }
+    html body > #timer-page.active .timer-layout,
+    html body > #challenge-page.active .challenge-wrapper,
+    html body > #cube-explorer-page.active :is(.ce-shell, .ce-workspace) {
+        box-sizing: border-box;
+        width: 100%;
+        max-width: none !important;
+        height: 100% !important;
+        min-height: 0 !important;
+        margin: 0 !important;
+    }
+    /* Leave room for the central timer on short laptop screens. */
+    #timer-page #timer-scramble-display {
+        --diagram-height: clamp(80px, 50dvh - 158px, 200px);
+        width: calc(1.25 * var(--diagram-height));
+        height: var(--diagram-height);
+    }
+    body #cube-explorer-page.active .ce-history-wrap { min-height: 0; }
+    body #cube-explorer-page.active .ce-workspace { grid-template-rows: minmax(0, 1fr); }
+    html body > #challenge-page.active .challenge-wrapper {
+        border: 1px solid var(--scramble-glass-border);
+        border-radius: 20px;
+        box-shadow: 0 8px 24px rgb(0 0 0 / 6%);
+    }
+    /* The tablet uses one glass surface. On desktop confine it to the PK card. */
+    html body:has(> #challenge-page.active)::after { content: none; }
+    #challenge-page .challenge-wrapper::before {
+        content: "";
+        position: absolute;
+        inset: 0;
+        background: var(--scramble-glass-fill);
+        -webkit-backdrop-filter: blur(12px);
+        backdrop-filter: blur(12px);
+        pointer-events: none;
+    }
+
+    /* Let the two clocks share the space left by the scramble and its controls. */
+    #challenge-page.active:not(.challenge-smart) .challenge-half {
+        box-sizing: border-box;
+        padding-block: clamp(8px, 2vh, 16px);
+        gap: 4px;
+    }
+    #challenge-page.active:not(.challenge-smart) .challenge-half > :is(.challenge-scramble, .challenge-scramble-navigation) {
+        position: static;
+        transform: none;
+    }
+    #challenge-page.active:not(.challenge-smart) .challenge-scramble:not(.challenge-scramble-after) {
+        min-height: 0;
+        padding-block: 2px;
+        overflow: auto;
+        scrollbar-width: none;
+    }
+    #challenge-page.active:not(.challenge-smart) .challenge-scramble-navigation { flex: none; }
+    #challenge-page.active:not(.challenge-smart) .challenge-timer-wrap { flex: none; margin-block: auto; }
+    #challenge-page.active:not(.challenge-smart) .top-half .challenge-timer-wrap { order: -1; }
+
+    /* Keep the athlete strip and shortcuts above the original two-column board. */
+    body > #home-page.home-modern.page-container.active {
+        padding-top: var(--site-nav-height) !important;
+        padding-inline: var(--tablet-page-gutter, 20px) !important;
+    }
+    body > #home-page.home-modern .home-content-wrapper {
+        max-width: var(--desktop-wide) !important;
+        padding-inline: 0 !important;
+        grid-template-rows: auto auto auto;
+    }
+    body #home-page.home-modern .home-intro { display: none; }
+    body #home-page.home-modern .home-athletes { display: block; }
+    /* Keep the shared 15px gap and allow horizontal dragging, also in loop mode. */
+    #home-athlete-list { grid-auto-columns: clamp(200px, 14vw, 260px); }
+    #home-athlete-list button { aspect-ratio: 3 / 4; }
+    #home-athlete-list .athlete-track strong { font-size: clamp(20px, 1.6vw, 24px); }
+    body #home-page.home-modern .mobile-home-shortcuts {
+        --mobile-home-card-height: 184px;
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+    }
+    body #home-page.home-modern .mobile-home-shortcuts > .modern-monthly { display: flex; }
+    body #home-page.home-modern .modern-challenge .modern-duel {
+        /* Anchor the visible edges, excluding the SVG's inner padding. */
+        transform-origin: calc(100% - 6.44px) calc(100% - 6.44px);
+        transform: scale(1.3);
+    }
+    body #home-page.home-modern .modern-space > .modern-space-stage {
+        width: min(46%, 138px);
+        height: 78px;
+        right: 16px;
+        bottom: 16px;
+    }
+    body #home-page.home-modern .home-board { display: grid; grid-row: 3; }
+    body #home-page.home-modern .home-left-board { display: flex; }
+    body #home-page.home-modern .home-left-board > .home-section { display: block; }
+    body #home-page.home-modern .records-section { display: block; grid-row: 1; grid-column: 9 / 13; }
+
+    @media (max-width: 1179px) {
+        body #home-page.home-modern .mobile-home-shortcuts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+    @media (max-width: 1079px) {
+        body #home-page.home-modern #mini-records-list { grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 24px; }
+        body #home-page.home-modern .home-board { grid-template-columns: minmax(0, 1fr); }
+        body #home-page.home-modern .home-left-board,
+        body #home-page.home-modern .records-section { grid-column: 1; grid-row: auto; }
+    }
+
+    #desktop-navigation .nav-left { gap: 10px; }
+    #desktop-navigation .nav-right { gap: clamp(4px, 6vw - 52px, 14px); white-space: nowrap; }
+    #desktop-navigation button {
+        padding: 0;
+        border: 0;
+        font: inherit;
+        color: inherit;
+        background: transparent;
+        display: inline-flex;
+        justify-content: center;
+        align-items: center;
+        cursor: pointer;
+    }
+    #desktop-navigation .nav-logo { background: #f1f5f9; color: #4d7fae; }
+    #desktop-navigation .nav-menu-item { padding: 0; }
+    #desktop-navigation .nav-menu-item > button { padding: 8px 12px; gap: 4px; }
+    #desktop-navigation .profile-unread { top: -4px; left: auto; right: 0; pointer-events: none; }
+    #desktop-navigation .nav-menu-item svg { transition: transform .22s ease; }
+    #desktop-navigation .dropdown-open svg { transform: rotate(-180deg); }
+    #desktop-navigation .dropdown-content { max-height: calc(100dvh - 80px); overflow-y: auto; }
+    #desktop-navigation .nav-search input { min-width: 0; padding-right: 8px; text-align: left; }
+    #desktop-navigation .nav-search button { color: #94a3b8; flex: none; }
+    #desktop-navigation .autocomplete-list { max-height: min(360px, 100dvh - 80px); }
+    @media (max-width: 1000px) {
+        #desktop-navigation .nav-menu-item > button { padding-inline: 7px; }
+        #desktop-navigation .nav-search { width: 210px; box-sizing: border-box; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+        #desktop-navigation :is(.nav-menu-item svg, .dropdown-content) { transition: none; }
+    }
+}

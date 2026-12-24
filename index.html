@@ -11,32 +11,133 @@
     <link rel="manifest" href="site.webmanifest">
     <style id="startup-critical">
 html.site-starting,html.site-starting body{overflow:hidden!important;scrollbar-gutter:auto!important}
-#global-loading .startup-mosaic, #global-loading .startup-mosaic i {animation-iteration-count:1}
+#boot-meter{
+    --idle:var(--section-label-idle,#757f8b);
+    position:relative;display:grid;place-items:center;
+    width:min(260px,78vw,65dvh);aspect-ratio:1;container-type:inline-size;
+    color:var(--ink);
+}
+#boot-meter svg{position:absolute;inset:0;width:100%;height:100%;fill:none;stroke:currentColor;stroke-width:2.5}
+#boot-meter .boot-events i{position:absolute;left:50%;top:50%;width:10cqw;height:10cqw;display:grid;place-items:center;
+    transform:translate(-50%,-50%) rotate(var(--angle)) translateY(-43cqw) rotate(calc(-1 * var(--angle)));
+    font-size:8.2cqw;line-height:1;color:var(--idle);transition:color 90ms linear}
+#boot-meter .boot-events i::before{vertical-align:middle}
+#boot-meter .boot-events i.lit{color:var(--ink)}
+#boot-meter strong{position:absolute;font:600 12cqw/1 system-ui;font-variant-numeric:tabular-nums}
+@media(prefers-reduced-motion:reduce){#boot-meter .boot-events i{transition:none}}
 /* Reserve launch geometry before any animation or external stylesheet. */
-#global-loading{position:fixed!important;inset:0!important;width:100%!important;height:100%!important;z-index:9999;display:flex;flex-direction:column!important;align-items:center!important;justify-content:center!important;gap:24px!important;margin:0!important;padding:0!important;box-sizing:border-box;text-align:center;background:var(--bg-color,#f8fafc)!important;font-family:'Segoe UI',-apple-system,BlinkMacSystemFont,Roboto,Helvetica,Arial,sans-serif;}
-#global-loading .startup-mosaic{width:112px;height:112px;min-height:112px;flex:0 0 112px;display:grid;grid-template-columns:repeat(3,1fr);grid-template-rows:repeat(3,1fr);gap:7px;}
-#global-loading .startup-caption{display:flex;align-items:center;justify-content:center;gap:5px;flex-shrink:0;font-size:14px;line-height:21px;font-weight:400;letter-spacing:1px;color:var(--text-muted,#94a3b8);}
-#global-loading .startup-dots{display:inline-flex;align-items:center;gap:4px;height:20px;}
-#global-loading .startup-dots i{width:3px;height:3px;border-radius:50%;background:currentColor;}
-#global-loading .startup-signature{position:absolute;bottom:max(28px,env(safe-area-inset-bottom));left:0;right:0;width:100%;margin:0;padding:0;box-sizing:border-box;text-align:center;font-size:12px;font-weight:500;letter-spacing:2.5px;line-height:1.6;color:var(--text-muted,#94a3b8);opacity:.65;}
-@media(max-height:500px){#global-loading{gap:16px!important;}#global-loading .startup-signature{bottom:14px;}}
+#global-loading{--ink:var(--text-main,#334155);position:fixed!important;inset:0!important;width:100%!important;height:100%!important;z-index:9999;display:flex;flex-direction:column!important;align-items:center!important;justify-content:center!important;gap:24px!important;margin:0!important;padding:0!important;box-sizing:border-box;text-align:center;background:var(--bg-color,#f8fafc)!important;font-family:'Segoe UI',-apple-system,BlinkMacSystemFont,Roboto,Helvetica,Arial,sans-serif;}
+#global-loading > .startup-signature{
+    position:absolute;bottom:max(env(safe-area-inset-bottom),clamp(20px,8.5dvh,96px));left:0;right:0;
+    margin:0;text-align:center;color:var(--ink);opacity:1;
+    font-size:14px;font-weight:600;line-height:1.4;letter-spacing:.16em;
+}
+@media(max-height:500px){html #global-loading > .startup-signature{bottom:max(env(safe-area-inset-bottom),6dvh)}}
 
 </style>
+    <script>
+    (() => {
+        const total = 6; // data-boot styles and scripts
+        let done = 0, shown = 0, target = 0, frame, finishing = false;
+        function paint(value) {
+            const meter = document.getElementById('boot-meter');
+            if (!meter) return;
+            shown = value;
+            meter.setAttribute('aria-valuenow', value);
+            meter.querySelector('strong').textContent = value + '%';
+            meter.querySelector('circle:last-child').setAttribute('stroke-dashoffset', 100 - value);
+            const icons = meter.querySelectorAll('.boot-events i');
+            icons.forEach((icon, i) => icon.classList.toggle('lit', value > 0 && i * 100 <= value * icons.length));
+        }
+        function advance(value) {
+            cancelAnimationFrame(frame);
+            const from = shown;
+            let start;
+            const duration = matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : Math.min(110, 30 + (value - from));
+            function tick(now) {
+                start ??= now;
+                const t = duration ? Math.max(0, Math.min(1, (now-start)/duration)) : 1;
+                paint(Math.floor(from + (value-from)*t));
+                if (t < 1) frame = requestAnimationFrame(tick);
+                else if (value === 100) {
+                    // Paint 100% once, then release the first frame without a fixed hold.
+                    requestAnimationFrame(() => {
+                        document.getElementById('global-loading').style.display = 'none';
+                        document.documentElement.classList.remove('site-starting');
+                    });
+                }
+            }
+            frame = requestAnimationFrame(tick);
+        }
+        function track(event) {
+            if (!event.target.hasAttribute?.('data-boot')) return;
+            target = Math.min(96, Math.floor(96 * ++done / total));
+            advance(target);
+        }
+        window.finishBootMeter = () => {
+            if (finishing) return;
+            finishing = true;
+            document.removeEventListener('load', track, true);
+            document.removeEventListener('error', track, true);
+            advance(100);
+        };
+        document.addEventListener('load', track, true);
+        document.addEventListener('error', track, true);
+        document.addEventListener('boot-meter-ready', () => { advance(target); }, {once:true});
+    })();
+    </script>
     <link rel="preconnect" href="https://aizchgrmejdqwpvpxxui.supabase.co" crossorigin>
     <link rel="dns-prefetch" href="//aizchgrmejdqwpvpxxui.supabase.co">
     <title>CUBE SPACE</title>
+    <link rel="preload" href="navigation/mobile_navigation.js?v=2.20.0" as="script" fetchpriority="high">
     <link rel="preload" href="image/cubing_icons/cubing-icons.woff2" as="font" type="font/woff2" crossorigin>
-    <link rel="stylesheet" href="image/cubing_icons/cubing-icons.css">
-    <link rel="stylesheet" href="style.css?v=2.9.0">
-    <link rel="stylesheet" href="cube_explorer.css?v=2.0.12">
-    <link rel="stylesheet" href="formulas/formula_pages.css?v=2.2.0-intro-spacing">
-    <link rel="stylesheet" href="analysis.css?v=chat-clear1">
-    <link rel="stylesheet" href="my_home/my_home.css?v=name10">
-    <link rel="stylesheet" href="profile_messages.css?v=2.10.0-layout1">
-    <link rel="stylesheet" href="mobile_navigation.css?v=2.13.0-cover">
-    <link rel="stylesheet" href="timer_music.css?v=2.1.0-tablet-cards">
+    <link rel="preload" as="style" href="image/cubing_icons/cubing-icons.css">
+    <link rel="preload" as="style" href="home/home_critical.css?v=2.19.0-nav8">
+    <link rel="preload" as="style" href="navigation/mobile_navigation.css?v=2.19.0-nav8">
+    <script src="home/home_athletes.js?v=2.18.0" defer fetchpriority="high" data-boot></script>
+    <script src="shared/site_background.js?v=2.9.0" defer fetchpriority="high" data-boot></script>
+    <script id="startup-navigation" src="navigation/mobile_navigation.js?v=2.20.0" defer fetchpriority="high" data-boot></script>
+    <script defer src="navigation/desktop_navigation.js?v=2.19.0-nav7"></script>
+    <script defer fetchpriority="high" src="home/home_start.js?v=2.18.0"></script>
 </head>
 <body>
+    <div id="global-loading">
+        <div id="boot-meter" role="progressbar" aria-label="首页加载进度" aria-valuenow="0">
+            <svg viewBox="0 0 260 260" aria-hidden="true">
+                <circle cx="130" cy="130" r="85" opacity=".085"/>
+                <circle cx="130" cy="130" r="85" transform="rotate(-90 130 130)" pathLength="100"
+                        stroke-dasharray="100" stroke-dashoffset="100" stroke-linecap="round"/>
+            </svg>
+            <div class="boot-events" aria-hidden="true">
+                <i class="cubing-icon event-333" style="--angle:0deg"></i>
+                <i class="cubing-icon event-222" style="--angle:20deg"></i>
+                <i class="cubing-icon event-444" style="--angle:40deg"></i>
+                <i class="cubing-icon event-555" style="--angle:60deg"></i>
+                <i class="cubing-icon event-666" style="--angle:80deg"></i>
+                <i class="cubing-icon event-777" style="--angle:100deg"></i>
+                <i class="cubing-icon event-333bf" style="--angle:120deg"></i>
+                <i class="cubing-icon event-333fm" style="--angle:140deg"></i>
+                <i class="cubing-icon event-333oh" style="--angle:160deg"></i>
+                <i class="cubing-icon event-clock" style="--angle:180deg"></i>
+                <i class="cubing-icon event-minx" style="--angle:200deg"></i>
+                <i class="cubing-icon event-pyram" style="--angle:220deg"></i>
+                <i class="cubing-icon event-skewb" style="--angle:240deg"></i>
+                <i class="cubing-icon event-sq1" style="--angle:260deg"></i>
+                <i class="cubing-icon event-fto" style="--angle:280deg"></i>
+                <i class="cubing-icon event-444bf" style="--angle:300deg"></i>
+                <i class="cubing-icon event-555bf" style="--angle:320deg"></i>
+                <i class="cubing-icon event-333mbf" style="--angle:340deg"></i>
+            </div>
+            <strong>0%</strong>
+        </div>
+        <div class="startup-signature" aria-hidden="true">CUBE SPACE</div>
+    </div>
+    <script>document.dispatchEvent(new Event("boot-meter-ready"));</script>
+    <!-- Keep the first launch frame ahead of render-blocking styles. -->
+    <link rel="stylesheet" href="image/cubing_icons/cubing-icons.css" data-boot>
+    <link rel="stylesheet" id="home-critical" href="home/home_critical.css?v=2.19.0-nav8" data-boot>
+    <link rel="stylesheet" href="navigation/mobile_navigation.css?v=2.19.0-nav8" data-boot>
+    <link rel="stylesheet" href="navigation/desktop_navigation.css?v=2.20.0-duel">
 
     <div id="pk-floating-bar" style="display:none; position:fixed; bottom:30px; left:50%; transform:translateX(-50%); z-index:1050; padding:12px 25px; border-radius:30px; flex-direction:row; align-items:center; gap:20px; background: rgba(71, 85, 105, 0.82); color: white; backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); border: 1px solid rgba(255,255,255,0.22); box-shadow: 0 8px 24px rgba(0,0,0,0.14); white-space:nowrap;">
         <span style="font-size: 15px;">已选择 <b id="pk-float-name" style="color:#f8f9fa;"></b> 作为发起方。请选择对手！</span>
@@ -54,11 +155,7 @@ html.site-starting,html.site-starting body{overflow:hidden!important;scrollbar-g
         </div>
     </div>
 
-    <div id="global-loading">
-        <div class="startup-mosaic" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
-        <div class="startup-caption" role="status">载入中<span class="startup-dots" aria-hidden="true"><i></i><i></i><i></i></span></div>
-        <div class="startup-signature" aria-hidden="true">CUBE SPACE</div>
-    </div>
+
 
     <div id="pk-lookup-loading" class="pk-lookup-overlay" hidden>
         <div class="card account-profile-loading">
@@ -77,79 +174,19 @@ html.site-starting,html.site-starting body{overflow:hidden!important;scrollbar-g
     </div>
 
     <!-- =========================================
-         全局常驻顶部导航栏
+         全站底部导航栏与顶部选择栏
     ========================================= -->
-    <header class="home-nav-header global-nav-header">
-        <div class="nav-left">
-            <div class="nav-logo" onclick="goHome()" title="返回主页">
-                <img class="nav-app-icon" src="image/app_icon.svg" alt="返回首页" width="38" height="38">
-            </div>
-            <!-- 修改：增加了浅灰底色的方形返回按钮，替换了过大的箭头 -->
-            <div class="nav-logo nav-back-button" onclick="goBack()" title="返回上一页" style="background: #f1f5f9; border-radius: 10px; width: 40px; height: 40px;">
-                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="var(--primary-color)" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
-                    <path d="M15 18l-6-6 6-6"/>
-                </svg>
-            </div>
-
-            <div class="nav-search">
-                <!-- 输入框靠左，去除默认右边距 -->
-                <input type="text" id="home-search-input" placeholder="搜索选手、WCA ID" autocomplete="off" style="text-align: left; padding-right: 8px;">
-
-                <!-- 放大镜移至右侧，并绑定点击事件 -->
-                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#94a3b8" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" style="cursor: pointer; flex-shrink: 0;" onclick="executeHomeSearch()">
-                    <circle cx="11" cy="11" r="8"></circle>
-                    <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
-                </svg>
-                <div id="autocomplete-home" class="autocomplete-list"></div>
-            </div>
-        </div>
-
-        <div class="nav-right">
-            <!-- 👇 修改：赛事变为下拉窗 👇 -->
-            <div class="nav-menu-item has-dropdown">赛事
-                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="margin-left: 4px;"><polyline points="6 9 12 15 18 9"></polyline></svg>
-                <div class="dropdown-content">
-                    <a onclick="openCompsPage()">世界魔方协会</a>
-                    <a onclick="navigateTo('cca-comps-page', true)">中国魔方官网</a>
-                </div>
-            </div>
-            <div class="nav-menu-item has-dropdown">成绩
-                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="margin-left: 4px;"><polyline points="6 9 12 15 18 9"></polyline></svg>
-                <div class="dropdown-content">
-                    <a onclick="navigateTo('ranking-page')">成绩排行榜</a>
-                    <a onclick="navigateTo('records-page')">宁波纪录</a>
-                    <a onclick="openSearchPage()">成绩查询</a>
-                </div>
-            </div>
-            <div class="nav-menu-item has-dropdown">工具
-                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="margin-left: 4px;"><polyline points="6 9 12 15 18 9"></polyline></svg>
-                <div class="dropdown-content">
-                    <a onclick="navigateTo('timer-page', true); initTimer();">NB Timer</a>
-                    <a onclick="initChallenge(); navigateTo('challenge-page');">NB Challenge</a>
-                    <a onclick="initMonthly();">巅峰月赛</a>
-                    <a onclick="openCubeExplorer()">Cube Explorer</a>
-                </div>
-            </div>
-            <div class="nav-menu-item has-dropdown">其他
-                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="margin-left: 4px;"><polyline points="6 9 12 15 18 9"></polyline></svg>
-                <div class="dropdown-content">
-                    <a onclick="openDiscovery('insight')">成绩分析</a>
-                    <a onclick="openFormulaLibrary()">公式 · 方法</a>
-                    <a onclick="openForum()">论坛</a>
-                </div>
-            </div>
-            <div class="nav-menu-item has-dropdown">系统
-                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="margin-left: 4px;"><polyline points="6 9 12 15 18 9"></polyline></svg>
-                <div class="dropdown-content">
-                    <a href="#my-home-page" onclick="event.preventDefault(); openMyHome()">我的家园</a>
-                    <a onclick="openAccountPage()" id="account-nav-entry">登录</a>
-                    <a href="#formula-favorites-page" onclick="event.preventDefault(); FormulaFavorites.open()">我的收藏</a>
-                    <a onclick="navigateTo('settings-page', true)">设置</a>
-                </div>
-            </div>
-        </div>
-    </header>
-
+    <svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
+        <defs>
+            <g id="challenge-cube" fill="currentColor" stroke="currentColor" stroke-linejoin="round">
+                <path fill-opacity=".12" d="M0-24 24-12 0 0-24-12Z"/>
+                <path fill-opacity=".48" d="M-24-12 0 0V27L-24 15Z"/>
+                <path fill-opacity=".25" d="M24-12 0 0V27L24 15Z"/>
+                <path fill="none" stroke-width="1.4" d="M-8-20 16-8M-16-16 8-4M8-20-16-8M16-16-8-4
+                    M-16-8V19M-8-4V23M8-4V23M16-8V19M-24-3 0 9 24-3M-24 6 0 18 24 6"/>
+            </g>
+        </defs>
+    </svg>
     <svg class="mobile-nav-symbols" width="0" height="0" aria-hidden="true" focusable="false">
         <symbol id="mobile-nav-back" viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></symbol>
         <symbol id="mobile-nav-home" viewBox="0 0 24 24"><path d="m3 10 9-7 9 7v9a2 2 0 0 1-2 2h-4v-6H9v6H5a2 2 0 0 1-2-2z"/></symbol>
@@ -158,6 +195,24 @@ html.site-starting,html.site-starting body{overflow:hidden!important;scrollbar-g
         <symbol id="mobile-nav-tools" viewBox="0 0 24 24"><rect x="3" y="7" width="18" height="14" rx="2"/><path d="M8 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M3 13h18m-12-2v4m6-4v4"/></symbol>
         <symbol id="mobile-nav-system" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M5 21a2 2 0 0 1-2-2c0-3.2 4-5 9-5s9 1.8 9 5a2 2 0 0 1-2 2z"/></symbol>
     </svg>
+    <header class="home-nav-header global-nav-header" id="desktop-navigation">
+        <div class="nav-left">
+            <button class="nav-logo" type="button" title="返回首页" aria-label="返回首页">
+                <img class="nav-app-icon" src="image/app_icon.svg" alt="" width="38" height="38">
+            </button>
+            <button class="nav-logo nav-back-button" type="button" title="返回上一页" aria-label="返回上一页">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><use href="#mobile-nav-back"/></svg>
+            </button>
+            <form class="nav-search" role="search">
+                <input id="home-search-input" placeholder="搜索选手、WCA ID" aria-label="搜索选手、WCA ID" autocomplete="off">
+                <button type="submit" aria-label="搜索">
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><circle cx="11" cy="11" r="8"/><path d="m16 16 5 5"/></svg>
+                </button>
+                <div id="autocomplete-home" class="autocomplete-list"></div>
+            </form>
+        </div>
+        <nav class="nav-right" aria-label="主导航"></nav>
+    </header>
     <div class="mobile-nav-background" aria-hidden="true"></div>
     <nav id="mobile-site-nav" aria-label="主导航">
         <div class="mobile-nav-actions">
@@ -204,7 +259,7 @@ html.site-starting,html.site-starting body{overflow:hidden!important;scrollbar-g
         </nav>
         <nav class="mobile-section-tabs" data-section="tools" aria-label="工具分类" hidden>
             <span class="mobile-section-indicator" aria-hidden="true"></span>
-            <button type="button" data-page="mobile-nav-tools-page">计时</button>
+            <button type="button" data-page="mobile-nav-tools-page">工具</button>
             <button type="button" data-page="formula-page">公式</button>
             <button type="button" data-page="mobile-nav-methods-page">方法</button>
             <button type="button" data-page="forum-page">社区</button>
@@ -228,7 +283,7 @@ html.site-starting,html.site-starting body{overflow:hidden!important;scrollbar-g
         </nav>
     </div>
 
-    <section id="mobile-nav-tools-page" class="page-container mobile-nav-page home-modern" aria-label="计时工具">
+    <section id="mobile-nav-tools-page" class="page-container mobile-nav-page home-modern" aria-label="工具">
         <div class="mobile-tools-content">
             <div class="mobile-tools-grid">
                 <button class="modern-feature mobile-tool-explorer" type="button" onclick="openCubeExplorer()">
@@ -239,11 +294,21 @@ html.site-starting,html.site-starting body{overflow:hidden!important;scrollbar-g
                 <button class="modern-feature mobile-tool-analysis" type="button" onclick="openDiscovery('insight')">
                     <span class="modern-eyebrow">RESULT ANALYSIS</span>
                     <span class="modern-kicker">成绩分析</span>
-                    <svg class="mobile-tool-art" viewBox="0 0 100 58" aria-hidden="true">
-                        <g fill="none">
-                            <path d="M12 8v42h78M25 40l17-13 16 5 23-20"/>
-                            <circle cx="25" cy="40" r="2.5"/><circle cx="42" cy="27" r="2.5"/>
-                            <circle cx="58" cy="32" r="2.5"/><circle cx="81" cy="12" r="2.5"/>
+                    <svg class="mobile-tool-art" viewBox="0 0 96 64" preserveAspectRatio="xMaxYMax meet" aria-hidden="true" fill="none">
+                        <path d="M7 5v53h84" stroke-width="2"/>
+                        <path d="M10 15h80M10 29h80M10 43h80" opacity=".25" stroke-dasharray="2 4"/>
+                        <g fill="currentColor" stroke="none">
+                            <rect x="15" y="43" width="9" height="12" rx="1.5" opacity=".32"/>
+                            <rect x="31" y="31" width="9" height="24" rx="1.5" opacity=".44"/>
+                            <rect x="47" y="36" width="9" height="19" rx="1.5" opacity=".56"/>
+                            <rect x="63" y="24" width="9" height="31" rx="1.5" opacity=".68"/>
+                            <rect x="79" y="16" width="9" height="39" rx="1.5" opacity=".8"/>
+                        </g>
+                        <path d="m19.5 35 16-13 16 5 16-12 16-8" stroke-width="2.2"/>
+                        <g fill="currentColor">
+                            <circle cx="19.5" cy="35" r="2.3"/><circle cx="35.5" cy="22" r="2.3"/>
+                            <circle cx="51.5" cy="27" r="2.3"/><circle cx="67.5" cy="15" r="2.3"/>
+                            <circle cx="83.5" cy="7" r="2.3"/>
                         </g>
                     </svg>
                 </button>
@@ -277,7 +342,15 @@ html.site-starting,html.site-starting body{overflow:hidden!important;scrollbar-g
             <nav class="mobile-home-shortcuts" aria-label="常用入口"></nav>
             <section class="modern-home-features" aria-label="探索宁波魔方">
                 <div class="modern-timer-shell"><button class="modern-feature modern-timer" type="button" onclick="openModernTimer('wca')"><span class="modern-eyebrow">NB TIMER</span><span class="modern-kicker">计时器 · 智能魔方</span><span class="modern-timer-art" aria-hidden="true">0.00</span></button></div>
-                <button class="modern-feature modern-challenge" type="button" onclick="initChallenge(); navigateTo('challenge-page');"><span class="modern-eyebrow">NB CHALLENGE</span><span class="modern-kicker">面对面 · PK</span><svg class="modern-swords" viewBox="16.5 2.7 87 94.6" preserveAspectRatio="xMaxYMax meet" aria-hidden="true"><g transform="translate(60 50) rotate(40)"><g class="modern-sword modern-sword-a"><path d="M0-47 5-39V17H-5V-39Z" /><path class="sword-facet" d="M0-47 5-39V17H0Z" /><path class="sword-guard" d="M-15 16 0 18 15 16 16 20 0 22-16 20Z M-4 40H4L5 44 0 47-5 44Z" /><path class="sword-grip" d="M-3 22H3L2.5 40H-2.5Z" /><path class="sword-binding" d="m-2.8 26 5.6 2m-5.4 3 5.2 2m-5 3 4.8 2" /></g></g><g transform="translate(60 50) rotate(-40)"><g class="modern-sword modern-sword-b"><path d="M0-47 5-39V17H-5V-39Z" /><path class="sword-facet" d="M0-47 5-39V17H0Z" /><path class="sword-guard" d="M-15 16 0 18 15 16 16 20 0 22-16 20Z M-4 40H4L5 44 0 47-5 44Z" /><path class="sword-grip" d="M-3 22H3L2.5 40H-2.5Z" /><path class="sword-binding" d="m-2.8 26 5.6 2m-5.4 3 5.2 2m-5 3 4.8 2" /></g></g></svg></button>
+                <button class="modern-feature modern-challenge" type="button" onclick="initChallenge(); navigateTo('challenge-page');"><span class="modern-eyebrow">NB CHALLENGE</span><span class="modern-kicker">面对面 · PK</span><svg class="modern-duel" viewBox="-8 0 120 72" preserveAspectRatio="xMaxYMax meet" aria-hidden="true" stroke-width="2">
+                    <use href="#challenge-cube" transform="translate(37 36) rotate(16) scale(.8)"/>
+                    <use href="#challenge-cube" transform="translate(83 44) scale(-1 1) rotate(16) scale(.8)"/>
+                    <path fill="none" stroke="currentColor" stroke-linecap="round" d="M76 18H90M73 23H87M33 58.986H47M30 63.986H44"/>
+                    <g transform="translate(60 40) skewX(-12)" fill="#f8fafc" stroke="#334155" stroke-width="3.6" stroke-linejoin="round" paint-order="stroke fill">
+                        <path d="M-16-7H-11L-8 2.5-5-7H0L-5.5 7H-10.5Z"/>
+                        <path d="M14-5.7 12.2-2.6Q10-4 7.1-4C4.2-4 4.1-2.5 6.4-2L9.6-1.3C16 .1 14.2 7.4 6.7 7.4Q2.3 7.4-.5 5.3L1.6 2.2Q4 3.9 7 3.9C9.8 3.9 10 2.4 7.7 1.9L4.8 1.3C-1.8-.2.1-7.4 7.5-7.4Q11.3-7.4 14-5.7Z"/>
+                    </g>
+                </svg></button>
                 
                 <button class="modern-feature modern-monthly" type="button" onclick="initMonthly()"><span class="modern-eyebrow">MONTHLY CHALLENGE</span><span class="modern-kicker">巅峰月赛</span><span class="modern-month-period" id="modern-month-period" data-modern-month-period aria-hidden="true"></span><span class="modern-monthly-art" aria-hidden="true"><span class="monthly-orbit"><svg viewBox="0 0 120 80"><path class="monthly-link monthly-link-a" d="M49 28 29 54"/><path class="monthly-link monthly-link-b" d="M38 68 H82"/><path class="monthly-link monthly-link-c" d="M91 54 71 28"/></svg><i class="cubing-icon event-333"></i><i class="cubing-icon event-pyram"></i><i class="cubing-icon event-333bf"></i></span></span></button>
                 <button class="modern-feature modern-space" type="button" onclick="openMyHome()">
@@ -383,8 +456,8 @@ html.site-starting,html.site-starting body{overflow:hidden!important;scrollbar-g
                     <p class="competition-filter-hint">可多选项目，仅显示包含全部已选项目的比赛。</p>
                     <p id="comps-list-status" role="status"></p>
                     <div class="competition-list-links">
-                        <a class="competition-site-link" href="https://www.worldcubeassociation.org/" target="_blank" rel="noopener noreferrer" aria-label="世界魔方协会官网" title="世界魔方协会官网"><img src="image/wca-site-icon.png" alt="" width="22" height="22"></a>
-                        <a class="competition-site-link" href="https://cubing.com/" target="_blank" rel="noopener noreferrer" aria-label="粗饼官网" title="粗饼官网"><img class="competition-cubing-icon" src="image/cubing-site-icon.png" alt="" width="22" height="22"></a>
+                        <a class="competition-site-link" href="https://www.worldcubeassociation.org/" target="_blank" rel="noopener noreferrer" aria-label="世界魔方协会官网" title="世界魔方协会官网"><img loading="lazy" src="image/wca-site-icon.png" alt="" width="22" height="22"></a>
+                        <a class="competition-site-link" href="https://cubing.com/" target="_blank" rel="noopener noreferrer" aria-label="粗饼官网" title="粗饼官网"><img loading="lazy" class="competition-cubing-icon" src="image/cubing-site-icon.png" alt="" width="22" height="22"></a>
                     </div>
                 </div>
             </section>
@@ -445,8 +518,8 @@ html.site-starting,html.site-starting body{overflow:hidden!important;scrollbar-g
         <div class="competition-detail-layout">
             <div class="card competition-detail-hero">
                 <div class="competition-detail-title-row"><h2 id="competition-detail-name"></h2><div class="competition-detail-links">
-                    <a id="competition-detail-wca-link" class="competition-site-link" target="_blank" rel="noopener noreferrer" title="WCA 官方页面" aria-label="WCA 官方页面"><img src="image/wca-site-icon.png" alt="" width="22" height="22"></a>
-                    <a id="competition-detail-cubing-link" class="competition-site-link" target="_blank" rel="noopener noreferrer" title="粗饼中文页面" aria-label="粗饼中文页面"><img class="competition-cubing-icon" src="image/cubing-site-icon.png" alt="" width="22" height="22"></a>
+                    <a id="competition-detail-wca-link" class="competition-site-link" target="_blank" rel="noopener noreferrer" title="WCA 官方页面" aria-label="WCA 官方页面"><img loading="lazy" src="image/wca-site-icon.png" alt="" width="22" height="22"></a>
+                    <a id="competition-detail-cubing-link" class="competition-site-link" target="_blank" rel="noopener noreferrer" title="粗饼中文页面" aria-label="粗饼中文页面"><img loading="lazy" class="competition-cubing-icon" src="image/cubing-site-icon.png" alt="" width="22" height="22"></a>
                 </div></div>
                 <div class="competition-detail-highlights">
                     <div><strong id="competition-detail-date"></strong></div>
@@ -497,7 +570,7 @@ html.site-starting,html.site-starting body{overflow:hidden!important;scrollbar-g
     <!-- 按需加载的公式集：入口、方法介绍和公式列表 -->
     <div id="formula-page" class="page-container formula-page">
         <header class="card page-intro-card">
-            <h2>公式 · 方法</h2>
+            <h2>公式库</h2>
             <p>按方法浏览公式集，查看案例和还原演示。</p>
         </header>
         <div class="formula-library-grid">
@@ -511,7 +584,7 @@ html.site-starting,html.site-starting body{overflow:hidden!important;scrollbar-g
                 <span class="formula-card-caption">三阶速拧 · 顶层进阶</span>
                 <span class="formula-card-arrow">›</span>
             </button>
-            <button type="button" class="formula-navigation-card mobile-learning-only" onclick="navigateTo('formula-zbll-page', true)">
+            <button type="button" class="formula-navigation-card" onclick="navigateTo('formula-zbll-page', true)">
                 <span class="formula-card-name">ZBLL</span>
                 <span class="formula-card-caption">三阶速拧 · 顶层进阶</span>
                 <span class="formula-card-arrow" aria-hidden="true">›</span>
@@ -519,7 +592,7 @@ html.site-starting,html.site-starting body{overflow:hidden!important;scrollbar-g
         </div>
     </div>
 
-    <div id="formula-zbll-page" class="page-container formula-page mobile-learning-only">
+    <div id="formula-zbll-page" class="page-container formula-page">
         <div class="formula-method-intro card">
             <h3>ZBLL</h3>
             <p>顶层棱块方向正确时，用一条公式完成最后一层。按顶层角块形状浏览以下 472 个案例。</p>
@@ -536,7 +609,7 @@ html.site-starting,html.site-starting body{overflow:hidden!important;scrollbar-g
         </div>
     </div>
 
-    <div id="mobile-nav-methods-page" class="page-container formula-page mobile-learning-only">
+    <div id="mobile-nav-methods-page" class="page-container formula-page">
         <div class="formula-library-grid">
             <button type="button" class="formula-navigation-card" onclick="navigateTo('mobile-nav-method-yau-page', true)"><span class="formula-card-name">Yau</span><span class="formula-card-caption">降阶 · Yau</span><span class="formula-card-arrow" aria-hidden="true">›</span></button>
             <button type="button" class="formula-navigation-card" onclick="navigateTo('mobile-nav-method-redux-page', true)"><span class="formula-card-name">Redux</span><span class="formula-card-caption">降阶 · 84</span><span class="formula-card-arrow" aria-hidden="true">›</span></button>
@@ -544,7 +617,7 @@ html.site-starting,html.site-starting body{overflow:hidden!important;scrollbar-g
         </div>
     </div>
 
-    <div id="mobile-nav-method-yau-page" class="page-container formula-page mobile-learning-only">
+    <div id="mobile-nav-method-yau-page" class="page-container formula-page">
         <article class="formula-method-intro card mobile-method-guide">
             <h3>Yau</h3>
             <p>适合已经会四阶降阶，想在配剩余棱块前做好底层十字的选手。</p>
@@ -574,7 +647,7 @@ html.site-starting,html.site-starting body{overflow:hidden!important;scrollbar-g
         </article>
     </div>
 
-    <div id="mobile-nav-method-redux-page" class="page-container formula-page mobile-learning-only">
+    <div id="mobile-nav-method-redux-page" class="page-container formula-page">
         <article class="formula-method-intro card mobile-method-guide">
             <h3>Redux</h3>
             <p>四阶 8–4 降阶。先完成中心，再将十二条棱分成前八条和最后四条处理。</p>
@@ -602,7 +675,7 @@ html.site-starting,html.site-starting body{overflow:hidden!important;scrollbar-g
         </article>
     </div>
 
-    <div id="mobile-nav-method-ortega-page" class="page-container formula-page mobile-learning-only">
+    <div id="mobile-nav-method-ortega-page" class="page-container formula-page">
         <article class="formula-method-intro card">
             <h3>面先法</h3>
             <p>先拼出同色的一面，翻到下方。再把顶面四角转成同色，最后根据两层角块的排列选择 PBL 公式，同时完成排列。</p>
@@ -671,14 +744,10 @@ html.site-starting,html.site-starting body{overflow:hidden!important;scrollbar-g
         <section aria-label="收藏成绩">
             <div id="timer-favorites-list"></div>
         </section>
-        <hr class="favorites-divider">
+        <hr class="section-divider">
         <section aria-label="收藏公式">
             <p class="formula-favorite-status" role="status"></p>
             <div id="formula-favorites-list" class="formula-case-list"></div>
-        </section>
-        <hr id="music-favorites-divider" class="favorites-divider" hidden>
-        <section id="music-favorites-section" aria-label="收藏音乐" hidden>
-            <div id="music-favorites-list"></div>
         </section>
     </section>
 
@@ -762,7 +831,7 @@ html.site-starting,html.site-starting body{overflow:hidden!important;scrollbar-g
             </div>
             <div class="ios-setting-group custom-ui-group">
                 <span>版本号</span>
-                <span style="font-size: 14px; color: var(--text-muted); font-weight: 600;">2.13.0</span>
+                <span style="font-size: 14px; color: var(--text-muted); font-weight: 600;">2.20.0</span>
             </div>
             <div class="ios-setting-group custom-ui-group" style="margin-bottom:0"><span>作者</span><span style="font-size:14px;color:var(--text-muted);font-weight:600">b站@泡芙老师k3</span></div>
         </div>
@@ -794,7 +863,7 @@ html.site-starting,html.site-starting body{overflow:hidden!important;scrollbar-g
                 <span>COLL</span>
                 <span>CubingApp · cubingapp.com/algorithms/COLL</span>
             </div>
-            <div class="ios-setting-group custom-ui-group about-source-row mobile-learning-only" style="margin-bottom: 0;">
+            <div class="ios-setting-group custom-ui-group about-source-row" style="margin-bottom: 0;">
                 <span>ZBLL</span>
                 <span>ZBTrain · github.com/loltreeman/ZBTrain（MIT）</span>
             </div>
@@ -840,7 +909,7 @@ html.site-starting,html.site-starting body{overflow:hidden!important;scrollbar-g
         <div id="mobile-profile-panel" hidden>
             <section id="profile-messages" hidden aria-label="消息">
                 <button class="card profile-message-contact" type="button">
-                    <img class="profile-message-avatar" src="image/xiaofang-avatar-white.webp" alt="" width="46" height="46">
+                    <img loading="lazy" class="profile-message-avatar" src="image/xiaofang-avatar-white.webp" alt="" width="46" height="46">
                     <span><strong>小方</strong><small id="profile-robot-preview"></small></span>
                 </button>
                 <div id="profile-peer-list"></div>
@@ -909,7 +978,7 @@ html.site-starting,html.site-starting body{overflow:hidden!important;scrollbar-g
     <div id="forum-page" class="page-container">
         <div class="forum-shell">
             <header class="card page-intro-card">
-                <h2>论坛</h2>
+                <h2>社区</h2>
                 <p class="forum-intro">聊聊魔方练习、公式和比赛。选择话题后可查看并留言。</p>
             </header>
             <div id="forum-topics" class="forum-topic-grid"></div>
@@ -1395,8 +1464,10 @@ html.site-starting,html.site-starting body{overflow:hidden!important;scrollbar-g
          NB Timer 计时器页面
     ========================================= -->
     <div id="timer-page" class="page-container">
-        <!-- 保留计时器顶部的布局留白 -->
         <div class="page-header" style="z-index: 100; min-height: 44px; padding: 0;">
+            <button type="button" class="timer-desktop-return" aria-label="返回上一页" onclick="goBackFromTimer()">
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#mobile-nav-back"/></svg>
+            </button>
         </div>
 
         <div class="timer-layout">
@@ -1775,37 +1846,6 @@ html.site-starting,html.site-starting body{overflow:hidden!important;scrollbar-g
                     </div>
                 </div>
 
-                <section id="sidebar-view-music" class="sidebar-view" aria-label="音乐">
-                    <div class="timer-music-player">
-                        <div class="timer-music-art" aria-hidden="true">
-                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 17V5l11-2v12M9 8l11-2"/><ellipse cx="6" cy="17" rx="3" ry="2"/><ellipse cx="17" cy="15" rx="3" ry="2"/></svg>
-                        </div>
-                        <div class="timer-music-now">
-                            <h2></h2>
-                            <p></p>
-                        </div>
-                        <audio preload="auto" hidden></audio>
-                        <div class="timer-music-controls" role="group" aria-label="播放控制">
-                            <button type="button" class="timer-music-play" aria-label="播放">
-                                <svg viewBox="0 0 24 24" aria-hidden="true"><path class="timer-music-play-icon" d="m8 5 11 7-11 7Z"/><path class="timer-music-pause-icon" d="M9 5v14m6-14v14"/></svg>
-                            </button>
-                            <span class="timer-music-time">0:00 / 0:00</span>
-                            <input class="timer-music-seek" type="range" min="0" max="0" step="1" value="0" aria-label="播放进度" disabled>
-                            <button type="button" class="timer-music-favorite" aria-label="收藏曲目" aria-pressed="false">
-                                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20.5 4.8 13a4.6 4.6 0 0 1 6.5-6.5l.7.7.7-.7a4.6 4.6 0 0 1 6.5 6.5Z"/></svg>
-                            </button>
-                            <button type="button" class="timer-music-volume-toggle" aria-label="音量" aria-expanded="false" aria-controls="timer-music-volume">
-                                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9h4l5-4v14l-5-4H4Z"/><path class="timer-music-sound" d="M16 9a4 4 0 0 1 0 6m2-8a7 7 0 0 1 0 10"/><path class="timer-music-silent" d="m16.5 10 4 4m0-4-4 4"/></svg>
-                            </button>
-                            <div id="timer-music-volume" class="timer-music-volume" hidden>
-                                <button type="button" class="timer-music-mute">静音</button>
-                                <input type="range" min="0" max="1" value="1" step="0.05" aria-label="音量">
-                            </div>
-                        </div>
-                        <p class="timer-music-error" role="status" hidden>暂时无法播放这首曲目，请重试或切换曲目。</p>
-                        <ul class="timer-music-tracks" aria-label="预设曲目"></ul>
-                    </div>
-                </section>
 
                 <!-- 电脑端专属：侧边栏底部毛玻璃导航栏 -->
                 <nav class="desktop-sidebar-nav" aria-label="NB Timer">
@@ -1824,9 +1864,6 @@ html.site-starting,html.site-starting body{overflow:hidden!important;scrollbar-g
                             <circle cx="12" cy="12" r="3"></circle>
                             <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
                         </svg>
-                    </button>
-                    <button type="button" class="desktop-sidebar-btn" onclick="switchSidebarTab('music')" id="btn-sidebar-music" aria-label="音乐" aria-pressed="false" aria-controls="sidebar-view-music">
-                        <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 17V5l11-2v12M9 8l11-2"/><ellipse cx="6" cy="17" rx="3" ry="2"/><ellipse cx="17" cy="15" rx="3" ry="2"/></svg>
                     </button>
                 </nav>
                 <button type="button" id="timer-goal-desktop" class="timer-goal-trigger" aria-label="训练目标" aria-haspopup="dialog" aria-controls="timer-goal-dialog" hidden>
@@ -1901,7 +1938,6 @@ html.site-starting,html.site-starting body{overflow:hidden!important;scrollbar-g
                 <div id="timer-smart-result" class="smart-result-overlay" role="dialog" aria-modal="true" aria-label="智能魔方复原成绩" hidden><div class="smart-result-card"><button type="button" class="smart-result-close" onclick="closeTimerSmartResult()" aria-label="关闭成绩卡片">×</button><h3 class="smart-result-project"><span class="cubing-icon event-333" aria-hidden="true"></span><span>魔域智能</span></h3><div id="timer-smart-result-time" class="smart-result-time">0.00</div><div class="smart-result-stats"><div><span>步数</span><strong id="timer-smart-result-steps">0</strong></div><div><span>TPS</span><strong id="timer-smart-result-tps">0.0</strong></div><div><span>停顿率</span><strong id="timer-smart-result-pause">0.0%</strong></div></div><div class="smart-result-actions"><button type="button" class="smart-result-delete edit-btn-del" onclick="requestTimerSmartResultDelete(this)">删除</button><button type="button" class="edit-btn-confirm" onclick="closeTimerSmartResult()">关闭</button><button type="button" class="smart-result-analysis" onclick="openTimerSmartAnalysis()">数据分析</button></div></div></div>
                 <!-- 右下角打乱图展示面板 (毛玻璃组件) -->
                 <div class="timer-scramble-draw-panel" id="timer-scramble-draw-panel">
-                    <div id="timer-practice-caption" hidden></div>
                     <twisty-player id="timer-scramble-display" visualization="2D" control-panel="none" background="none"></twisty-player>
                 </div>
             </div>
@@ -1909,10 +1945,6 @@ html.site-starting,html.site-starting body{overflow:hidden!important;scrollbar-g
 
         <!-- 移动端专属：底部毛玻璃导航栏 (新增设置入口) -->
 
-        <button type="button" id="timer-goal-button" class="timer-bottom-circle timer-bottom-goal timer-goal-trigger" aria-label="训练目标" aria-haspopup="dialog" aria-controls="timer-goal-dialog" hidden>
-            <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1" fill="currentColor"/></svg>
-            <span class="timer-goal-badge" aria-hidden="true" hidden><span data-goal-count></span><span class="timer-goal-slash">/</span><span data-goal-target></span></span>
-        </button>
         <span id="timer-goal-announcement" class="timer-goal-announcement" role="status"></span>
         <nav class="timer-bottom-bar" aria-label="NB Timer">
             <button type="button" class="timer-tab-btn timer-dock-action timer-bottom-back" aria-label="返回上一页" onclick="goBackFromTimer()">
@@ -1937,8 +1969,13 @@ html.site-starting,html.site-starting body{overflow:hidden!important;scrollbar-g
                     <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
                 </svg>
             </button>
-            <button type="button" class="timer-tab-btn timer-bottom-music" onclick="switchTimerTab('music')" id="btn-tab-music" aria-label="音乐" aria-pressed="false" aria-controls="sidebar-view-music">
-                <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 17V5l11-2v12M9 8l11-2"/><ellipse cx="6" cy="17" rx="3" ry="2"/><ellipse cx="17" cy="15" rx="3" ry="2"/></svg>
+            <button type="button" id="timer-goal-button" class="timer-tab-btn timer-dock-action timer-bottom-goal timer-goal-trigger" aria-label="训练目标" aria-haspopup="dialog" aria-controls="timer-goal-dialog">
+                <svg width="30" height="30" viewBox="0 0 30 30" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M16.8 4.8a11.5 11.5 0 1 0 8.4 8.4M14.8 9.6a6.5 6.5 0 1 0 5.6 5.6"/>
+                    <circle cx="14" cy="16" r="2.1" fill="currentColor" stroke="none"/>
+                    <path d="M14 16 25 5M20 10V6l4-4v4h4l-4 4z" fill="currentColor" stroke-width="1.8"/>
+                </svg>
+                <span class="timer-goal-badge" aria-hidden="true" hidden><span data-goal-count></span><span class="timer-goal-slash">/</span><span data-goal-target></span></span>
             </button>
         </nav>
     </div>
@@ -2042,7 +2079,8 @@ html.site-starting,html.site-starting body{overflow:hidden!important;scrollbar-g
     ========================================= -->
     <div id="search-page" class="page-container search-page-fixed">
         <input type="hidden" id="search-input"><div id="autocomplete-search" hidden></div>
-<section class="card player-directory"><form id="directory-filters" onsubmit="event.preventDefault();submitDirectorySearch()"><h3 id="directory-count">选手列表</h3><input id="directory-country" type="hidden" value="CN"><button type="button" class="directory-filter" id="directory-country-button" onclick="openDirectoryFilter('country')"><span>中国</span><span class="setting-chevron-wrap" aria-hidden="true"><svg class="setting-chevron" viewBox="0 0 20 20" width="16" height="16"><path d="m8 5 5 5-5 5"/></svg></span></button><input id="directory-gender" type="hidden" value=""><button type="button" class="directory-filter" id="directory-gender-button" onclick="openDirectoryFilter('gender')"><span>全部</span><span class="setting-chevron-wrap" aria-hidden="true"><svg class="setting-chevron" viewBox="0 0 20 20" width="16" height="16"><path d="m8 5 5 5-5 5"/></svg></span></button><div class="directory-name-pair"><input class="settings-text-input" id="directory-name" placeholder="姓名或 WCA ID" aria-label="选手姓名或WCA ID"><span class="directory-vs">VS</span><input class="settings-text-input" id="directory-name-b" placeholder="选手 B" aria-label="选手B"><div id="directory-autocomplete-a" class="autocomplete-list directory-pk-suggestions"></div><div id="directory-autocomplete-b" class="autocomplete-list directory-pk-suggestions"></div></div><button class="directory-search pk-cancel-btn" type="submit">搜索</button></form><div class="directory-table-wrap"><table><thead><tr><th>姓名</th><th>WCA ID</th><th>地区</th><th>性别</th></tr></thead><tbody id="directory-rows"></tbody></table></div><div class="directory-pages news-compact-pagination"></div></section>
+<section class="card player-directory"><form id="directory-filters" onsubmit="event.preventDefault();submitDirectorySearch()"><h3 id="directory-count">选手列表</h3><input id="directory-country" type="hidden" value="CN"><button type="button" class="directory-filter" id="directory-country-button" onclick="openDirectoryFilter('country')"><span>中国</span><span class="setting-chevron-wrap" aria-hidden="true"><svg class="setting-chevron" viewBox="0 0 20 20" width="16" height="16"><path d="m8 5 5 5-5 5"/></svg></span></button><input id="directory-gender" type="hidden" value=""><button type="button" class="directory-filter" id="directory-gender-button" onclick="openDirectoryFilter('gender')"><span>全部</span><span class="setting-chevron-wrap" aria-hidden="true"><svg class="setting-chevron" viewBox="0 0 20 20" width="16" height="16"><path d="m8 5 5 5-5 5"/></svg></span></button><div class="directory-name-pair"><input class="settings-text-input" id="directory-name" placeholder="姓名或 WCA ID" aria-label="选手姓名或WCA ID"><span class="directory-vs">VS</span><input class="settings-text-input" id="directory-name-b" placeholder="选手 B" aria-label="选手B"><div id="directory-autocomplete-a" class="autocomplete-list directory-pk-suggestions"></div><div id="directory-autocomplete-b" class="autocomplete-list directory-pk-suggestions"></div></div><button class="directory-search pk-cancel-btn" type="submit">搜索</button></form><div class="directory-table-wrap"><table><thead><tr><th>姓名</th><th>WCA ID</th><th>地区</th><th>性别</th></tr></thead><tbody id="directory-rows"></tbody></table></div></section>
+        <div class="directory-pages pagination-controls news-compact-pagination"></div>
     </div>
 
     <div id="cube-explorer-page" class="page-container">
@@ -2066,7 +2104,7 @@ html.site-starting,html.site-starting body{overflow:hidden!important;scrollbar-g
                         <div class="ce-section-heading ce-solver-heading"><h3>寻找解法</h3><div class="ce-depth-control"><label for="ce-depth">步数设置</label><div class="ce-stepper"><button type="button" data-ce="minus" aria-label="减少步数">−</button><input id="ce-depth" type="number" min="1" max="24" value="20" inputmode="numeric" aria-label="求解步数上限"><button type="button" data-ce="plus" aria-label="增加步数">+</button></div></div></div>
                         <button type="button" class="ce-button ce-solve-button pk-cancel-btn" id="ce-solve" data-ce="solve"><span class="spinner ce-spinner" aria-hidden="true" hidden></span><span id="ce-solve-text">求解当前状态</span></button>
                         <div id="ce-status" class="ce-status" role="status" aria-live="polite">准备就绪。</div>
-                        <div class="ce-history-panel"><div class="ce-section-heading ce-history-heading"><h3 id="ce-history-title">解法记录</h3><button type="button" class="ce-text-button" data-ce="clear">清空记录</button></div><div class="ce-history-wrap"><div id="ce-history" tabindex="0" role="region" aria-labelledby="ce-history-title"><p class="ce-empty">求解后，记录会保存在这里。</p></div><div id="ce-history-scrollbar" role="scrollbar" aria-label="滚动解法记录" aria-controls="ce-history" aria-orientation="vertical" aria-valuemin="0" aria-valuemax="0" aria-valuenow="0" tabindex="0" hidden><span class="ce-history-scroll-thumb"></span></div></div></div>
+                        <div class="ce-history-panel"><div class="ce-section-heading ce-history-heading"><h3 id="ce-history-title">解法记录</h3><button type="button" class="ce-text-button" data-ce="clear">清空记录</button></div><div class="ce-history-wrap"><div id="ce-history" tabindex="0" role="region" aria-labelledby="ce-history-title"><p class="ce-empty">求解后，记录会保存在这里。</p></div></div></div>
                     </div>
                 </section>
             </div>
@@ -2418,23 +2456,23 @@ html.site-starting,html.site-starting body{overflow:hidden!important;scrollbar-g
                     </div>
                 </div>
                 <dl data-my-home-settings-panel="help" hidden>
-                    <div><dt>昼夜</dt><dd>日地月模式可选择跟随现实时间、模拟昼夜或固定时间。跟随现实时间时，家园在 6 点日出、18 点日落，模拟时间每 24 分钟循环 1 次。黑洞和三体模式使用固定天象。</dd></div>
-                    <div><dt>家园资产</dt><dd>NB Timer 有效还原会增加资产。动物当天吃饱后，按购买原价的 20% 发放收入。</dd></div>
-                    <div><dt>养殖场</dt><dd>新购动物次日起每天自动投喂 1 次，吃饱后获得收益。点击动物可命名，名字只在探索视角显示。每只羊和猪吃 2 袋，鸡吃 0.5 袋，马吃 3 袋。马价 ¥200，喂饱后每天收入 ¥40。连续 3 个自然日没吃饱的动物会死亡。每个圈和马厩最多显示 5 只。</dd></div>
-                    <div><dt>耕地与灌溉</dt><dd>屋后北岛有 12 块田，初始种有一块胡萝卜。每日按本地自然日结算，离线期间下次进入补算。每块有成熟作物的田每天自动扣 ¥5，次日起按成熟株数收获，无需买水或重复播种。余额不足按地块编号依次浇水，当天补足可补浇。未浇水无收成，连续 3 天缺水会枯死。</dd></div>
-                    <div><dt>种子与售价</dt><dd>胡萝卜、小麦、西瓜种子每粒分别 ¥3、¥7、¥12，收成每份卖 ¥1、¥2、¥3。每田最多种 9 株同种作物，可补种。每株次日起每天收获一份。</dd></div>
+                    <div><dt>昼夜</dt><dd>日地月模式可跟随现实时间、模拟昼夜或固定时间。跟随现实时间时，日出为 6 点，日落为 18 点；模拟昼夜每 24 分钟循环一次。黑洞和三体模式使用固定天象。</dd></div>
+                    <div><dt>家园资产</dt><dd>在 NB Timer 中完成有效还原可增加资产，喂饱动物可获得买价的 20%。作物收获后自动放入背包，出售后计入资产。</dd></div>
+                    <div><dt>养殖场</dt><dd>新购动物从次日起每天自动喂食一次。每匹马吃 5 袋饲料，每只羊和猪吃 2 袋，每只鸡吃半袋。马的买价为 ¥200，喂饱后每天可获得 ¥40。连续 3 天未吃饱的动物会死亡。每个圈舍最多显示 5 只动物，切到探索视角后可点按动物命名或查看名字。</dd></div>
+                    <div><dt>耕地与灌溉</dt><dd>屋后北岛有 12 块田，其中一块已种好胡萝卜。每块有成熟作物的田每天自动扣除 ¥5 水费，浇水后按成熟株数收获，无需重复播种。余额不足时按地块编号依次浇水，当天补足余额可补浇。未浇水的耕地当天没有收成，连续缺水 3 天后作物会枯死。家园按本地自然日结算，离线期间的收支在下次进入时补算。</dd></div>
+                    <div><dt>种子与售价</dt><dd>胡萝卜、小麦、西瓜种子每粒分别 ¥3、¥7、¥12，收成每份卖 ¥1、¥2、¥3。每株每天收获一份。</dd></div>
                 </dl>
                 <dl data-my-home-settings-panel="features" hidden>
-                    <div><dt>音乐</dt><dd>点击音符开启或关闭家园音乐。离开家园时音乐停止，重新进入时会从头播放。关闭音乐后，再次进入仍保持关闭。</dd></div>
-                    <div><dt>切换视角</dt><dd>点击音符右侧的双箭头，在自由和探索之间切换。电脑端也可按 V。</dd></div>
-                    <div><dt>背包</dt><dd>点击右上角背包查看自动收获的作物。点图标后用加减器选择数量，出售换取资产。</dd></div>
-                    <div><dt>播种与移除</dt><dd>在商店买种子，切到探索视角，走近田地点按，电脑用准心对准后点击或按 E。选种子后点播种。未满可补种，换种前须移除已有作物，种子不退还。自由视角不能操作耕地。</dd></div>
+                    <div><dt>音乐</dt><dd>点按音符可开关家园音乐。离开家园时音乐停止，下次进入时从头播放；若已关闭音乐，再次进入时仍保持关闭。</dd></div>
+                    <div><dt>切换视角</dt><dd>点按音符右侧的双箭头可切换自由视角和探索视角，电脑上也可按 V 键。</dd></div>
+                    <div><dt>背包</dt><dd>点按右上角的背包查看收获的作物，选择作物并调整数量后，点按「出售」即可换取资产。</dd></div>
+                    <div><dt>播种与移除</dt><dd>在商店购买种子后，切到探索视角，走近并点按耕地。选好种子和数量后点按「播种」，次日起即可收获。每块田最多种 9 株同种作物，未种满时可以补种。换种前需移除原有作物，已用的种子不退还。电脑上可用准心对准耕地，单击鼠标或按 E 键。</dd></div>
                     <div><dt>资产</dt><dd>点击右上角的金额查看余额和收入计算规则。</dd></div>
                     <div><dt>自由视角</dt><dd>触屏单指拖动旋转，双指捏合缩放，双指同向拖动平移。电脑用左键拖动旋转，右键或 Shift + 左键拖动平移，滚轮缩放。</dd></div>
-                    <div><dt>探索视角 · 触屏</dt><dd>按住方向键或推动摇杆移动，在场景中拖动转向。点菱形按钮跳跃。方向键模式下，开启「跳跃按键居左」后，可以按住前进，滑到菱形键往前跳，再滑回前进键继续走。</dd></div>
+                    <div><dt>探索视角 · 触屏</dt><dd>按住方向键或推动摇杆移动，拖动场景转向，点按菱形按钮跳跃。使用方向键并开启「跳跃按键居左」后，可从前进键滑到菱形键向前跳跃，再滑回前进键继续移动。</dd></div>
                     <div><dt>探索视角 · 电脑</dt><dd>点击场景锁定鼠标，移动鼠标转向，按 Esc 释放。用 WASD 或方向键移动，按空格跳跃。</dd></div>
-                    <div><dt>商店</dt><dd>自由视角下，点击商店所在的区域。探索视角下，先走近商店柜台，再用手指点柜台，或在电脑上用准心对准柜台后点击或按 E。</dd></div>
-                    <div><dt>养殖场</dt><dd>自由视角下，点击圈舍所在的区域。探索视角下，先走近自动饲料机，再用手指点按，或在电脑上用准心对准后点击或按 E。「清理」可处理死亡动物，按购买原价的 10% 回收资金。</dd></div>
+                    <div><dt>商店</dt><dd>自由视角下，点按商店即可进入；探索视角下，走近并点按柜台。电脑上可用准心对准柜台，单击鼠标或按 E 键。</dd></div>
+                    <div><dt>养殖场入口</dt><dd>自由视角下，点按圈舍即可进入；探索视角下，走近并点按自动饲料机。电脑上可用准心对准饲料机，单击鼠标或按 E 键。点按「清理」可按买价的 10% 回收死亡动物。</dd></div>
                 </dl>
             </div>
         </dialog>
@@ -2451,7 +2489,7 @@ html.site-starting,html.site-starting body{overflow:hidden!important;scrollbar-g
         <dialog class="my-home-help my-home-funds" aria-labelledby="my-home-funds-title">
             <div class="my-home-help-heading"><h2 id="my-home-funds-title" tabindex="-1" autofocus>家园资产</h2><form method="dialog"><button type="submit" aria-label="关闭资产说明">×</button></form></div>
             <div class="my-home-feeder-balance"><span>当前资产</span><output data-my-home-cash>¥—</output></div>
-            <p>动物喂饱后获得买价的 20%。每块有成熟作物的田每日自动扣 ¥5 水费，收成进入背包，出售后计入资产。</p>
+
             <p>每次有效还原可转化的收入对应关系：</p>
             <dl class="my-home-money-rules" data-money-rules></dl>
         </dialog>
@@ -2467,50 +2505,31 @@ html.site-starting,html.site-starting body{overflow:hidden!important;scrollbar-g
         </dialog>
         <dialog class="my-home-help my-home-shop" aria-labelledby="my-home-shop-title">
             <div class="my-home-help-heading"><h2 id="my-home-shop-title" tabindex="-1" autofocus>商店</h2><form method="dialog"><button type="submit" aria-label="关闭商店">×</button></form></div>
-            <div class="my-home-feeder-balance"><span>当前资金</span><output data-my-home-cash>¥—</output></div>
+            <div class="my-home-feeder-balance"><span>当前资产</span><output data-my-home-cash>¥—</output></div>
             <div class="my-home-management-list" data-my-home-shop></div>
             <p class="my-home-management-status" role="status" data-management-status hidden></p>
         </dialog>
     </section>
 
-    <script src="database.js?v=1.60.0"></script>
-    <script src="scramble_engine.js?v=2.2.0-fto"></script>
-    <script src="vendor/lz-string-1.5.0.min.js"></script>
-    <script src="dc_timer_import.js?v=1.48.2"></script>
-    <script src="my_home/my_home_feed.js?v=2.13.0"></script>
-    <script src="timer_history_sort.js?v=1.85.0"></script>
-    <script src="timer_history_list.js?v=1.94.0"></script>
-    <script src="loading_status.js?v=shared-loading"></script>
-    <script src="profile_data_worker.js?v=2.8.0"></script>
-    <script src="dataset_loader.js?v=2.8.0"></script>
-    <script src="timer_gestures.js"></script>
-    <script src="main.js?v=space-stop1"></script>
-    <script src="my_home/my_home_daylight.js?v=2.4.0-fields-1" defer></script>
-    <script src="home_athletes.js?v=rail7" defer></script>
-    <script src="chat_actions.js?v=2.10.0-layout1" defer></script>
-    <script src="profile_contacts.js?v=2.9.0" defer></script>
-    <script src="profile_messages.js?v=2.9.0" defer></script>
-    <script src="mobile_navigation.js?v=2.13.0-cover" defer></script>
-    <script src="timer_goal.js?v=1.100.0-goal-layout" defer></script>
-    <script src="timer_avg_details.js?v=2.3.0-detail-layout" defer></script>
-    <script src="timer_music.js?v=2.2.0-music-favorites" defer></script>
-    <script src="site_background.js?v=2.9.0" defer></script>
-    <script src="forum.js?v=2.2.0-forum-notice"></script>
-    <script src="account.js?v=2.8.0"></script>
-    <script src="account_security_question.js?v=farm3"></script>
 
 <div id="timer-daily-overlay" class="timer-daily-overlay" role="dialog" aria-modal="true" aria-labelledby="timer-daily-title" hidden onclick="if(event.target===this)closeTimerDailyStats()"><div class="timer-chart-card timer-inset-card timer-daily-card"><div class="timer-daily-heading timer-chart-heading"><h3 id="timer-daily-title">日常统计</h3><button type="button" aria-label="关闭日常统计" onclick="closeTimerDailyStats()">×</button></div><div class="timer-daily-tabs"><span class="timer-daily-thumb" aria-hidden="true"></span><button type="button" data-period="day" onclick="setTimerDailyPeriod('day')">日</button><button type="button" data-period="month" onclick="setTimerDailyPeriod('month')">月</button><button type="button" data-period="year" onclick="setTimerDailyPeriod('year')">年</button></div><div class="timer-daily-date"><button id="timer-daily-prev" type="button" aria-label="上一时间段" onclick="moveTimerDailyPeriod(-1)"><span aria-hidden="true">&lt;</span></button><span id="timer-daily-range"></span><button id="timer-daily-next" type="button" aria-label="下一时间段" onclick="moveTimerDailyPeriod(1)"><span aria-hidden="true">&gt;</span></button></div><div id="timer-daily-chart" class="timer-daily-chart"></div><div class="timer-daily-metrics"><div><span>还原次数</span><strong id="timer-daily-count">0/0</strong></div><div><span>平均</span><strong id="timer-daily-mean">N/A</strong></div><div><span>最快单次</span><strong id="timer-daily-best">-</strong></div><div><span>最慢单次</span><strong id="timer-daily-worst">-</strong></div></div></div></div>
 <dialog id="timer-goal-dialog" aria-labelledby="timer-goal-title">
     <div class="timer-goal-content timer-inset-card">
         <div class="timer-daily-heading timer-chart-heading"><h3 id="timer-goal-title">设定目标</h3><button type="button" data-goal-close aria-label="关闭设定目标">×</button></div>
         <p id="timer-goal-project"></p>
-        <div id="timer-goal-progress" hidden>
-            <p id="timer-goal-status"></p>
-            <progress aria-label="训练目标进度"></progress>
+        <div id="timer-goal-progress">
+            <p id="timer-goal-status">等待设定目标</p>
+            <progress aria-label="训练目标进度" value="0" max="1"></progress>
         </div>
         <form id="timer-goal-form">
-            <label for="timer-goal-count">目标练习次数</label>
-            <input id="timer-goal-count" class="ios-input settings-text-input" type="number" min="1" max="9999" step="1" inputmode="numeric" required>
+            <div class="timer-goal-row">
+                <label for="timer-goal-count">目标练习次数</label>
+                <div class="ce-stepper">
+                    <button type="button" data-goal-step="-1" aria-label="减少目标练习次数">−</button>
+                    <input id="timer-goal-count" type="number" min="1" max="9999" step="1" inputmode="numeric" required>
+                    <button type="button" data-goal-step="1" aria-label="增加目标练习次数">+</button>
+                </div>
+            </div>
             <div class="edit-popup-actions timer-goal-presets">
                 <button type="button" class="edit-btn-cancel" data-goal-preset="5" aria-pressed="false">5 把</button>
                 <button type="button" class="edit-btn-cancel" data-goal-preset="12" aria-pressed="false">12 把</button>
@@ -2518,7 +2537,6 @@ html.site-starting,html.site-starting body{overflow:hidden!important;scrollbar-g
                 <button type="button" class="edit-btn-cancel" data-goal-preset="50" aria-pressed="false">50 把</button>
                 <button type="button" class="edit-btn-cancel" data-goal-preset="100" aria-pressed="false">100 把</button>
             </div>
-            <p class="timer-transfer-help">设定后，每次保存的练习计入当前项目，DNF 也计入。</p>
             <div class="edit-popup-actions timer-goal-actions">
                 <button type="button" id="timer-goal-clear" class="edit-btn-cancel" hidden>取消目标</button>
                 <button type="submit" id="timer-goal-start" class="edit-btn-confirm">开始目标</button>
@@ -2542,12 +2560,41 @@ html.site-starting,html.site-starting body{overflow:hidden!important;scrollbar-g
         <p class="challenge-bluetooth-feedback" role="status" hidden></p>
     </div>
 </div>
-    <script src="timer_smart.js?v=2.4.0-fields-1"></script>
-    <script src="timer_bluetooth.js?v=1.70.0"></script>
-    <script src="challenge_timer_sync.js?v=1.101.0"></script>
-    <script src="challenge_smart.js?v=1.101.0-challenge-sync"></script>
-    <script src="my_home/my_home.js?v=2.13.0" defer></script>
-    <script src="timer_score_favorites.js?v=2.1.0-mobile-profile"></script>
-    <script src="formulas/formula_favorites.js?v=2.2.0-local-formulas"></script>
+    <template id="site-features">
+    <link rel="stylesheet" href="style.css?v=2.20.0-folders">
+    <link rel="stylesheet" href="formulas/formula_pages.css?v=2.2.0-intro-spacing">
+    <link rel="stylesheet" href="my_home/my_home.css?v=2.18.0">
+    <link rel="stylesheet" href="profile/profile_messages.css?v=2.18.0">
+    <script src="results/database.js?v=1.60.0"></script>
+    <script src="scramble/scramble_engine.js?v=2.2.0-fto"></script>
+    <script src="vendor/lz-string-1.5.0.min.js"></script>
+    <script src="timer/dc_timer_import.js?v=1.48.2"></script>
+    <script src="my_home/my_home_feed.js?v=2.18.0"></script>
+    <script src="timer/timer_history_sort.js?v=1.85.0"></script>
+    <script src="timer/timer_history_list.js?v=1.94.0"></script>
+    <script src="shared/loading_status.js?v=shared-loading"></script>
+    <script src="profile/profile_data_worker.js?v=2.8.0"></script>
+    <script src="results/dataset_loader.js?v=2.8.0"></script>
+    <script src="timer/timer_gestures.js"></script>
+    <script src="main.js?v=2.20.0-folders"></script>
+    <script src="community/forum.js?v=2.18.0"></script>
+    <script src="account/account.js?v=2.19.0-nav2"></script>
+    <script src="account/account_security_question.js?v=farm3"></script>
+    <script src="timer/timer_smart.js?v=2.18.0"></script>
+    <script src="shared/stepper.js?v=2.19.0-step1"></script>
+    <script src="shared/scroll_thumb.js?v=2.19.0-nav7"></script>
+    <script src="my_home/my_home_daylight.js?v=2.4.0-fields-1"></script>
+    <script src="profile/chat_actions.js?v=2.10.0-layout1"></script>
+    <script src="profile/profile_contacts.js?v=2.18.0"></script>
+    <script src="profile/profile_messages.js?v=2.18.0"></script>
+    <script src="timer/timer_goal.js?v=2.19.0-step1"></script>
+    <script src="timer/timer_avg_details.js?v=2.3.0-detail-layout"></script>
+    <script src="timer/timer_bluetooth.js?v=2.18.0"></script>
+    <script src="challenge/challenge_timer_sync.js?v=1.101.0"></script>
+    <script src="challenge/challenge_smart.js?v=1.101.0-challenge-sync"></script>
+    <script src="my_home/my_home.js?v=2.19.0-nav2"></script>
+    <script src="timer/timer_score_favorites.js?v=2.1.0-mobile-profile"></script>
+    <script src="formulas/formula_favorites.js?v=2.19.0-nav7"></script>
+    </template>
 </body>
 </html>

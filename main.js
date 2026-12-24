@@ -13,6 +13,8 @@ function ensureLocalPlayers() {
     return localPlayersPromise;
 }
 let historyStack = [];
+// Invalidate async page opens as soon as another navigation is requested.
+let routeRevision = 0;
 let competitionCountdownTimer = null;
 let competitionAvailabilityTimer = null;
 let activeCompetitionDetail = null;
@@ -454,7 +456,8 @@ function setupAutocomplete(inputId, dropdownId, onSelectCallback, enabled = () =
     });
 }
 
-document.addEventListener("DOMContentLoaded", () => {
+// Start once the navigation and its prerequisites are ready. Keep a fallback for older HTML.
+function startSite() {
     setupAutocomplete('search-input', 'autocomplete-search', (wcaId) => {
         showPerson(wcaId);
     });
@@ -470,62 +473,11 @@ document.addEventListener("DOMContentLoaded", () => {
         });
     }
 
-    // ================= 全局导航栏下拉菜单逻辑 =================
-    // 每次展开和收起都逆时针转半圈，旋转中心固定在箭头自身。
-    function rotateNavArrow(item) {
-        const arrow = item.querySelector(':scope > svg');
-        if (!arrow) return;
-        const turns = Number(arrow.dataset.halfTurns || 0) + 1;
-        arrow.dataset.halfTurns = String(turns);
-        arrow.style.transform = `rotate(${-180 * turns}deg)`;
-    }
-
-    // 统一关闭所有全局导航下拉窗；不使用 hide-dropdown 等“伪隐藏”状态。
-    window.closeNavDropdowns = function() {
-        document.querySelectorAll('.nav-menu-item.has-dropdown').forEach(item => {
-            if (item.classList.contains('dropdown-open')) {
-                item.classList.remove('dropdown-open');
-                rotateNavArrow(item);
-            }
-        });
-    };
-
-    const dropdownItems = document.querySelectorAll('.nav-menu-item.has-dropdown');
-
-    dropdownItems.forEach(item => {
-        item.addEventListener('click', function(e) {
-            // 下拉项目由它自己的点击处理；这里不重复切换父菜单。
-            if (e.target.closest('.dropdown-content a')) return;
-
-            e.stopPropagation();
-            const shouldOpen = !this.classList.contains('dropdown-open');
-            window.closeNavDropdowns();
-            if (shouldOpen) {
-                this.classList.add('dropdown-open');
-                fitNavDropdown(this);
-                rotateNavArrow(this);
-            }
-        });
-    });
-
-    document.querySelectorAll('.dropdown-content a').forEach(link => {
-        link.addEventListener('click', function(e) {
-            // 先彻底清理状态，再让 HTML 上的 onclick 执行跳转/打开页面。
-            window.closeNavDropdowns();
-            e.stopPropagation();
-        });
-    });
-
-    // 点击菜单外部的任意位置关闭下拉窗。
-    document.addEventListener('click', function(e) {
-        if (!e.target.closest('.nav-menu-item.has-dropdown')) {
-            window.closeNavDropdowns();
-        }
-    });
-
-    void finishStartup();
+    if (!window.earlyRoute) finishStartup();
     void initData();
-});
+    window.dispatchEvent(new Event("site-ready"));
+}
+document.addEventListener("nb-feature-ready", startSite, {once:true});
 
 function formatName(rawName) {
     if (!rawName) return '';
@@ -742,8 +694,10 @@ async function openFormulaCategory(type) {
 }
 
 async function openFormulaCase(type, name) {
+    const destination = ++routeRevision;
     const request = ++formulaCaseRequest;
     const [data, viewer] = await Promise.all([formulaDataFor(type), preloadFormulaViewer()]);
+    if (destination !== routeRevision) return;
     const item = data[type]?.find(entry => String(entry.name) === String(name));
     if (!item) return;
     document.getElementById('formula-detail-title').textContent = formatFormulaCaseName(type, item.name);
@@ -822,6 +776,8 @@ const tablePageBodies = {
 const tableScrollContainer = body => body.closest('.table-responsive, .competition-table-scroll');
 
 function navigateTo(pageId, isForward = false) {
+    if (window.MobileNavigation?.isMobileOnlyHub?.(pageId)) pageId = 'home-page';
+    ++routeRevision;
     if (pageId !== 'monthly-timer-page' && requestMonthlyExit(() => navigateTo(pageId, isForward))) return;
     const currentPage = document.querySelector('.page-container.active');
     const mobileNavigation = window.MobileNavigation;
@@ -846,9 +802,10 @@ function navigateTo(pageId, isForward = false) {
         historyStack = [];
     }
 
+    const resetScroll = window.scrollY !== 0 || window.scrollX !== 0;
     showPage(pageId);
 
-    window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
+    if (resetScroll) window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
 
 }
 
@@ -858,6 +815,7 @@ function goHome() {
 }
 
 function goBack() {
+    ++routeRevision;
     if (requestMonthlyExit(goBack)) return;
 
     // 强制关闭完赛撒花弹窗
@@ -868,6 +826,8 @@ function goBack() {
 
     if (document.querySelector('#challenge-page.active') && chalState === 'RUNNING') return;
 
+    // A tool opened on touch may still be active after switching to desktop.
+    while (historyStack.length && window.MobileNavigation?.isMobileOnlyHub?.(historyStack.at(-1).id)) historyStack.pop();
     if (window.MobileNavigation?.transitionPracticeDock(historyStack.at(-1)?.id || 'home-page', goBack)) return;
     if (inlinePkState !== 0) cancelInlinePK();
 
@@ -951,7 +911,6 @@ function showPage(pageId, restoreTable = false) {
     if (enteringPage && previousPage?.id === 'timer-page') {
         closeTimerEventPopup(undefined, true);
         document.getElementById('timer-group-stats-popup').style.display = 'none';
-        window.TimerMusic?.stop();
         timerDiagramJobs.get('timer-scramble-display')?.controller.abort();
     }
     if (enteringPage && previousPage?.id === 'comps-page' && pageId !== 'competition-detail-page') ++competitionListSequence;
@@ -972,6 +931,7 @@ function showPage(pageId, restoreTable = false) {
         competitionAvailabilityTimer = null;
     }
     if (enteringPage && previousPage?.id === 'timer-page') resetInspection();
+    if (pageId === 'comps-page') ensureCompetitionList();
     const page = document.getElementById(pageId);
     const tableBodyId = tablePageBodies[pageId];
     if (tableBodyId) {
@@ -985,7 +945,7 @@ function showPage(pageId, restoreTable = false) {
     const reuseRows = enteringPage && !restoreTable && firstRow && !firstRow.classList.contains('table-status-row');
     if (reuseRows) firstRow.parentNode.classList.remove('ranking-transition-in');
     if (enteringPage || !hasDeferredTable) {
-        document.querySelectorAll('.page-container.active').forEach(activePage => activePage.classList.remove('active'));
+        previousPage?.classList.remove('active');
         page.classList.add('active');
         window.MobileNavigation?.pageChanged(pageId);
     }
@@ -1013,7 +973,7 @@ function showPage(pageId, restoreTable = false) {
     if (enteringPage && pageId === 'settings-page' && typeof recoverAccountDeveloperAccess === 'function') {
         void recoverAccountDeveloperAccess();
     }
-    if (pageId === 'timer-page') syncTimerFontSizeControls();
+    if (pageId === 'timer-page' || pageId === 'monthly-timer-page') syncTimerFontSizeControls();
     if (pageId === 'challenge-page' && previousPage?.id !== pageId && chalCategory === 'smart') ChallengeSmart.enter();
     if (pageId === 'cube-explorer-page') window.CubeExplorer?.enter();
     if (page.classList.contains('discovery-page')) window.Discovery?.enter(pageId);
@@ -1066,13 +1026,29 @@ function cancelInlinePK() {
     document.querySelectorAll('[data-inline-pk-id]').forEach(syncInlinePkButton);
 }
 
+function featureStyle(path) {
+    const existing = document.querySelector('link[href="' + path + '"]');
+    if (existing?.sheet) return Promise.resolve();
+    return new Promise((resolve,reject) => {
+        const link = existing || document.createElement('link');
+        link.addEventListener('load',resolve,{once:true});
+        link.addEventListener('error',() => { link.remove(); reject(new Error(path)); },{once:true});
+        if (!existing) {
+            link.rel='stylesheet';
+            link.href=path;
+            document.head.append(link);
+        }
+    });
+}
 async function openDiscovery(kind, options = {}) {
     if (kind !== 'insight') return;
-    closeNavDropdowns();
+    const destination = ++routeRevision;
     try {
-        await loadOptionalScript('analysis.js?v=2.0.9', () => !!window.Discovery);
+        await Promise.all([featureStyle('analysis/analysis.css?v=2.18.0'),loadOptionalScript('analysis/analysis.js?v=2.19.0-pages', () => !!window.Discovery)]);
+        if (destination !== routeRevision) return;
+        loadTimerData();
         window.Discovery.open(kind, options);
-    } catch (error) { alert('新页面暂时无法加载，请稍后重试。'); }
+    } catch (error) { if (destination === routeRevision) alert('新页面暂时无法加载，请稍后重试。'); }
 }
 
 function openTimerAnalysis(){
@@ -1084,7 +1060,7 @@ function openTimerAnalysis(){
 async function openCubeExplorer() {
     navigateTo('cube-explorer-page', true);
     try {
-        await loadOptionalScript('cube_explorer.js?v=shared-loading', () => !!window.CubeExplorer);
+        await Promise.all([featureStyle('cube_explorer/cube_explorer.css?v=2.18.0'),loadOptionalScript('cube_explorer/cube_explorer.js?v=2.15.0', () => !!window.CubeExplorer)]);
         if (document.getElementById('cube-explorer-page').classList.contains('active')) window.CubeExplorer.enter();
     } catch (error) {
         const message = '工具暂时无法加载，请重新打开后重试。';
@@ -1112,9 +1088,10 @@ async function executeInlinePK() {
     let pB_id = pendingPkPlayerB.id;
     cancelInlinePK();
 
+    const destination = ++routeRevision;
     const players = await withPlayerLoading(() => Promise.all([resolvePlayerAsync(pA_id, '选手A'), resolvePlayerAsync(pB_id, '选手B')]));
 
-    if(players[0] && players[1]) {
+    if(destination === routeRevision && players[0] && players[1]) {
         addPkHistory(players[0], players[1]);
         navigateTo('pk-result-page', true);
         return renderPK(players[0], players[1]);
@@ -1157,15 +1134,15 @@ function openPkPage() {
 }
 
 async function compareDirectoryPlayers(idA, idB) {
-
+    const destination = ++routeRevision;
     let playerA, playerB;
     try {
         await showPkLookupLoading();
         playerA = await resolvePlayerAsync(idA, '左边选手A');
-        if (!playerA) return;
+        if (!playerA || destination !== routeRevision) return;
         if (document.getElementById('pk-lookup-loading').hidden) await showPkLookupLoading();
         playerB = await resolvePlayerAsync(idB, '右边选手B');
-        if (!playerB) return;
+        if (!playerB || destination !== routeRevision) return;
     } finally {
         hidePkLookupLoading();
     }
@@ -1213,9 +1190,10 @@ async function performSearch() {
     const val = document.getElementById('search-input').value.trim();
     if (!val) return alert('请输入想要查询的选手姓名或 WCA ID！');
 
+    const destination = ++routeRevision;
     const player = await withPlayerLoading(() => resolvePlayerAsync(val, '成绩查询'));
 
-    if (player) {
+    if (player && destination === routeRevision) {
         addSearchHistory(player);
         renderPersonPage(player);
     }
@@ -1223,9 +1201,10 @@ async function performSearch() {
 
 // 修复：点击名字跳转个人主页的函数
 async function showPerson(wcaId) {
+    const destination = ++routeRevision;
     const player = await withPlayerLoading(() => resolvePlayerAsync(wcaId, '个人主页'));
 
-    if (player) {
+    if (player && destination === routeRevision) {
         // 可选：将点击查看的选手也加入搜索历史记录
         addSearchHistory(player);
         renderPersonPage(player);
@@ -2005,8 +1984,38 @@ function formatWcaResult(rawScore, eventId, type) {
     return `${totalSeconds}.${padCents}`;
 }
 
+// Build one screen plus lookahead. Keep the last row observed across cached tab switches.
+let rankingObserver;
+function fillRankingRows(body, results, build) {
+    const lazy = 'IntersectionObserver' in window &&
+        matchMedia('(max-width:768px), (pointer:coarse) and (max-width:1400px)').matches;
+    let cursor = 0;
+    function appendBatch() {
+        const fragment = document.createDocumentFragment();
+        const end = lazy ? Math.min(cursor + 18, results.length) : results.length;
+        while (cursor < end) {
+            fragment.append(build(results[cursor], cursor));
+            cursor++;
+        }
+        body.append(fragment);
+        if (cursor < results.length) rankingObserver.observe(body.lastElementChild);
+    }
+    if (lazy) rankingObserver = new IntersectionObserver((entries, observer) => {
+        if (rankingObserver !== observer || !entries.some(e => e.isIntersecting)) return;
+        observer.disconnect();
+        requestAnimationFrame(() => {
+            if (rankingObserver !== observer) return;
+            if (body.closest('.page-container.active')) appendBatch();
+            else observer.observe(body.lastElementChild);
+        });
+    }, {rootMargin:'900px 0px'});
+    appendBatch();
+}
+
 function updateRanking(animateRows = true) {
     if (enteringTables.has('ranking-page')) return;
+    rankingObserver?.disconnect();
+    rankingObserver = null;
     const tbody = document.getElementById('table-body');
     if (!isDataReady) {
         if (playerDataLoadFailed) showTableStatus(tbody, '成绩暂时无法读取，请稍后刷新', false);
@@ -2050,7 +2059,7 @@ function updateRanking(animateRows = true) {
 
     validResults.sort((a, b) => a.bestRaw - b.bestRaw);
 
-    validResults.forEach((result, index) => {
+    fillRankingRows(tbody, validResults, (result, index) => {
         let displayTime = formatWcaResult(
             result.bestRaw,
             currentEvent,
@@ -2105,7 +2114,7 @@ function updateRanking(animateRows = true) {
         `;
 
         tr.lastElementChild.append(createInlinePkButton(result.wcaId, formattedName));
-        tbody.appendChild(tr);
+        return tr;
     });
 
 }
@@ -2433,25 +2442,16 @@ let recordsMode = 'current'; // 当前模式
 let recordsHistoryType = 'single'; // 单次/平均
 let recordsHistoryEvent = '333'; // 默认三阶
 
-async function finishStartup() {
-    const loader = document.getElementById('global-loading');
-    if (!loader) return;
-    // Use the running tiles' timeline so loading never restarts the mosaic.
-    const tiles = loader.querySelectorAll('.startup-mosaic i');
-    const animations = Array.from(tiles, tile => tile.getAnimations?.()[0]).filter(Boolean);
-    try {
-        if (animations.length) {
-            await Promise.allSettled(animations.map(tile => tile.finished));
-        }
-    } finally {
-        loader.style.display = 'none';
-        document.documentElement.classList.remove('site-starting');
-    }
+function finishStartup() {
+    if (window.finishBootMeter) return window.finishBootMeter();
+    const loader = document.getElementById("global-loading");
+    if (loader) loader.style.display = "none";
+    document.documentElement.classList.remove("site-starting");
 }
 
 async function initData() {
-    // 核心修复：必须在决定路由前，优先读取本地排版设置
-    loadTimerData();
+    // Restore display preferences without decompressing the user's solve history.
+    loadTimerData(false, true);
 
     try {
         if(!document.querySelector('.page-container.active'))goHome();
@@ -2811,9 +2811,6 @@ function addNbTimerSolve(record, key = getTimerHistoryKey()) {
 function syncTimerPracticeControls() {
     const isFto = currentTimerMode !== 'smart' && currentTimerEvent === 'fto';
     const project = isFto ? getFtoPracticeProject(getTimerHistoryKey()) : null;
-    const caption = document.getElementById('timer-practice-caption');
-    caption.hidden = !project;
-    caption.textContent = project?.name || '';
     if (isFto) {
         const name = project?.name || 'FTO';
         document.getElementById('timer-event-name').textContent = name;
@@ -3627,8 +3624,7 @@ function closeTimerTrendModal() {
 }
 
 function switchSidebarTab(tab) {
-    if (tab === 'music' && (timerState !== 'IDLE' ||
-        (currentTimerMode === 'smart' && ['INSPECTION', 'SOLVING'].includes(timerSmartAttempt.phase)))) return false;
+    if (tab !== 'history' && tab !== 'settings') return false;
     document.querySelectorAll('.sidebar-view').forEach(el => el.classList.remove('active'));
     document.getElementById(`sidebar-view-${tab}`).classList.add('active');
     for (const button of document.querySelectorAll('.desktop-sidebar-btn[aria-pressed]')) {
@@ -3637,7 +3633,6 @@ function switchSidebarTab(tab) {
         button.setAttribute('aria-pressed', String(selected));
     }
     if (tab === 'history') timerHistoryList.refresh();
-    window.TimerMusic?.setActive(tab === 'music');
     return true;
 }
 
@@ -4458,14 +4453,13 @@ function switchTimerTab(tabName) {
 
     if (!matchMedia('(max-width:768px), (pointer:coarse) and (max-width:1400px)').matches) return;
 
-    if (!['main', 'list', 'settings', 'music'].includes(tabName)) return;
-    if (tabName === 'music' && !switchSidebarTab('music')) return;
+    if (!['main', 'list', 'settings'].includes(tabName)) return;
 
     const showMain = tabName === 'main';
     document.getElementById('timer-tab-main').classList.toggle('active-tab', showMain);
     // History and settings share one toolbar. Keep the panel active when only its content changes.
     document.getElementById('timer-tab-list').classList.toggle('active-tab', !showMain);
-    for (const tab of ['main', 'list', 'settings', 'music']) {
+    for (const tab of ['main', 'list', 'settings']) {
         const button = document.getElementById('btn-tab-' + tab);
         const selected = tab === tabName;
         button.classList.toggle('active', selected);
@@ -4473,7 +4467,6 @@ function switchTimerTab(tabName) {
     }
     if (tabName === 'list') switchSidebarTab('history');
     else if (tabName === 'settings') switchSidebarTab('settings');
-    else if (showMain) window.TimerMusic?.setActive(false);
 }
 
 // ================= 计时器项目选择悬浮窗逻辑 =================
@@ -5069,7 +5062,7 @@ document.addEventListener('keydown', (e) => {
     }
     if (document.getElementById('timer-sort-dialog').open || document.getElementById('avg-details-popup').style.display === 'flex') return;
     if (['timer-import-modal', 'timer-export-modal', 'timer-db-result-modal'].some(id => document.getElementById(id)?.style.display === 'flex')) return;
-    if (e.target.closest?.('#timer-history-list, #timer-history-scrollbar, #sidebar-view-music, #font-size-slider, #scramble-size-slider, #nb-start-delay, .timer-bottom-bar button, .desktop-sidebar-nav button')) return;
+    if (e.target.closest?.('#timer-history-list, #timer-history-scrollbar, #font-size-slider, #scramble-size-slider, #nb-start-delay, .timer-bottom-bar button, .desktop-sidebar-nav button')) return;
     if (currentTimerMode === 'smart') return;
     if (!timerScrambleReady && timerState === 'IDLE' && e.code !== 'ArrowRight') return;
 
@@ -5139,7 +5132,7 @@ document.addEventListener('keyup', (e) => {
     if (document.getElementById('timer-group-stats-popup').style.display === 'flex') return;
     if (document.getElementById('timer-sort-dialog').open || document.getElementById('avg-details-popup').style.display === 'flex') return;
     if (['timer-import-modal', 'timer-export-modal', 'timer-db-result-modal'].some(id => document.getElementById(id)?.style.display === 'flex')) return;
-    if (e.target.closest?.('#timer-history-list, #timer-history-scrollbar, #sidebar-view-music, .timer-bottom-bar button, .desktop-sidebar-nav button')) return;
+    if (e.target.closest?.('#timer-history-list, #timer-history-scrollbar, .timer-bottom-bar button, .desktop-sidebar-nav button')) return;
     if (currentTimerMode === 'smart' || nbTimerSource() !== 'timer') return;
     if (!timerScrambleReady && timerState === 'IDLE') return;
     if (uiSettings.inspection && timerState === 'IDLE' && pendingInspectionKey === 'Space' && e.code === 'Space') {
@@ -6668,7 +6661,7 @@ function commitNativeColor(hex) {
     queueTimerOptionSave();
 }
 
-// Original interactive 3D homepage is preserved in docs/design_archive/home_3d_20261016.
+// Original interactive 3D homepage is preserved in archive/design_archive/home_3d_20261016.
 function openModernTimer(mode){
     currentTimerMode=mode==='smart'?'smart':'wca';
     navigateTo('timer-page', true);initTimer();
@@ -7298,13 +7291,6 @@ function requestMonthlyExit(destination) {
 }
 
 // Defer the entire navigation action, including the destination's setup.
-document.querySelector('.global-nav-header').addEventListener('click', event => {
-    const link = event.target.closest('.nav-logo, .dropdown-content a, .nav-search [onclick], #autocomplete-home [onclick]');
-    if (!link || !requestMonthlyExit(() => link.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true })))) return;
-    event.preventDefault();
-    event.stopImmediatePropagation();
-}, true);
-
 function closeMonthlyExit() {
     monthlyExitDestination = null;
     document.getElementById('monthly-exit-modal').style.display = 'none';
@@ -7938,46 +7924,25 @@ if (typeof window.hasHomeEngineInit === 'undefined') {
     };
 }
 
-// ================= 新增：全局搜索跳转直连引擎 =================
-window.executeHomeSearch = function() {
-    const input = document.getElementById('home-search-input');
-    const val = input.value.trim();
-    if (!val) return;
-
-    openSearchPage();
-    document.getElementById('search-input').value = val;
-    input.value = '';
-    performSearch();
-};
-
 async function initHomeData() {
-    setupAutocomplete('home-search-input', 'autocomplete-home', (wcaId) => {
-        document.getElementById('home-search-input').value = '';
-        showPerson(wcaId);
-    });
-
-    document.getElementById('home-search-input').addEventListener('keypress', function (e) {
-        if (e.key === 'Enter') {
-            e.preventDefault();
-            executeHomeSearch();
-        }
-    });
-
-    const competitions = ensureChineseCompetitions().then(fetchCompetitions);
-    const newsList = document.getElementById('news-list');
+    if (document.getElementById('home-page').dataset.homeView === 'news') loadHomeNews();
     const recordsList = document.getElementById('mini-records-list');
     const records = ensureLocalPlayers().then(renderHomeRecords).catch(() => {
         recordsList.textContent = '纪录暂时无法读取，请稍后刷新';
     }).finally(() => recordsList.closest('.records-section').classList.remove('is-loading'));
-    // Give the first home frame priority over processing historical results.
-    const news = new Promise(resolve => {
-        if (window.requestIdleCallback) window.requestIdleCallback(() => resolve(), {timeout: 800});
-        else setTimeout(resolve, 50);
-    }).then(ensureNewsTimeline).catch(error => {
-        console.warn('首页资讯加载失败', error);
-        newsList.textContent = '资讯暂时无法读取，请稍后刷新';
+    await records;
+}
+
+function loadHomeNews() {
+    return ensureNewsTimeline().catch(() => {
+        document.getElementById('news-list').textContent = '资讯暂时无法读取，请稍后重试';
     });
-    await Promise.allSettled([competitions, records, news]);
+}
+let competitionListRequest;
+function ensureCompetitionList() {
+    return competitionListRequest ||= ensureChineseCompetitions().then(fetchCompetitions).finally(() => {
+        if (!window.allCompsData.length) competitionListRequest = null;
+    });
 }
 
 // ---------------- 1. 赛事引擎 ----------------
@@ -9005,11 +8970,42 @@ function renderHomeRecords() {
 
 // Local practice totals for the selected NB Timer event.
 const timerDailyStats={period:'day',date:null,key:null};
-let timerDailyRenderTimer=0;
+let timerDailyExit = null;
 const timerDailyDateCache=new WeakMap();
 let timerDailyCachedRecords=null,timerDailyCachedLength=0;
 const timerDailyAggregateCache=new Map();
-function cancelTimerDailyRender(){clearTimeout(timerDailyRenderTimer);timerDailyRenderTimer=0;}
+function cancelTimerDailyRender() {
+    timerDailyExit?.cancel();
+    timerDailyExit = null;
+}
+
+// Animate just the bars. All periods share one baseline and the axes stay still.
+function transitionTimerDailyChart(close = false) {
+    const chart = document.getElementById('timer-daily-chart');
+    const overlay = document.getElementById('timer-daily-overlay');
+    const bars = chart.querySelector('.daily-bars');
+    function finish() {
+        timerDailyExit = null;
+        chart.removeAttribute('aria-busy');
+        if (close) overlay.hidden = true;
+        else if (!overlay.hidden) renderTimerDailyStats();
+    }
+    if (timerDailyExit) {
+        // Complete the current descent once, using the latest selection.
+        if (close) timerDailyExit.onfinish = finish;
+        return;
+    }
+    if (!bars?.childElementCount || !bars.animate || matchMedia('(prefers-reduced-motion: reduce)').matches) {
+        finish();
+        return;
+    }
+    chart.querySelector('.daily-count-tip')?.remove();
+    chart.setAttribute('aria-busy', 'true');
+    const from = getComputedStyle(bars).transform;
+    timerDailyExit = bars.animate([{ transform: from }, { transform: 'scaleY(0)' }],
+        { duration: 155, easing: 'ease-in', fill: 'forwards' });
+    timerDailyExit.onfinish = finish;
+}
 function syncTimerDailyTabs(){
     const tabs=document.querySelector('.timer-daily-tabs');tabs.dataset.period=timerDailyStats.period;
     for(const button of tabs.querySelectorAll('button')){const active=button.dataset.period===timerDailyStats.period;button.classList.toggle('active',active);button.setAttribute('aria-pressed',String(active));}
@@ -9025,9 +9021,15 @@ function calculateTimerDailyStats(records,date,period){
     return {start,end,bins,total,valid,mean:valid?sum/valid:null,best:valid?best:null,worst:valid?worst:null};
 }
 function openTimerDailyStats(){cancelTimerDailyRender();timerDailyAggregateCache.clear();document.getElementById('timer-more-dropdown').style.display='none';Object.assign(timerDailyStats,{period:'day',date:timerDailyStart(new Date(),'day'),key:getTimerHistoryKey()});document.getElementById('timer-daily-overlay').hidden=false;renderTimerDailyStats();}
-function closeTimerDailyStats(){cancelTimerDailyRender();document.getElementById('timer-daily-chart').removeAttribute('aria-busy');document.getElementById('timer-daily-overlay').hidden=true;}
-function setTimerDailyPeriod(period){if(!['day','month','year'].includes(period))return;timerDailyStats.period=period;timerDailyStats.date=timerDailyStart(new Date(),period);syncTimerDailyTabs();cancelTimerDailyRender();document.getElementById('timer-daily-chart').setAttribute('aria-busy','true');timerDailyRenderTimer=setTimeout(()=>{timerDailyRenderTimer=0;if(!document.getElementById('timer-daily-overlay').hidden)renderTimerDailyStats();},220);}
-function moveTimerDailyPeriod(direction){const state=timerDailyStats,date=new Date(state.date);if(state.period==='day')date.setDate(date.getDate()+direction);else if(state.period==='month')date.setMonth(date.getMonth()+direction);else date.setFullYear(date.getFullYear()+direction);const floor=new Date(1974,0,1),ceiling=timerDailyStart(new Date(),state.period);if(date<floor||date>ceiling)return;state.date=date;renderTimerDailyStats();}
+function closeTimerDailyStats() { transitionTimerDailyChart(true); }
+function setTimerDailyPeriod(period) {
+    if (!['day', 'month', 'year'].includes(period)) return;
+    timerDailyStats.period = period;
+    timerDailyStats.date = timerDailyStart(new Date(), period);
+    syncTimerDailyTabs();
+    transitionTimerDailyChart();
+}
+function moveTimerDailyPeriod(direction){const state=timerDailyStats,date=new Date(state.date);if(state.period==='day')date.setDate(date.getDate()+direction);else if(state.period==='month')date.setMonth(date.getMonth()+direction);else date.setFullYear(date.getFullYear()+direction);const floor=new Date(1974,0,1),ceiling=timerDailyStart(new Date(),state.period);if(date<floor||date>ceiling)return;state.date=date;transitionTimerDailyChart();}
 
 function layoutTimerDailyTimeLabels(labels, spacing, axisY, canvasHeight) {
     const bounds = labels.map(label => label.getBBox());
@@ -9057,7 +9059,7 @@ function layoutTimerDailyTimeLabels(labels, spacing, axisY, canvasHeight) {
     });
 }
 
-function renderTimerDailyStats(){
+function renderTimerDailyStats(animate = true){
     cancelTimerDailyRender();document.getElementById('timer-daily-chart').removeAttribute('aria-busy');
     const state=timerDailyStats,floor=new Date(1974,0,1),now=timerDailyStart(new Date(),state.period);state.date=timerDailyStart(state.date||now,state.period);if(state.date<floor)state.date=floor;if(state.date>now)state.date=now;
     const records=timerHistoryData[state.key]||[];
@@ -9090,7 +9092,8 @@ function renderTimerDailyStats(){
     const ns='http://www.w3.org/2000/svg',svg=document.createElementNS(ns,'svg');svg.setAttribute('viewBox',`0 0 ${canvasWidth} ${canvasHeight}`);svg.setAttribute('role','img');svg.setAttribute('aria-label','各时间段复原次数，总计 '+stats.total+' 次');let selected=null;const clearCount=()=>{svg.querySelectorAll('.daily-count-tip').forEach(node=>node.remove());svg.querySelectorAll('.daily-bar.active').forEach(node=>node.classList.remove('active'));selected=null;};svg.addEventListener('click',clearCount);
     function element(tag,attributes,text){const node=document.createElementNS(ns,tag);for(const [name,value]of Object.entries(attributes))node.setAttribute(name,value);if(text!==undefined)node.textContent=text;svg.append(node);return node;}
     for(let tick=0;tick<=4;tick++){const py=y+height-tick/4*height;element('line',{x1:x,y1:py,x2:right,y2:py,class:'daily-grid'});element('text',{x:x-labelGap,y:py+4,'text-anchor':'end',class:'daily-axis'},String(tick*step));}
-    stats.bins.forEach((count,index)=>{if(!count)return;const barHeight=count/top*height;const rect=element('rect',{x:x+index*unit+unit*.16,y:y+height-barHeight,width:unit*.68,height:barHeight,rx:Math.min(4,unit*.1),class:'daily-bar','data-count':count});const title=document.createElementNS(ns,'title');const slot=state.period==='day'?index+' - '+(index+1)+' 时':state.period==='month'?(index+1)+' 日':(index+1)+' 月';title.textContent=slot+'：'+count+' 次';rect.append(title);rect.setAttribute('role','button');rect.setAttribute('tabindex','0');rect.setAttribute('aria-label',title.textContent);const select=event=>{event.stopPropagation();const wasSelected=selected===index;clearCount();if(wasSelected)return;selected=index;rect.classList.add('active');element('text',{x:x+index*unit+unit*.5,y:y+height-barHeight-7,'text-anchor':'middle',class:'daily-count-tip'},String(count));};rect.addEventListener('click',select);rect.addEventListener('keydown',event=>{if(event.key==='Enter'||event.key===' '){event.preventDefault();select(event);}});});
+    const bars = element('g', {class:'daily-bars'});
+    stats.bins.forEach((count,index)=>{if(!count)return;const barHeight=count/top*height;const rect=element('rect',{x:x+index*unit+unit*.16,y:y+height-barHeight,width:unit*.68,height:barHeight,rx:Math.min(4,unit*.1),class:'daily-bar','data-count':count});bars.append(rect);const title=document.createElementNS(ns,'title');const slot=state.period==='day'?index+' - '+(index+1)+' 时':state.period==='month'?(index+1)+' 日':(index+1)+' 月';title.textContent=slot+'：'+count+' 次';rect.append(title);rect.setAttribute('role','button');rect.setAttribute('tabindex','0');rect.setAttribute('aria-label',title.textContent);const select=event=>{event.stopPropagation();if(timerDailyExit)return;const wasSelected=selected===index;clearCount();if(wasSelected)return;selected=index;rect.classList.add('active');element('text',{x:x+index*unit+unit*.5,y:y+height-barHeight-7,'text-anchor':'middle',class:'daily-count-tip'},String(count));};rect.addEventListener('click',select);rect.addEventListener('keydown',event=>{if(event.key==='Enter'||event.key===' '){event.preventDefault();select(event);}});});
     const ticks=state.period==='day'?Array.from({length:25},(_,i)=>i):Array.from({length:stats.bins.length},(_,i)=>i+1);
     const timeLabels = [];
     for (const tick of ticks) {
@@ -9101,10 +9104,14 @@ function renderTimerDailyStats(){
     }
     chart.replaceChildren(svg);
     if (touch) layoutTimerDailyTimeLabels(timeLabels, unit, y + height, canvasHeight);
+    if (animate && bars.childElementCount && bars.animate && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+        bars.animate([{ transform: 'scaleY(0)' }, { transform: 'scaleY(1)' }],
+            { duration: 285, easing: 'cubic-bezier(.2,.7,.25,1)' });
+    }
     document.getElementById('timer-daily-overlay').onclick=event=>{clearCount();if(event.target===event.currentTarget)closeTimerDailyStats();};
 }
 
-window.addEventListener('resize',()=>{if(!document.getElementById('timer-daily-overlay')?.hidden&&timerDailyStats.date)renderTimerDailyStats();});
+window.addEventListener('resize',()=>{if(!timerDailyExit&&!document.getElementById('timer-daily-overlay')?.hidden&&timerDailyStats.date)renderTimerDailyStats(false);});
 
 function applyTimerBackground() {
     syncTimerContrastButton();
@@ -9245,17 +9252,6 @@ async function toggleTimerTextContrast(){
  syncTimerContrastButton();
 }
 
-function fitNavDropdown(item) {
- const menu=item.querySelector('.dropdown-content');if(!menu)return;
- menu.style.translate='0px';const rect=menu.getBoundingClientRect(),viewport=window.visualViewport;
- const left=(viewport?.offsetLeft||0)+8,right=(viewport?.offsetLeft||0)+(viewport?.width||innerWidth)-8;
- let shift=rect.right>right?right-rect.right:0;if(rect.left+shift<left)shift=left-rect.left;
- menu.style.translate=shift+'px';
-}
-window.addEventListener('resize',()=>document.querySelectorAll('.nav-menu-item.dropdown-open').forEach(fitNavDropdown));
-window.visualViewport?.addEventListener('resize',()=>document.querySelectorAll('.nav-menu-item.dropdown-open').forEach(fitNavDropdown));
-
-
 function openCompsPagePicker(){openNewsPagePicker('comps');}
 function openNewsPagePicker(kind='news'){
  const competitions=kind==='comps';
@@ -9274,6 +9270,8 @@ function openSharedPagePicker(total,current,onJump){
  for(let n=1;n<=total;n++){const b=document.createElement('button');b.type='button';b.textContent=n;b.className='page-btn';if(n===current){b.classList.add('active');b.setAttribute('aria-current','page');}b.onclick=()=>jump(n);fragment.append(b);}
  grid.append(fragment);
  dialog.showModal();
+ const selected = grid.querySelector('[aria-current=page]');
+ if(selected) grid.scrollTop = selected.getBoundingClientRect().top - grid.getBoundingClientRect().top - (grid.clientHeight - selected.offsetHeight) / 2;
  lockPagePickerBackground(dialog);
 }
 
@@ -9362,7 +9360,7 @@ function saveTimerData(){
  saveTimerOptionsOnly();
  try{
   if(!timerStorageWorker){
-   timerStorageWorker=new Worker('timer_storage_worker.js?v=1.51.0');
+   timerStorageWorker=new Worker('timer/timer_storage_worker.js?v=1.51.0');
    timerStorageWorker.onmessage=({data})=>{
     if(data.revision!==timerStorageRevision)return;
     try{localStorage.setItem('nbTimerConfig',data.text);timerStoragePending=false;}
@@ -9463,11 +9461,11 @@ function setInspectionVoiceRate(value){const rate=Number(value);if(!Number.isFin
  document.addEventListener('pointerup',event=>{if(!hold||event.pointerId!==hold.id)return;if(hold.opened)suppressClickUntil=performance.now()+700;cancel();},true);
  document.addEventListener('pointercancel',cancel,true);
  window.addEventListener('blur',cancel);document.addEventListener('visibilitychange',cancel);
- document.addEventListener('click',event=>{if(performance.now()<suppressClickUntil&&!event.target.closest?.('.global-nav-header')){event.preventDefault();event.stopImmediatePropagation();suppressClickUntil=0;}},true);
+ document.addEventListener('click',event=>{if(performance.now()<suppressClickUntil&&!event.target.closest?.('.timer-desktop-return')){event.preventDefault();event.stopImmediatePropagation();suppressClickUntil=0;}},true);
 })();
 
 // Capture keyboard input while the project picker owns timer interaction.
-document.addEventListener('keydown',event=>{const popup=document.getElementById('timer-event-popup');if(popup?.style.display!=='flex'||event.target.closest?.('.global-nav-header'))return;if(event.key==='Escape'){if(!document.getElementById('timer-practice-panel').hidden){void closeTimerPracticePanel();}else closeTimerEventPopup();event.preventDefault();event.stopImmediatePropagation();}else if(!popup.contains(event.target)){event.preventDefault();event.stopImmediatePropagation();}},true);
+document.addEventListener('keydown',event=>{const popup=document.getElementById('timer-event-popup');if(popup?.style.display!=='flex'||event.target.closest?.('.timer-desktop-return'))return;if(event.key==='Escape'){if(!document.getElementById('timer-practice-panel').hidden){void closeTimerPracticePanel();}else closeTimerEventPopup();event.preventDefault();event.stopImmediatePropagation();}else if(!popup.contains(event.target)){event.preventDefault();event.stopImmediatePropagation();}},true);
 
 
 let directoryWorker = null, directoryPage = 0, directoryPages = 1, directorySequence = 0, directoryCountries = [];
@@ -9574,7 +9572,7 @@ function renderPlayerDirectory(page = 0) {
 
     try {
         if (!directoryWorker) {
-            directoryWorker = new Worker('player_directory_worker.js?v=1.101.0-dataset-fallback');
+            directoryWorker = new Worker('results/player_directory_worker.js?v=2.20.0');
             directoryWorker.onmessage = ({ data }) => {
                 const current = directoryRequest;
                 if (data.id !== current?.id || !isCurrentDirectoryRequest(current)) return;

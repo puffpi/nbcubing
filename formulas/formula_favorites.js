@@ -101,7 +101,6 @@
     function open(){if(!document.getElementById('formula-favorites-page').classList.contains('active'))navigateTo('formula-favorites-page',true);return renderPage();}
     async function renderPage() {
         window.TimerScoreFavorites.render();
-        void window.TimerMusic?.refreshFavorites();
         const list = document.getElementById('formula-favorites-list');
         showLoadingStatus(list);
         message('');
