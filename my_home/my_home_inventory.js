@@ -11,6 +11,29 @@
             node.onclick=fn;
             return node;
         }
+        // Re-rendering replaces the controls. Capture on the persistent dialog.
+        let repeat, held;
+        function stopRepeat() {
+            clearTimeout(repeat);
+            held = null;
+        }
+        dialog.addEventListener('pointerdown', e => {
+            const b = e.target.closest('.my-home-quantity button');
+            if (!b || !e.isPrimary || e.button || b.disabled) return;
+            const index = b.textContent === '+' ? 1 : 0;
+            held = e.pointerId;
+            repeat = setTimeout(function tick() {
+                const current = dialog.querySelectorAll('.my-home-quantity button')[index];
+                if (held == null || !dialog.open || !current || current.disabled || busy) return stopRepeat();
+                current.click();
+                repeat = setTimeout(tick, 80);
+            }, 360);
+        });
+        for (const type of ['pointerup','pointercancel']) window.addEventListener(type, e => {
+            if (held === e.pointerId) stopRepeat();
+        }, true);
+        dialog.addEventListener('close',stopRepeat);
+        window.addEventListener('blur',stopRepeat);
         async function commit(action,id,n) {
             if(busy) return;
             busy=true;
@@ -18,7 +41,7 @@
             try {
                 const message=await act(action,id,n);
                 if(dialog.open) {
-                    status.textContent=message;
+                    status.textContent=/^(已出售|播种成功|已移除作物)/.test(message) ? '' : message;
                     selected=null;
                     amount=1;
                     render();
@@ -31,6 +54,7 @@
             const field=Number.isInteger(index), plot=field && state.plots[index];
             heading.textContent=field?'耕地 '+(index+1):'背包';
             dialog.classList.toggle('is-bag',!field);
+            dialog.classList.toggle('is-field',field);
             const sale=!field && selected;
             const panel=area;
             if(sale) heading.textContent=crops[selected].name;
@@ -54,19 +78,25 @@
                 step.append(minus,value,plus);
                 const sow=button('播种',()=>commit('plant',id,{index,amount}));
                 sow.disabled=!max;
-                footer.append(step,sow);
+                if (plot) grid.append(step);
+                else footer.append(step);
+                footer.append(sow);
                 if(plot) note.textContent+=' 剩余种子 '+state.seeds[id]+' 粒。';
             }
             if(plot) {
                 const crop=crops[plot.id];
-                grid.textContent=crop.icon+' '+crop.name+' · '+plot.size+' / 9';
+                grid.className='harvest-sale';
+                const icon=document.createElement('span');
+                icon.textContent=crop.icon;
+                grid.append(icon);
                 note.textContent=plot.dry===3?'已枯死，请移除后重新播种。':!plot.mature?'明天开始灌溉并收获。':plot.watered?'今日已浇水，收获已放入背包。':'余额不足，今日未浇水。已连续缺水 '+plot.dry+' 个完整自然日。';
+                note.textContent=crop.name+' ['+plot.size+'/9]，'+note.textContent;
                 const remove=button('移除',()=>commit('uproot',plot.id,index));
                 if(plot.size<9 && plot.dry<3) {
                     selected=plot.id;
                     sowControls(plot.id,9-plot.size);
                 }
-                footer.append(remove);
+                footer.prepend(remove);
                 return;
             }
             if(field || !selected) {
@@ -86,7 +116,7 @@
                     item.append(label,count);
                     grid.append(item);
                 }
-                note.textContent=field?'每块最多 9 株同种作物，每日水费 ¥5。新种作物次日起收获。':'每天浇水后自动收获，点击作物选择出售数量。';
+
                 if(field) {
                     sowControls(selected,9);
                 }
@@ -108,7 +138,7 @@
             step.append(minus,value,plus);
             grid.append(icon,step);
             grid.className='harvest-sale';
-            note.textContent=({carrot:'脆甜的根菜，适合初次种植。',wheat:'成熟的金黄麦穗，产出稳定。',melon:'北岛水渠旁长出的甜瓜，单价最高。'})[selected]+' 库存 '+max+'，单价 '+formatMoney(crop.sale)+'。';
+            note.textContent=({carrot:'脆甜的根菜，适合初次种植。',wheat:'成熟的金黄麦穗，产出稳定。',melon:'北岛水渠旁长出的甜瓜，单价最高。'})[selected]+' 库存 '+max+'，出售单价为 '+formatMoney(crop.sale)+'。';
             const sell=button('出售 · '+formatMoney(amount*crop.sale),()=>commit('harvest-sale',selected,amount));
             sell.disabled=!max;
             footer.append(button('返回',()=>open()),sell);

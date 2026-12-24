@@ -1270,11 +1270,13 @@
                 const status = dialog.querySelector('[data-management-status]');
                 if (status) status.hidden = true;
                 void this.syncFeed();
+                if (dialog === shop) this.management.browse();
                 dialog.showModal();
             };
             const interact = (x, y) => {
                 const target = this.siteAt(x, y, true);
                 if (target?.body) {
+                    if (this.view !== 'walk') return;
                     chosen=target;
                     animalInput.value=target.title||'';
                     naming.querySelector('output').textContent='';
@@ -1547,6 +1549,7 @@
     }
 
     async function enter() {
+        loadTimerData();
         rotateLandscape();
         if (game) {
             if (game.contextLost) showLoading(game.contextRestoreTimedOut ? '3D 场景暂时无法恢复，请退出家园' : '正在恢复 3D 场景…');
@@ -1564,7 +1567,7 @@
             ['fields','Fields','farm5'], ['inventory','Inventory','farm5'], ['world', 'World','farm5'], ['ranch', 'Ranch','farm6'], ['management', 'Management', 'guest1'], ['landmarks', 'Landmarks'],
             ['daylight', 'Daylight', 'farm5'], ['sky', 'Sky', '1.81.0'], ['water', 'Water', 'farm5'],
             ['celestial', 'Celestial'], ['clouds', 'Clouds'], ['controls', 'Controls', 'farm5']
-        ].map(([file, factory, version]) => loadHomeScript(assetUrl(`my_home_${file}.js`, version),
+        ].map(([file, factory, version]) => loadHomeScript(assetUrl(`my_home_${file}.js`, version + "-2.15.0a"),
             () => !!window[`createMyHome${factory}`]));
         const overview = Promise.all([three, fetchHouseData('my_home_house_overview.bin', 3000)])
             .then(([,buffer]) => loadModel(window.THREE, buffer)).catch(() => null);
@@ -1626,7 +1629,6 @@
     }).observe(page, { attributes: true, attributeFilter: ['class'] });
     window.openMyHome = () => {
         if (isOpen()) return;
-        window.closeNavDropdowns();
         navigateTo(page.id, true);
         if (isOpen() && musicEnabled) startMusic();
     };

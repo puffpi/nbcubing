@@ -7,7 +7,7 @@
     const dayMs = 86_400_000;
     // Money and feed use integer half-yuan and half-bag units.
     const animals = {
-        horse: { name: '马', price: 400, ration: 6 },
+        horse: { name: '马', price: 400, ration: 10 },
         sheep: { name: '羊', price: 200, ration: 4 },
         pig: { name: '猪', price: 160, ration: 4 },
         chicken: { name: '鸡', price: 40, ration: 1 }

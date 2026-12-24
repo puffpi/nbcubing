@@ -62,7 +62,25 @@
             });
         }
         for(const [id,delta] of [['minus',-2],['plus',2]]) {
-            page.querySelector('#home-size-'+id).onclick=()=>change('size',Number(page.querySelector('#home-size output').value)+delta);
+            const button = page.querySelector('#home-size-'+id);
+            const adjust = () => change('size', Math.max(36, Math.min(76, Number(page.querySelector('#home-size output').value)+delta)));
+            let timer, repeated;
+            const stop = () => clearTimeout(timer);
+            button.onpointerdown = event => {
+                if (!event.isPrimary || event.button || button.disabled) return;
+                button.setPointerCapture(event.pointerId);
+                repeated = false;
+                timer = setTimeout(function tick() {
+                    if (!dialog.open || button.disabled || document.hidden) return;
+                    repeated = true;
+                    adjust();
+                    timer = setTimeout(tick, 80);
+                }, 360);
+            };
+            button.onlostpointercapture = button.onpointerup = button.onpointercancel = stop;
+            dialog.addEventListener('close', stop);
+            window.addEventListener('blur', stop);
+            button.onclick = event => { if (!repeated || !event.detail) adjust(); };
         }
         swap.addEventListener('change', () => change('swap', swap.checked));
         dialog.addEventListener('click', event => {

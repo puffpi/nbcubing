@@ -386,7 +386,7 @@ body.my-home-open > .global-nav-header { visibility: hidden; }
     align-items: center;
     justify-content: space-between;
     min-height: 50px;
-    padding-block: 6px;
+    padding-block: 8px;
     gap: 8px;
 }
 .my-home-time-status, .my-home-time-loading { display: inline-flex; align-items: center; gap: 6px; }
@@ -674,7 +674,7 @@ body.my-home-open > .global-nav-header { visibility: hidden; }
 .harvest-sale > span { font-size:56px; }
 .harvest-footer { justify-content:flex-end; }
 #my-home-page .harvest-footer button { padding:9px 15px; border-radius:10px; background:var(--my-home-control); }
-#my-home-page .harvest-footer button:last-child { background:#475569; color:white; }
+#my-home-page .harvest-footer > button:last-child { background:#475569; color:white; }
 .harvest-body button:disabled { opacity:.5; }
 .my-home-harvest > output:not(:empty) { display:block; margin-top:12px; font-size:14px; }
 
@@ -688,7 +688,7 @@ body.my-home-open > .global-nav-header { visibility: hidden; }
     appearance:none; border:1px solid #e2e8f0; border-radius:9px; color:var(--text-main);
     background:rgba(248,250,252,.4); box-shadow:none; cursor:pointer;
 }
-#my-home-page .harvest-footer button:last-child { background:#475569; color:white; border-color:transparent; }
+#my-home-page .harvest-footer > button:last-child { background:#475569; color:white; border-color:transparent; }
 .harvest-grid b { font-size:11px; bottom:2px; right:5px; }
 .harvest-grid small { font-weight:500; }
 .harvest-footer:empty { display:none; }
@@ -719,10 +719,10 @@ body.my-home-open > .global-nav-header { visibility: hidden; }
     bottom:calc(var(--touch-center) - 44px);
 }
 #my-home-page .my-home-touch button svg {width:58%;height:58%}
-#my-home-page .my-home-management-controls > button, #my-home-page .harvest-footer button {
+#my-home-page [data-my-home-cleanup], #my-home-page .my-home-management-controls > button, #my-home-page .harvest-footer button {
     appearance:none; border:1px solid #e2e8f0; background:rgba(248,250,252,.4); color:var(--text-main); box-shadow:none; border-radius:9px; padding:0 12px; min-height:34px;
 }
-#my-home-page .harvest-footer button:last-child {background:#475569;color:white;border-color:transparent}
+#my-home-page .harvest-footer > button:last-child {background:#475569;color:white;border-color:transparent}
 #my-home-page .my-home-quantity { background:rgba(248,250,252,.4); border:1px solid #e2e8f0; border-radius:9px; overflow:hidden; }
 #my-home-page .my-home-quantity button {width:29px;height:29px;min-height:0;padding:0;background:none;border:0;font-size:17px;display:grid;place-items:center}
 #my-home-page .my-home-quantity output {width:44px;font-family:inherit;border-inline:1px solid #e2e8f0;font-size:14px;font-weight:600}
@@ -739,7 +739,7 @@ body.my-home-open > .global-nav-header { visibility: hidden; }
 .animal-form input {width:100%}
 
 #my-home-page .harvest-detail .my-home-help-heading button:focus-visible {text-decoration:none}
-#my-home-page .harvest-footer button:last-child {font-size:14px}
+#my-home-page .harvest-footer > button:last-child {font-size:14px}
 
 #my-home-page .my-home-shop .my-home-management-controls > button { border:1px solid #e2e8f0; box-shadow:none; outline-offset:2px; }
 
@@ -781,3 +781,88 @@ body.my-home-open > .global-nav-header { visibility: hidden; }
     #my-home-page .animal-form .harvest-footer button { padding-inline: 9px; min-width: 0; }
     #my-home-page .animal-name output:empty { display: none; }
 }
+
+.my-home-stick::before { content:""; position:absolute; inset:-22px; border-radius:50%; }
+#my-home-page .my-home-help-heading + :is(.my-home-feeder-balance,.my-home-settings-layout) { margin-top:12px }
+#my-home-page .my-home-help .my-home-feeder-balance {
+    padding:8px 12px; margin-bottom:12px; gap:8px; font-size:14px;
+    display:flex; align-items:center; justify-content:space-between;
+    background:transparent; border:1px solid var(--my-home-divider); border-radius:10px;
+}
+#my-home-page .my-home-help .my-home-feeder-balance output { font-size:inherit; font-weight:650 }
+#my-home-page .my-home-funds :is(p,dt,dd) { font-size:14px }
+#my-home-page .my-home-funds p { margin-block:12px }
+#my-home-page .my-home-farm :is(.my-home-management-list,.my-home-farm-status) { overflow:visible;max-height:none;flex-wrap:wrap }
+#my-home-page .my-home-farm-status { display:flex;align-items:center;gap:6px }
+#my-home-page .my-home-farm-status .shop-next { margin-left:auto }
+#my-home-page .my-home-shop > .shop-next { display:block; margin:8px 0 0 auto }
+#my-home-page .my-home-help :is(.shop-next,.my-home-management-row)[hidden] { display:none!important }
+#my-home-page .my-home-help { overscroll-behavior:contain }
+#my-home-page .my-home-help, #my-home-page .my-home-help *:not(button) { scroll-behavior:auto; touch-action:pan-x pan-y!important }
+#my-home-page .my-home-quantity button {touch-action:none!important;user-select:none}
+@media (pointer:coarse) and (max-height:599px),(pointer:coarse) and (max-width:599px){
+    #my-home-page dialog.my-home-settings[open] {height:min(360px,82vmin);max-height:82vmin}
+    #my-home-page dialog.my-home-funds[open]{max-height:80vmin;overflow-y:auto}
+    #my-home-page dialog:is(.my-home-shop,.my-home-farm)[open] {max-height:calc(100vmin - 28px);padding:10px 16px}
+    #my-home-page .my-home-help .my-home-management-row {padding:3px 0;min-height:0}
+    #my-home-page .my-home-help .my-home-management-row :is(span,strong){line-height:18px;font-size:13px}
+    #my-home-page .my-home-help .my-home-feeder-balance {margin-block:8px;padding:5px 10px}
+    #my-home-page .my-home-farm-status {margin-block:6px}
+    #my-home-page .my-home-shop .my-home-management-list {row-gap:2px}
+    #my-home-page .my-home-shop > .shop-next {margin-top:4px}
+}
+
+#my-home-page dialog.my-home-farm[open] {overflow:hidden}
+
+#my-home-page dialog.my-home-shop[open] {width:min(450px,calc(100% - 40px));height:min(310px,calc(100% - 40px));max-height:calc(100% - 40px);padding:16px;box-sizing:border-box}
+#my-home-page[data-rotated] dialog.my-home-shop[open] {width:min(450px,calc(100dvh - 40px));height:min(310px,calc(100dvw - 40px));max-height:calc(100dvw - 40px)}
+#my-home-page .my-home-shop [hidden],#my-home-page .farm-pages[hidden]{display:none!important}
+#my-home-page .shop-tiles {display:flex;flex-wrap:wrap;justify-content:start;gap:8px;margin:0}
+#my-home-page .shop-tiles button {flex:0 0 64px;height:64px;font-size:23px;gap:2px}
+#my-home-page .shop-tiles small {font-size:12px;line-height:16px;white-space:nowrap}
+#my-home-page .my-home-shop [data-my-home-shop]{display:block}
+#my-home-page .my-home-shop .my-home-management-row {gap:16px;border:0}
+#my-home-page .my-home-shop .shop-next {margin:12px 0 0}
+#my-home-page .farm-pages {display:flex;align-items:center;justify-content:space-between;width:102px;margin:8px 0 0 auto;border:1px solid var(--my-home-divider);border-radius:9px;font-size:13px}
+#my-home-page .farm-pages button {background:none;border:0;color:inherit;font-size:20px;line-height:28px;width:30px;padding:0}
+#my-home-page .my-home-money-rules,#my-home-page .my-home-farm .my-home-management-list {row-gap:0}
+#my-home-page .my-home-money-rules > div {padding-block:6px}
+#my-home-page .my-home-farm .my-home-management-row {padding-block:8px}
+@media(max-width:599px),(max-height:599px){
+ #my-home-page .my-home-farm .my-home-management-row {padding-block:5px}
+ #my-home-page .my-home-money-rules > div {padding-block:4px}
+}
+
+@media(max-width:599px),(max-height:599px){#my-home-page .my-home-settings-row{padding-block:5px}}
+
+#my-home-page .my-home-farm [data-my-home-pens] {align-content:start;box-sizing:border-box}
+
+/* Stable dimensions across selection, purchase, planting and sale. */
+#my-home-page dialog.my-home-harvest[open],
+#my-home-page dialog.my-home-shop[open] {
+    display:flex;flex-direction:column;box-sizing:border-box;
+    width:min(450px,calc(100% - 40px));height:min(310px,calc(100dvh - 40px));
+    max-height:calc(100dvh - 40px);padding:16px;gap:0;
+}
+#my-home-page[data-rotated] dialog:is(.my-home-shop,.my-home-harvest)[open] {
+    width:min(450px,calc(100dvh - 40px));height:min(310px,calc(100dvw - 40px));max-height:calc(100dvw - 40px);
+}
+#my-home-page dialog.my-home-shop[open] .shop-tiles {
+    display:grid;grid-template-columns:repeat(auto-fit,minmax(44px,1fr));
+    gap:6px;align-content:start;container-type:inline-size;
+}
+#my-home-page .my-home-shop .shop-tiles button {width:100%;height:auto;aspect-ratio:1;font-size:clamp(22px,6cqi,28px);padding:0;min-width:0}
+#my-home-page .my-home-shop [data-my-home-shop] {flex:1;min-height:155px;overflow:visible}
+#my-home-page .my-home-shop .harvest-body {height:100%;margin:0}
+#my-home-page .my-home-harvest .harvest-body {flex:1 0 auto;margin-top:10px}
+#my-home-page .harvest-body {grid-template-rows:auto 1fr auto;gap:10px;align-items:start}
+#my-home-page .harvest-sale > span {line-height:1.1;font-size:48px}
+#my-home-page .harvest-footer {align-self:end;gap:8px}
+#my-home-page .my-home-harvest .harvest-footer .my-home-quantity button {width:29px;min-height:0;height:29px;padding:0;background:none;color:inherit;border:0;font-size:17px}
+#my-home-page .my-home-harvest > output:empty {display:none}
+#my-home-page .is-field .harvest-grid {display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+#my-home-page .is-field .harvest-grid button {height:84px;padding-bottom:8px}
+#my-home-page .my-home-shop .harvest-footer button:disabled {opacity:.5}
+
+#my-home-page .my-home-shop .harvest-body > div:nth-child(2) {white-space:pre-line}
+#my-home-page .my-home-settings-layout [data-my-home-settings-panel] {padding-right:16px;box-sizing:border-box;min-width:0;overflow-wrap:anywhere}

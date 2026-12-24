@@ -28,7 +28,7 @@
             }
             if (status.closest('dialog').open && (section !== 'shop' || visit === shopVisit)) {
                 status.textContent = message;
-                status.hidden = false;
+                status.hidden = /^(已购买|已出售|购买成功|出售成功)/.test(message);
             }
             if (state) update(state);
         }
@@ -86,7 +86,7 @@
             controls.append(button);
             row.append(identity, controls);
             container.append(row);
-            return { description, controls, button };
+            return { description, controls, button, label: identity.firstElementChild };
         }
 
         const pens = animalKinds.map(id => {
@@ -97,12 +97,58 @@
             return { id, ...row };
         });
         cleanup.addEventListener('click', () => void request('farm', 'clear-dead', null, 0, cleanup));
+        const list = ui('[data-my-home-shop]');
+        const tiles = make('div');
+        tiles.className = 'harvest-grid shop-tiles';
+        list.before(tiles);
+        // Opening the shop on canvas pointerup can generate a click under the finger.
+        // Only accept a physical click that also began on this tile.
+        let pressed;
+        function browse() {
+            pressed = null;
+            tiles.hidden = false;
+            list.hidden = true;
+            shopDialog.querySelector('[data-management-status]').hidden = true;
+        }
+        browse();
+        const icons = {horse:'🐎', sheep:'🐑', pig:'🐖', chicken:'🐓', feed:'🌽'};
+
         const shop = Object.entries(catalog).map(([id, { name, price }]) => {
-            const row = actionRow(ui('[data-my-home-shop]'), name, '购买');
+            const icon = icons[id] || catalog[id].icon;
+            const tile = make('button', icon);
+            tile.type = 'button';
+            tile.title = name;
+            tile.setAttribute('aria-label', name);
+            tiles.append(tile);
+            const detail = make('div');
+            detail.className = 'harvest-body';
+            const header = make('div');
+            header.className = 'harvest-sale';
+            const note = make('div');
+            const footer = make('div');
+            footer.className = 'harvest-footer';
+            const back = make('button','返回');
+            back.type = 'button';
+            back.onclick = browse;
+            const row = {button:make('button')};
+            row.button.type = 'button';
+            footer.append(back,row.button);
+            detail.append(header,note,footer);
+            list.append(detail);
             let quantity = 1;
+            tile.onpointerdown = () => { pressed = tile; };
+            tile.onpointercancel = () => { pressed = null; };
+            tile.onclick = event => {
+                if (event.detail && pressed !== tile) return;
+                pressed = null;
+                for (const item of list.children) item.hidden = item !== detail;
+                tiles.hidden = true;
+                list.hidden = false;
+                quantity = 1;
+                refresh();
+            };
             const readout = make('output', String(quantity));
             readout.setAttribute('aria-label', name + '购买数量');
-            row.description.textContent = formatMoney(price) + (id === 'feed' ? ' / 袋' : animals[id] ? ' / 只' : ' / 粒');
             const stepper = make('div');
             stepper.className = 'my-home-quantity';
             const minus = make('button', '−');
@@ -116,13 +162,21 @@
                 });
             }
             stepper.append(minus, readout, plus);
-            row.controls.prepend(stepper);
+            header.append(make('span',icon),stepper);
             const available = () => Boolean(state) && quantity <= Math.floor(state.cash / price);
             row.button.setAttribute('aria-label', '购买' + name);
             row.button.addEventListener('click', () => {
                 if (available()) void request('shop', 'buy', id, quantity, row.button);
             });
             const refresh = () => {
+                if (state) {
+                    const owned = animals[id] ? living(state,id) : id === 'feed' ? formatFeed(state.feed) : state.seeds[id];
+                    const unit = animals[id] ? '只' : id === 'feed' ? '袋' : '粒';
+                    const tip = animals[id] ? '每天需要吃 '+formatFeed(animals[id].ration)+' 袋饲料'
+                        : id === 'feed' ? '用于自动投喂动物' : '播种后次日起收获';
+                    note.textContent = name+'，当前拥有 '+owned+' '+unit+'。\n'+tip+'，单价 '+formatMoney(price)+'。';
+                    row.button.textContent = '购买 · '+formatMoney(price*quantity);
+                }
                 const text = String(quantity);
                 if (readout.value !== text) readout.value = text;
                 row.button.disabled = !available();
@@ -138,33 +192,42 @@
                 }
             };
         });
-        // Keep the balance and purchase controls visible on short screens.
-        const items = [...shopDialog.querySelectorAll('.my-home-management-row')];
-        const pager = make('button');
-        pager.type = 'button';
-        pager.className = 'shop-next';
-        shopDialog.querySelector('.my-home-feeder-balance').append(pager);
-        let shopPage = 0;
-        function pageItems() {
-            if (!shopDialog.open) return;
-            const height = page.hasAttribute('data-rotated') ? innerWidth : innerHeight;
-            const size = height < 310 ? 2 : height < 555 ? 4 : 8;
-            const pages = Math.ceil(items.length / size);
-            shopPage %= pages;
-            items.forEach((row,i)=>row.hidden = Math.floor(i/size)!==shopPage);
-            pager.hidden = pages===1;
-            pager.textContent = (shopPage+1)+' / '+pages+'  ›';
-            pager.setAttribute('aria-label','切换商品页，当前第'+(shopPage+1)+'页');
+        const farm = ui('.my-home-farm');
+        const pager = make('div');
+        pager.className = 'farm-pages';
+        const countLabel = make('span');
+        let current = 0;
+        function layout(delta = 0) {
+            if (!farm.open) return;
+            const h = page.hasAttribute('data-rotated') ? innerWidth : innerHeight;
+            const size = h >= 525 ? 4 : h >= 390 ? 3 : h >= 335 ? 2 : 1;
+            const pages = Math.ceil(pens.length / size);
+            current = (current + delta + pages) % pages;
+            const container = ui('[data-my-home-pens]');
+            container.style.minHeight = '';
+            pens.forEach((pen,i) => pen.controls.parentElement.hidden = i >= size);
+            if (pages > 1) {
+                container.style.minHeight = (container.offsetHeight + 1) + 'px';
+                pens.forEach((pen,i) => pen.controls.parentElement.hidden = Math.floor(i / size) !== current);
+            }
+            pager.hidden = pages <= 1;
+            countLabel.textContent = (current+1)+' / '+pages;
         }
-        pager.onclick = () => {
-            shopPage++;
-            shopDialog.querySelector('[data-management-status]').hidden = true;
-            pageItems();
-        };
-        new MutationObserver(pageItems).observe(shopDialog,{attributes:true,attributeFilter:['open']});
-        window.addEventListener('resize', pageItems);
+        function arrow(delta) {
+            const b = make('button',delta<0?'‹':'›');
+            b.type='button';
+            b.setAttribute('aria-label', delta<0?'上一页':'下一页');
+            b.onclick=()=>layout(delta);
+            return b;
+        }
+        pager.append(arrow(-1),countLabel,arrow(1));
+        farm.append(pager);
+        new MutationObserver(()=>layout()).observe(farm,{attributes:true,attributeFilter:['open']});
+        farm.addEventListener('close',()=>{current=0});
+        window.addEventListener('resize',()=>layout());
+        shopDialog.addEventListener('close', browse);
         shopDialog.addEventListener('close', () => {
-            shopPage = 0;
+
             ++shopVisit;
             stopHold();
             shopDialog.querySelector('[data-management-status]').hidden = true;
@@ -205,6 +268,6 @@
             for (const item of shop) item.refresh();
         }
 
-        return { update };
+        return { update, browse };
     };
 })();
