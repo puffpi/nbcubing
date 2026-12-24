@@ -1,6 +1,6 @@
 {
-  "versionCode": 88,
-  "versionName": "2.13.0",
+  "versionCode": 94,
+  "versionName": "2.20.0",
   "apkUrl": "https://www.pgyer.com/cubespace-android",
-  "notes": "新增消息与联系人、音乐播放器、ZBLL 公式集和家园种植及收益统计，优化手机和平板导航、月赛计时和成绩查询体验。"
+  "notes": "新增 NB Timer 练习目标，优化日常统计动画、家园交互和导航体验，统一退出与更新弹窗的按钮样式。"
 }
