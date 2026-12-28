@@ -1,6 +1,6 @@
 {
-  "versionCode": 95,
-  "versionName": "2.20.1",
+  "versionCode": 101,
+  "versionName": "2.35.0",
   "apkUrl": "https://www.pgyer.com/cubespace-android",
-  "notes": "修复 NB Timer 练习目标的数字框被压缩的问题，优化页面加载提示，恢复退出和更新弹窗的原有按钮样式。"
+  "notes": "安卓启动页恢复居中的 88 dp 九宫格图标，适配浅色和深色背景。家园售票处支持手动开关门，商店新增双扇玻璃感应移门，优化进出时的碰撞和防夹。"
 }
