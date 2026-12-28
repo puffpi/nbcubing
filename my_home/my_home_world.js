@@ -13,14 +13,9 @@
         const trees = [];
         const lights = [];
         const water = new Map();
-        const cascades = [];
-        const roadEdges = [];
         const mounds = [
             { x: -9.45, z: 8.45, rx: 1.46, rz: 1.45, height: .56 },
             { x: 4.2, z: -8.3, rx: 2.2, rz: 1.45, height: .58 },
-            { x: 31.5, z: 7.0, rx: 2.1, rz: .90, height: .49 },
-            { x: 5.8, z: 29.45, rx: 1.8, rz: 1.35, height: .56 },
-            { x: -34.3, z: -.82, rx: 1.6, rz: 1.28, height: .42 }
         ];
         const moundHeight = (x, z) => {
             let height = 0;
@@ -38,194 +33,305 @@
             return height;
         };
         const put = (x, y, z, type) => blocks.set(keyOf(x, y, z), type);
-        const surface = (x, z) => heights.get(`${x},${z}`);
+        const surface = (x, z) => heights.get(`${x},${z}`) ?? 1;
         const detail = (x, y, z, width, height, depth, color, rotation = 0) =>
             details.push({ x, y, z, width, height, depth, color, rotation });
 
-        function island(cx, cz, width, depth, thickness, cover) {
-            for (let x = cx - width; x <= cx + width; x++) {
-                for (let z = cz - depth; z <= cz + depth; z++) {
-                    const distance = Math.abs((x - cx) / width) ** 2.25 + Math.abs((z - cz) / depth) ** 2.25;
-                    const edge = noise(x, 1, z);
-                    const contour = .94 + .075 * Math.sin(x * .46 + z * .26) +
-                        .042 * Math.cos(z * .57 - x * .17);
-                    if (distance > contour + edge * .086) continue;
-                    const top = 1;
-                    heights.set(`${x},${z}`, top);
-                    const ground = Math.sin(x * .22 - z * .17) + Math.sin(z * .38) > 1.32 ? 'moss' : cover;
-                    put(x, top, z, ground);
-                    const depthAtCell = Math.round(2.4 + thickness * (1 - Math.min(1, distance)) ** .76 + edge * 1.6);
-                    for (let d = 1; d < depthAtCell; d++) {
-                        put(x, top - d, z, d === 1 ? 'soil' : (d < 5 || d === 7 && edge > .43) ? 'stone' : 'deep');
-                    }
-                }
-            }
-        }
-
+        // Keep only built surfaces in the tile collision map.
         function levelTile(x, z, type, height = 1) {
-            const old = surface(x, z);
-            if (old === undefined) return false;
-            for (let y = old; y > height; y--) blocks.delete(keyOf(x, y, z));
-            for (let y = old + 1; y < height; y++) put(x, y, z, 'stone');
             put(x, height, z, type);
             heights.set(`${x},${z}`, height);
-            return true;
         }
 
-        function road(horizontal, start, end, lane) {
-            for (let n = start; n <= end; n++) {
-                for (let i = -1; i <= 1; i++) {
-                    const x = horizontal ? n : lane + i;
-                    const z = horizontal ? lane + i : n;
-                    levelTile(x, z, 'sand');
-                }
-                for (const side of [-1, 1]) {
-                    const x = horizontal ? n : lane + side * 2;
-                    const z = horizontal ? lane + side * 2 : n;
-                    const shape = noise(Math.floor(n / 2), lane, side);
-                    const y = surface(x, z);
-                    if (y !== 1 || shape < .54) continue;
-                    if (shape > .86) levelTile(x, z, 'sand');
-                    roadEdges.push({ x, z, side, shape, horizontal });
-                }
+        // Each cross section gives centre, water height and half width at a
+        // one-metre interval down the north spur. Shared by rock, bed and flow.
+        const spring = {
+            start: -47,
+            sections: [
+                [11.18,9.94,.84],[11.23,9.81,1.11],[11.68,9.52,1.43],
+                [12.31,7.44,1.12],[12.94,6.98,1.65],[13.72,6.68,1.33],
+                [14.17,5.17,1.04],[14.07,4.84,1.47],[13.94,4.56,1.19],
+                [14.31,3.50,1.22],[14.83,3.13,1.39],[15,3.01,1.08]
+            ],
+            // The surface and the hillside sample the same cross section.
+            // Monotone slopes round the falls without backflow on the shelves.
+            sample(z) {
+                const rows = this.sections;
+                const u = Math.max(0, Math.min(rows.length-1, z-this.start));
+                const i = Math.min(rows.length-2, Math.floor(u));
+                const t = u-i, a = t*t*(3-2*t);
+                const [x,y,w] = rows[i], [nx,ny,nw] = rows[i+1];
+                const drop = y-ny;
+                const before = i ? rows[i-1][1]-y : drop;
+                const after = i+2<rows.length ? ny-rows[i+2][1] : drop;
+                const m = 2*drop*before/(before+drop), n = 2*drop*after/(after+drop);
+                const height = y-drop*a + t*(1-t)*(n*t-m*(1-t));
+                const slope = 6*drop*t*(1-t) + (1-t)*(1-3*t)*m + t*(3*t-2)*n;
+                const bend = .45*a+.55*t;
+                return { x:x+(nx-x)*bend, y:height, w:w+(nw-w)*bend, slope,
+                    foam:Math.min(1,before*.52)*(1-a)+Math.min(1,drop*.5)*a };
+            },
+            impact: [15,-35.16],
+            // Tap the west bank above the final drop. The pond itself is
+            // lower than the wheel inlet. Position triples are [x, head, z].
+            race: [
+                [13.92,3.124,-37.02],[13.24,3.091,-37.02],[12.59,3.025,-37.02],
+                [12.28,2.974,-37.02],[11.94,2.72,-36.95],[11.32,2.53,-36.77],
+                [10.56,2.39,-36.43],[9.95,2.30,-35.89],[9.62,2.24,-35.27],
+                [9.5,2.207,-34.3],[9.5,2.174,-32.13],[9.39,2.143,-30.83],
+                [9.15,2.12,-30.24],[8.77,2.096,-29.86],[8.31,2.082,-29.7],
+                [7.74,2.074,-29.7]
+            ]
+        };
+        // Cross sections [z, west bank, east bank] at the waterline.
+        // Keep the field path, wheel race and shop foundations on dry ground.
+        const sections = [
+            [-36,13.42,16.43],[-34.6,12.86,17.22],[-32.6,12.41,16.12],
+            [-29.9,11.14,14.02],[-27.8,10.76,14.23],[-24.3,12.02,15.68],
+            [-22.7,11.89,15.17],[-20,10.24,14.53],[-18.45,10.13,14.28],
+            [-16.64,10.83,13.88],[-15.15,10.23,14.37],[-12.36,8.76,15.08],
+            [-10.69,9.23,14.37],[-8.32,10.54,13.63],[-5.6,10.03,12.93],
+            [-2.42,9.95,13.38],[.05,10.51,13.67],[2.48,10.02,13.19],
+            [5.35,7.99,12.39],[7.5,6.98,12.25],[9.33,6.94,11.31],
+            [11.74,7.64,10.78],[13.2,7.36,10.91],[14,6.94,10.77]
+        ];
+        const start = sections[0][0], end = sections[sections.length-1][0], step = .25;
+        const rows = [];
+        // Hermite tangents use the real distance between sections. Add small
+        // independent scallops so the inside and outside of a bend differ.
+        function section(z, i) {
+            const a = sections[i], b = sections[i+1];
+            const p = sections[Math.max(0,i-1)], q = sections[Math.min(sections.length-1,i+2)];
+            const dz = b[0]-a[0], t = (z-a[0])/dz;
+            function edge(k) {
+                const m = dz*(b[k]-p[k])/(b[0]-p[0]), n = dz*(q[k]-a[k])/(q[0]-a[0]);
+                return a[k]+(b[k]-a[k])*t*t*(3-2*t) + t*(1-t)*(m*(1-t)-n*t);
+            }
+            const left = edge(1) + .104*Math.sin(2.09*z) + .044*Math.sin(4.41*z);
+            const right = edge(2) + .118*Math.cos(1.86*z) + .052*Math.sin(3.21*z);
+            return { z, left, right };
+        }
+        for (let z=start,i=0; z<=end; z+=step) {
+            while (i<sections.length-2 && z>sections[i+1][0]) i++;
+            rows.push(section(z,i));
+        }
+        // Positive inside the stream. Terrain, water, shallows and plants
+        // all use this same shoreline. The coarse map only locates nearby water.
+        const river = {
+            rows, start, end, step, level: 1.52,
+            depth(x, row) {
+                return Math.min(x-row.left, row.right-x);
+            }
+        };
+        for (let z=start; z<end; z++) {
+            const row=rows[(z+.5-start)/step];
+            for (let x=Math.floor(row.left); x<row.right; x++) {
+                if (river.depth(x+.5,row)>0) water.set(`${x},${z}`, { x, z, y:river.level, river:true });
             }
         }
 
-        function waterTile(x, z) {
-            if (!levelTile(x, z, noise(x, 76, z) > .63 ? 'sand' : 'stone', -1)) return;
-            water.set(`${x},${z}`, { x, z, y: 1.52 });
+        // The river opens into a sheltered eastern inlet. Signed distances
+        // share the same waterline for the floor, walking, plants and ripples.
+        const pavilion = {
+            x:-1, z:32, postX:2.84, postZ:2.74, postHeight:2.59, table:1.8,
+            // Shallow, overlapping cedar courses like the original garden shelter.
+            roof:Array.from({length:9},(_,i)=>({
+                z:(i-4)*.7, y:3.02-(i-4)**2*.019, width:6.56, depth:.78, thickness:.16
+            })),
+            // Local chair centres and facing, leaving the near side open.
+            chairs:[
+                [-1.41,-.49,Math.PI/2],[-1.5,.49,Math.PI/2],
+                [1.48,-.49,-Math.PI/2],[1.41,.49,-Math.PI/2],
+                [-.49,1.41,Math.PI],[.49,1.5,Math.PI]
+            ]
+        };
+        const mouth = rows[rows.length-1];
+        const join = (a,b,k) => Math.max(a,b) + Math.max(0,k-Math.abs(a-b))**2 / (4*k);
+        const lake = {
+            west:-25, east:22, north:river.end, south:46, step:.5,
+            depth(x,z) {
+                const u=x+.82*Math.sin(.43*z+.11*x)+.23*Math.sin(.96*z);
+                const v=z+.56*Math.cos(.58*x-.14*z)+.29*Math.sin(1.07*x+.37*z);
+                const bowl=13*(1-Math.hypot((u+.4)/19.6,(v-30.6)/13));
+                const bay=8.3*(1-Math.hypot((u+12.5)/9.65,(v-27.75)/8.3));
+                const t=z-mouth.z;
+                const bend=.86*Math.sin(t*.49);
+                const inlet=Math.min(x-mouth.left+bend+.04*t,mouth.right-x-bend+.13*t,22-z);
+                const waterline=join(join(bowl,bay,2.5),inlet,2.25);
+                // A wooded spit breaks up the long southern shore opposite the inlet.
+                const spit=3.5*(Math.hypot((u+12.6)/3.85,(v-40.95)/4.72)-1);
+                const island=6.28*(Math.hypot((x-pavilion.x)/7.31,(z-pavilion.z)/6.28)-1)
+                    +.26*Math.sin(1.24*x+.45*z)+.21*Math.cos(1.36*z-.41*x);
+                return Math.min(-join(-waterline,-spit,1.56),island);
+            }
+        };
+        for (let z=lake.north; z<lake.south; z++) for (let x=lake.west; x<lake.east; x++) {
+            if (lake.depth(x+.5,z+.5)>0) water.set(`${x},${z}`, {x,z,y:river.level,lake:true});
         }
 
-        function bridge(horizontal, start, end, lane, type = 'plank') {
-            const point = (along, across) => horizontal ? [along, across] : [across, along];
-            const piece = (along, y, across, length, height, width, color) => {
-                const [x, z] = point(along, across);
-                detail(x, y, z, horizontal ? length : width, height, horizontal ? width : length, color);
+        // The two footbridges share a gently cambered timber deck. Its
+        // continuous walking surface follows the tops of the individual planks.
+        const bridges = [];
+        function bridge(start, end, z, halfWidth, rise, bays) {
+            const length=end-start;
+            const deck=x=>2.02 + rise*4*(x-start)*(end-x)/(length*length);
+            bridges.push({start,end,z,halfWidth,deck});
+            const beam=(a,ya,b,yb,offset,h,d,color)=>{
+                details.push({x:(a+b)/2,y:(ya+yb)/2,z:z+offset,width:Math.hypot(b-a,yb-ya)+.003,
+                    height:h,depth:d,color,tilt:Math.atan2(yb-ya,b-a)});
             };
-            for (let n = start; n <= end; n++) {
-                for (let i = -1; i <= 1; i++) {
-                    const [x, z] = point(n, lane + i);
-                    levelTile(x, z, type);
-                    put(x, 1, z, type);
-                }
+            const boards=['#aa784e','#bb885a','#b88151','#b47b4f','#c18d60'];
+            const count=Math.round(length/.245), pitch=length/count;
+            for (let i=0; i<count; i++) {
+                const a=start+i*pitch, b=a+pitch, x=(a+b)/2;
+                const tint=boards[Math.floor(noise(i,56,bays)*boards.length)];
+                beam(a+.006,deck(a)-.063,b-.006,deck(b)-.063,0,.126,halfWidth*2+.12,tint);
+                for (const side of [-1,1]) detail(x,deck(x),z+side*(halfWidth-.31),.032,.012,.033,'#665442');
             }
-            for (const side of [-1, 1]) {
-                const railStart = start;
-                const length = end - railStart + 1;
-                const rail = lane + 0.5 + side * 1.33;
-                const [x, z] = point(railStart, rail - .085);
-                railColliders.push({
-                    x, z, maxX: x + (horizontal ? length : .17), maxZ: z + (horizontal ? .17 : length)
-                });
-                piece(railStart + length / 2, 1.0, rail, length, 0.26, 0.20, '#665342');
-                piece(railStart + length / 2, 2.78, rail, length - 0.24, 0.14, 0.16, '#9c7150');
-                piece(railStart + length / 2, 2.32, rail, length - 0.24, 0.10, 0.11, '#b58c61');
-                for (let n = railStart; n <= end; n++) {
-                    if ((n - railStart) % 2 !== 0 && n !== end) continue;
-                    piece(n + 0.5, 2.37, rail, 0.19, 0.88, 0.20, '#745442');
-                    piece(n + 0.5, 2.83, rail, 0.27, 0.11, 0.28, '#cc9b6a');
-                    if ((n - railStart) % 4 === 0) {
-                        const [x, z] = point(n + .5, rail);
-                        lights.push({ x, y: 3.04, z, width: .22, height: .31, depth: .23, color: '#f6d18e', bridgeLight: true });
-                        piece(n + 0.5, 3.23, rail, .30, .09, .30, '#745442');
-                        piece(n + 0.5, .57, rail, .24, 1.1, .22, '#665342');
+            const timber='#734732', bronze='#b48047', iron='#374347';
+            for (const side of [-1,1]) {
+                const offset=side*(halfWidth-.095), rail=z+offset;
+                railColliders.push({x:start,z:rail-.094,maxX:end,maxZ:rail+.094,deck});
+                const spacing=(length-.48)/bays;
+                for (let i=0; i<=bays; i++) {
+                    const x=start+.24+i*spacing, y=deck(x), terminal=i===0 || i===bays;
+                    const cap=(h,w,t,color)=>detail(x,y+h,rail,w,t,w,color);
+                    if (i) {
+                        const a=x-spacing, u=deck(a);
+                        const run=(r,h,d,col)=>beam(a,u+r,x,y+r,offset,h,d,col);
+                        run(-.216,.188,.196,'#573e30');
+                        run(-.088,.098,.238,'#835637');
+                        run(.196,.092,.093,timber);
+                        run(.824,.118,.145,'#7b4931');
+                        run(.904,.056,.183,'#cc945f');
+                        // Two pieces of the lattice pass on opposite faces.
+                        beam(a,u+.21,x,y+.81,offset-.034,.079,.059,'#a96e47');
+                        beam(a,u+.81,x,y+.21,offset+.034,.079,.059,'#a96e47');
                     }
+                    const w=terminal ? .215:.146;
+                    cap(.396,w,1.174,timber);
+                    cap(.064,w+.055,.134,iron);
+                    cap(.786,w+.026,.054,bronze);
+                    cap(.997,w+.076,.071,iron);
+                    cap(1.042,w+.029,.034,bronze);
+                    if (!terminal) continue;
+                    const foot=x+(i===0 ? .42:-.42);
+                    detail(foot,1.44,rail,.71,.83,.55,'#767771');
+                    detail(foot,1.83,rail,.87,.142,.66,'#a39e89');
+                    const toe=x+(i===0?1.55:-1.55);
+                    beam(foot,1.51,toe,deck(toe)-.22,offset,.144,.146,timber);
+                    cap(1.108,.305,.075,iron);
+                    lights.push({x,y:y+1.283,z:rail,width:.206,height:.28,depth:.206,color:'#ffe099',bridgeLight:true});
+                    for (const dx of [-.108,.108]) for (const dz of [-.108,.108])
+                        detail(x+dx,y+1.28,rail+dz,.024,.303,.024,iron);
+                    cap(1.439,.346,.059,iron);
+                    cap(1.491,.249,.063,'#4a5554');
+                    cap(1.541,.116,.044,bronze);
                 }
             }
-            for (let n = start; n <= end; n++) {
-                const grain = noise(n, start, lane);
-                piece(n + .27 + grain * .12, 2.015, lane + .5, .055, .03, 2.65 - grain * .28, '#826e53');
-                for (const rim of [-.8, .8]) piece(n + .78, 2.018, lane + .5 + rim, .065, .034, .065, '#65665b');
-            }
         }
+        bridge(5.92,13.36,7.5,1.46,.35,5);
+        bridge(9.06,15.82,-19.75,1.18,.285,4);
 
-        island(0, 0, 15, 13, 14, 'grass');
-        island(-28, 0, 12, 14, 11, 'grass');
-        island(0, -25, 12, 9, 11, 'grass');
-        island(28, 1, 11, 9, 11, 'moss');
-        island(0, 24, 10, 9, 11, 'grass');
-
-        road(true, -26, 8, 4);
-        road(true, 13, 27, 4);
-        road(false, -22, 10, 0);
-        road(false, 5, 25, -1);
-        road(true, -8, 10, 6);
-        road(true, 4, 13, 7);
-        road(false, 4, 7, 12);
-        road(true, -8, 8, -18);
-
-        // A stream crosses the home island and spills over its southern edge.
-        for (let z = -10; z <= 13; z++) {
-            const bend = 9 + Math.round(Math.sin(z * .27) * 1.8 - z * .14);
-            for (let x = bend; x < bend + 2; x++) waterTile(x, z);
-            if (Math.abs(bend - (9 + Math.round(Math.sin((z - 1) * .27) * 1.8 - (z - 1) * .14))) > 0) {
-                waterTile(bend + (z % 2 ? 2 : -1), z);
-            }
-        }
-        for (const { x, z } of water.values()) {
-            if (z < 8 || surface(x, z + 1) !== undefined) continue;
-            cascades.push({ x: x + .04, z: z + .98, width: .98, y: 1.52, drop: 9.5 + noise(x, 5, z) * 2 });
-        }
-        bridge(true, 6, 11, 7);
-        bridge(true, -21, -12, 4);
-        bridge(true, 14, 21, 4);
-        bridge(false, -19, -10, 0);
-        bridge(false, 10, 18, -1);
-
-        const house = { x: -6, y: 2, z: -2 };
-        for (let dx = -4; dx <= 3; dx++) {
-            for (let dz = -3; dz <= 4; dz++) {
-                if (dz >= 3 && (dx === -4 || dx === 3)) continue;
+        // Same jamb and stair screen as build_my_home_house.py. The temporary
+        // shell uses these slabs too, keeping the stairwell and entrance open.
+        const stairEdge = -4.25, loftEdge = -.92, loftCentre = (stairEdge + loftEdge) / 2;
+        const house = { x: -6, y: 2, z: -2, slabs: [
+            [loftCentre,2.9,-.71,loftEdge-stairEdge,7.22,.2],
+            [-5.045,2.9,-3.50,1.59,1.64,.2], [-5.045,2.9,2.375,1.59,1.05,.2]
+        ] };
+        for (let dx = -6; dx < 4; dx++) {
+            for (let dz = -5; dz < (dx < 1 ? 5 : 3); dz++) {
                 levelTile(house.x + dx, house.z + dz, 'plank');
-                for (let y = 2; y <= 5; y++) {
-                    if (dz === -3 || dz <= 2 && (dx === -4 || dx === 3) ||
-                        dz === 2 && (dx < -1 || dx > 0)) structure.add(keyOf(house.x + dx, y, house.z + dz));
-                }
             }
         }
-        for (let dx = -2; dx <= 1; dx++) levelTile(house.x + dx, house.z + 5, 'plank');
+        const ticketOffice = { x:20.2, z:-6.6, rear:-2.604, floor:2.213 };
+        // The stairwell stays open above the entire flight. Walk a continuous
+        // incline across the tread noses to keep eye height steady on descent.
+        const stairHeight = (x, z, feet) => {
+            // Step onto the rear stone tread, then the flush timber sill.
+            if (Math.abs(x-ticketOffice.x) < 2.04) {
+                const dz = z-ticketOffice.z;
+                if (dz >= ticketOffice.rear-.18 && dz <= 2.7) return ticketOffice.floor;
+                if (Math.abs(x-ticketOffice.x) < .713 && dz >= ticketOffice.rear-.77 && dz < ticketOffice.rear)
+                    return dz >= ticketOffice.rear-.593 ? 2.176 : 2;
+            }
+            const u = x - house.x, v = z - house.z;
+            if (u < -5.9 || u > -4.25 || v < -2.8 || v > 1.85) return -Infinity;
+            // Walk beneath the bridge without snapping up onto the last steps.
+            if (v < -1.93 && feet < house.y + 2) return -Infinity;
+            return house.y + 3 * Math.min(1, (1.85 - v) / 4.2);
+        };
 
         const collision = (x, z, width, depth, height) => furniture.push({
             x: x - width / 2, maxX: x + width / 2, z: z - depth / 2, maxZ: z + depth / 2, height
         });
         // Finite slabs follow the roof pitches without closing off the space beneath them.
-        const cover = (x, y, z, width, depth, thickness, slope = 0) => overhead.push({
+        const cover = (x, y, z, width, depth, thickness, slope = 0, slopeX = 0) => overhead.push({
             x: x - width / 2, maxX: x + width / 2, z: z - depth / 2, maxZ: z + depth / 2,
-            bottom: y - thickness / 2, thickness, centerZ: z, slope
+            bottom: y - thickness / 2, thickness, centerZ: z, centerX: x, slope, slopeX
         });
+        cover(ticketOffice.x,5.045,ticketOffice.z,3.914,5.295,.1);
+        cover(ticketOffice.x,4.755,ticketOffice.z+ticketOffice.rear,1.34,.337,.57);
+        // Local coordinates match the loft, door opening and fittings in build_my_home_house.py.
         for (const [x, z, width, depth, height] of [
-            [2.02, -2.02, 2.79, 1.17, 2.08], [1.84, -.74, .75, .68, 1.22],
-            [-.81, -2.49, 1.31, .71, 2.34], [3.02, 1.24, 1.23, 2.27, 1.29],
-            [-2.47, -1.53, 1.53, 2.31, 1.16], [-3.07, 1.75, .57, .55, 2.26],
-            [-2.12, 4.36, .42, .42, 2.67], [2.12, 4.36, .42, .42, 2.67]
+            [-5.9,-.75,.20,7.50,5.62], [3.9,-.75,.20,7.50,4.18], [-1,-4.4,10,.20,6.2],
+            [-3.46,2.90,5.08,.2,5.6], [2.46,2.90,3.08,.2,4.4], [-4.25,-.075,.10,3.67,4.0],
+            [2.02,-3.26,2.79,1.17,2.08], [1.84,-1.98,.75,.68,1.22], [3.02,1.24,1.23,2.27,1.29],
+            [3.36,-.44,.57,.55,2.26], [1.56,1.24,.73,1.5,.49],
+            [-2.19,-3.86,2.59,.88,1.01], [-.46,-3.86,.84,.88,2.29],
+            [-2.02,-.92,2.44,.9,1.03], [-2.02,-.13,1.62,.46,.77],
+            // Hinged door, vanity and WC. The floor above spans this alcove.
+            [-3.56,-3.79,.15,1.04,2.8], [-3.56,-2.11,.15,.36,2.8], [-4.68,-1.984,2.34,.104,2.32],
+            [-5.367,-2.86,.67,1.36,1.16], [-4.405,-3.85,.39,.58,.50], [-4.66,-4.20,2.08,.20,1.14],
+            [-5.58,4.64,.16,.16,2.7], [-3.46,3.50,2.7,.64,.56]
         ]) collision(house.x + x, house.z + z, width, depth, height);
-        for (const side of [-1, 1]) {
-            cover(house.x, house.y + 4.14, house.z + side * 1.775, 8.52, 3.55, .25, -side * 1.80 / 3.55);
-            cover(house.x, house.y + 3.23, house.z + side * 2.92, 7.98, .33, .23);
-            cover(house.x, house.y + 3.20, house.z + side * 3.30, 8.66, .21, .19);
-            cover(house.x + side * 2.12, house.y + 2.57, house.z + 3.63, .25, 1.76, .22);
-        }
-        for (const dx of [-2.66, 0, 2.66]) cover(house.x + dx, house.y + 3.19, house.z, .18, 5.93, .21);
-        for (const dx of [-1.95, 1.73]) cover(house.x + dx, house.y + 2.84, house.z + .28, .45, .45, .19);
-        cover(house.x, house.y + 2.99, house.z + 2.91, 2.63, .21, .47);
-        cover(house.x, house.y + 2.89, house.z + 3.80, 4.71, 1.87, .163, -.192);
-        cover(house.x, house.y + 2.64, house.z + 4.57, 4.80, .28, .21);
+        for (const [x, y, z, width, depth, thickness] of [
+            ...house.slabs, [loftEdge,3.51,-.75,.09,7.4,1.02],
+            [-5.1,3.51,1.85,1.7,.08,1.02], [-4.25,3.21,-2.15,.10,.52,1.58],
+            [-4.68,2.354,-3.133,2.324,2.346,.115], [-3.56,2.494,-2.803,.15,1.08,.633],
+            [loftCentre,3.58,-2.87,1.53,2.31,1.16], [loftCentre,4.06,-4.21,2.96,.135,2.1],
+            [loftCentre-1.103,3.51,-3.864,.54,.61,.25], [loftCentre+1.103,3.51,-3.864,.54,.61,.25],
+            [loftCentre,3.28,2.28,3.04,.68,.56],
+            [-5.23,4.037,2.37,.86,.80,2.026],
+            [0,4.03,2.90,1.85,.2,2.86],
+            [-2.4,2.82,3.96,7.1,2.12,.18]
+        ]) cover(house.x+x,house.y+y,house.z+z,width,depth,thickness);
+        cover(house.x-4.25,house.y+6.29,house.z-.6,4.5,8.9,.22,0,.36);
+        cover(house.x+1.25,house.y+5.54,house.z-.6,6.5,8.9,.22,0,-.48);
 
-        const shop = { x: 5.65, y: 2, z: -3.2, bounds: [2.6, -5.7, 8.75, .15], top: 6.8 };
-        for (let x = 2; x <= 8; x++) for (let z = -6; z <= 1; z++) levelTile(x, z, z < -1 ? 'stone' : 'sand');
-        collision(shop.x, shop.z + .95, 4.99, .59, 2.4);
-        collision(shop.x, shop.z - 1.92, 5.55, .26, 3.05);
-        for (const side of [-1, 1]) collision(shop.x + side * 2.62, shop.z - .18, .25, 3.64, 3.05);
-        for (const side of [-1, 1]) cover(shop.x, shop.y + 3.58, shop.z - .22 + side * 1.19,
-            6.22, 2.38, .195, -side * .423);
-        cover(shop.x, shop.y + 3.03, shop.z + 1.35, 5.48, .33, .21);
-        cover(shop.x, shop.y + 2.92, shop.z + 1.90, 5.42, 1.19, .066, -.161);
-        cover(shop.x, shop.y + 2.75, shop.z + 2.50, 5.40, .075, .18);
+        // Shop fittings use local [x, z, width, depth, height]. Share their
+        // footprints with the storefront, counter picking and line-of-sight tests.
+        const shop = {
+            x: 5.65, y: 2, z: -3.2, bounds: [2.22, -7.05, 9.08, -.40], top: 6.98,
+            roof: { peak: 4.74, half: 3.38, slope: .49, depth: 5.98, z: -.81 },
+            walls: [[0, -3.32, 5.96, .20, 3.4]],
+            counter: [0, -.92, 3.16, .84, 1.63],
+            shelves: [0, -2.95, 5.42, .54, 2.48],
+            displays: [], planters: []
+        };
+        for (let x = 2; x <= 8; x++) for (let z = -7; z <= 1; z++) levelTile(x, z, z < -1 ? 'stone' : 'sand');
+        for (const s of [-1, 1]) {
+            shop.walls.push([s * 2.88, -.81, .2, 5.02, 3.4], [s * 1.99, 1.7, 1.98, .24, 2.85]);
+            shop.displays.push([s * 1.99, 1.26, 1.65, .64, 1.18]);
+            shop.planters.push([s * 1.99, 2.10, 1.48, .56, .54]);
+            const { half, peak, slope, depth, z } = shop.roof;
+            cover(shop.x + s * half / 2, shop.y + peak - half * slope / 2, shop.z + z,
+                half, depth, .23, 0, -s * slope);
+        }
+        for (const [x, z, w, d, h] of [...shop.walls, shop.counter, shop.shelves, ...shop.displays, ...shop.planters]) {
+            collision(shop.x + x, shop.z + z, w, d, h);
+        }
+        cover(shop.x, shop.y + 2.75, shop.z + 1.7, 5.96, .24, .54);
+        cover(shop.x, shop.y + 2.68, shop.z + 2.28, 6.04, 1.02, .09, -.28);
+        cover(shop.x, shop.y + 2.465, shop.z + 2.78, 6.04, .05, .16);
+
         const fountain = { x: 1.05, y: 2, z: 4.68 };
         for (let x = -2; x <= 4; x++) for (let z = 2; z <= 7; z++) {
             if (Math.hypot(x + .5 - fountain.x, z + .5 - fountain.z) < 3.1) levelTile(x, z, 'stone');
         }
-        collision(fountain.x, fountain.z, 3.02, 3.02, .75);
+        // Basin rim and waterline are sampled separately by the water controller.
+        collision(fountain.x, fountain.z, .65, .65, 1.15);
 
         function tree(x, z, height, kind) {
             const top = surface(Math.floor(x), Math.floor(z));
@@ -234,82 +340,76 @@
             collision(x, z, .59, .59, top + height - 1);
         }
 
-        function bench(x, z, facing) {
-            for (const slat of [-.17, 0, .17]) detail(x, 2.48, z + slat, 1.77, .093, .154, '#ae8970');
-            for (const side of [-1, 1]) {
-                detail(x + side * .65, 2.21, z, .14, .42, .37, '#70584a');
-                detail(x + side * .68, 2.68, z - facing * .25, .09, .62, .084, '#514c47');
+        // A low timber walk on piles leaves the island channel open.
+        const boardwalk = {
+            x:pavilion.x, start:16.18, end:pavilion.z-4.86, halfWidth:1.07, top:2.025,
+            contains(x,z,margin=0) {
+                return z>=this.start-margin && z<=this.end+margin && Math.abs(x-this.x)<=this.halfWidth;
             }
-            for (const y of [2.68, 2.82]) detail(x, y, z - facing * .255, 1.74, .105, .08, '#ae8970');
-            collision(x, z, 1.78, .62, .87);
+        };
+        const { x:mid, start:near, end:far, halfWidth:w, top } = boardwalk;
+        const length=far-near, pitch=length/48, center=(near+far)*.5;
+        const planks=['#bf9268','#b98559','#b98b63','#c09366','#ac805a'];
+        for (let i=0; i<48; i++) {
+            const z=near+(i+.5)*pitch;
+            detail(mid,top-.055,z,w*2,.11,pitch-.008,planks[Math.floor(noise(i,29,4)*planks.length)]);
+        }
+        for (const sign of [-1,1]) {
+            const x=mid+sign*(w-.098);
+            railColliders.push({x:x-.095,z:near+.12,maxX:x+.095,maxZ:far-.12,deck:()=>top});
+            detail(x,top-.203,center,.18,.193,length,'#614432');
+            detail(x,top+.112,center,.11,.134,length-.3,'#77513b');
+            detail(x,top+.832,center,.145,.098,length-.3,'#70452e');
+            detail(x,top+.894,center,.157,.032,length-.3,'#d5a673');
+            for (const h of [.37,.61]) detail(x,top+h,center,.033,.032,length-.34,'#6c6756');
+            for (let j=0; j<=6; j++) {
+                const z=near+.21+(length-.42)*j/6;
+                const cap=(y,width,h,c)=>detail(x,top+y,z,width,h,width,c);
+                cap(-.81,.2,2.05,'#5d453a');
+                cap(.49,.142,.91,'#825336');
+                cap(.154,.183,.075,'#394349');
+                cap(.958,.193,.054,'#473b30');
+                if (j!==0 && j!==6) continue;
+                cap(1.012,.224,.064,'#946439');
+                lights.push({x,y:top+1.156,z,width:.183,height:.23,depth:.183,color:'#ffe0a3',bridgeLight:true});
+                cap(1.29,.255,.046,'#433f39');
+                cap(1.327,.163,.032,'#9a693b');
+            }
         }
 
-        // East island: overlook overlooking a pond.
-        for (let x = 24; x <= 33; x++) for (let z = -4; z <= 5; z++) {
-            const distance = Math.hypot((x - 28) * .81, (z + 1) * 1.08);
-            if (distance < 2.7) waterTile(x, z);
-            else if (distance < 3.8 || z >= 2) levelTile(x, z, distance < 3.8 ? 'stone' : 'sand');
+        const {x:px,z:pz,postX,postZ,postHeight,chairs,table}=pavilion;
+        for (const side of [-1,1]) for (const end of [-1,1]) {
+            collision(px+side*postX,pz+end*postZ,.4,.4,postHeight);
         }
-        bridge(true, 25, 31, -1);
-        bench(24.0, 1.6, -1);
-        bench(31.45, 2.5, -1);
-        for (const x of [32.4, 34.7]) {
-            detail(x, 2.15, .55, .73, .30, .72, '#758988');
-            detail(x, 3.12, .55, .36, 2.2, .37, '#756350');
-            detail(x, 4.22, .55, .52, .16, .52, '#a28464');
-            collision(x, .55, .46, .46, 2.25);
+        // Share the visible roof profile with rain, snow and jump clearance.
+        for (const row of pavilion.roof) {
+            cover(px,2+row.y,pz+row.z,row.width,row.depth,row.thickness);
         }
-        detail(33.55, 4.29, .55, 3.32, .31, .59, '#9f7a58');
-        detail(33.55, 4.58, .55, 3.50, .16, .77, '#788e87');
-
-        // South island: garden and picnic pavilion.
-        for (let x = -5; x <= 5; x++) for (let z = 21; z <= 27; z++) {
-            if (x >= 0 || z === 22) levelTile(x, z, x >= 1 && z >= 22 && z <= 26 ? 'plank' : 'sand');
-        }
-        for (const x of [1.25, 5.5]) for (const z of [21.8, 26.4]) {
-            detail(x, 3.31, z, .23, 2.62, .23, '#765646');
-            detail(x, 2.15, z, .42, .30, .42, '#849195');
-            collision(x, z, .37, .37, 2.6);
-        }
-        for (let row = 0; row < 7; row++) {
-            const rise = (3 - Math.abs(3 - row)) * .19;
-            detail(3.38, 4.65 + rise, 21.25 + .91 * row, 5.2, .18, .98, row % 2 ? '#be8169' : '#b07761');
-            cover(3.38, 4.65 + rise, 21.25 + .91 * row, 5.2, .98, .18);
-            detail(3.38, 4.74 + rise, 21.05 + .91 * row, 5.29, .063, .09, '#a7715d');
-        }
-        detail(3.38, 5.30, 23.98, 5.36, .15, .24, '#a66950');
-        const pavilion = { x: 3.375, z: 23.98 };
-        cover(pavilion.x, 4.55, pavilion.z, .29, .29, .14);
-        collision(pavilion.x, pavilion.z, 2.50, .93, .87);
-        for (const side of [-1, 1]) for (const offset of [-.84, 0, .84]) {
-            collision(pavilion.x + offset, pavilion.z + side * 1.05, .62, .68, .94);
-        }
-        for (let x = -6; x <= -3; x++) for (let z = 23; z <= 27; z++) {
-            if (Math.hypot(x + 4.8, z - 25.0) < 2.25) waterTile(x, z);
-        }
-        for (const [x, z] of [[-6.2, 22.6], [-2.3, 26.1], [-5.2, 27.4]]) {
-            detail(x, 2.16, z, .61, .35, .62, '#84917d');
-            lights.push({ x, y: 2.37, z, width: .28, height: .16, depth: .28, color: '#f4d08b' });
-        }
+        pavilion.lamp={x:px,y:3.009,z:pz,width:.177,height:.23,depth:.177,color:'#fff1cb'};
+        lights.push(pavilion.lamp);
+        collision(px,pz,table,table,.784);
+        for (const [x,z] of chairs) collision(px+x,pz+z,.65,.65,.93);
 
         const ranch = {
-            x: -28, z: 3.9, bounds: [-36.8, -10.8, -19.2, 9.9], top: 5.6,
+            x: -28.5, z: -.75, bounds: [-40, -15.5, -17, 13.5], top: 6.1,
             feeder: { x: -23.55, y: 2, z: 6.25 },
+            stable: { x: -29, z: -13.42, posts: [-6, -3, 0, 3, 6] },
             pens: [
-                { kind: 'horse', outline: [[-33,-10.5],[-23,-10.5],[-23,-4.3],[-33,-4.3]],
-                    animals: [[-31.5,-6],[-28.1,-6],[-24.6,-6],[-29.6,-8.5],[-26.6,-8.5]] },
-                { kind: 'sheep', outline: [[-35.8, -.3], [-34.4, -2.55], [-29.4, -2.35], [-27.2, -.35], [-28.2, 2.1], [-34.7, 2.65]],
-                    animals: [[-32.9, -.8], [-30.7, -.6], [-29.3, .22], [-34.1, .77], [-31.1, 1.12]] },
-                { kind: 'pig', outline: [[-34.6, 4.5], [-28.25, 3.7], [-26.8, 5.62], [-26.85, 8.5], [-30, 9.7], [-34.45, 8.88], [-35.05, 6.68]],
-                    animals: [[-30.8, 5.49], [-28.5, 6.1], [-32.72, 6.2], [-33, 7.7], [-29.2, 8.06]] },
-                { kind: 'chicken', outline: [[-26.2, -2.4], [-22.7, -3.35], [-20.1, -1.75], [-19.5, 1.04], [-21.8, 2.57], [-25.4, 2.05]],
-                    animals: [[-23.9, -.21], [-21.7, -.82], [-24.98, -.56], [-23.6, 1.1], [-22.05, 1.29]] }
+                { kind: 'horse', outline: [[-37.75,-15],[-20.25,-15],[-20.25,-6.2],[-21.6,-4.68],[-36.65,-4.68],[-37.75,-6.5]],
+                    animals: [[-34.85,-6.70],[-27.12,-6.76],[-22.38,-10.33],[-31.52,-10.16],
+                        [-30.95,-6.64],[-22.96,-6.72],[-26.49,-10.22],[-35.44,-10.20]] },
+                { kind: 'sheep', outline: [[-39.3,-.63],[-37.75,-2.86],[-30.1,-2.86],[-28.25,-1.3],[-28.6,1.36],[-30,2.62],[-37.8,2.58],[-39.3,1.1]],
+                    animals: [[-32.4,-.89],[-35.2,1.35],[-37.27,-1.11],[-30.16,.45],
+                        [-34.79,-.91],[-32.58,1.26],[-37.53,.97],[-30.61,-1.49]] },
+                { kind: 'pig', outline: [[-38.4,6.78],[-36.55,5.52],[-30.52,5.66],[-28.3,7.4],[-28.58,11.9],[-31.35,13.16],[-37.11,12.51],[-38.73,10.52]],
+                    animals: [[-32.89,8.79],[-30.2,9.7],[-36.77,8.17],[-34.5,11.12],
+                        [-31.31,7.11],[-36.89,10.81],[-31.64,11.63],[-34.43,7.07]] },
+                { kind: 'chicken', outline: [[-25.9,-2.43],[-22.2,-3.03],[-18.7,-2.76],[-17.47,-.29],[-18.08,1.55],[-20.32,2.67],[-25.35,2.24]],
+                    animals: [[-24.22,.89],[-19.65,-.54],[-22.58,-.24],[-21.05,1.34],
+                        [-24.61,-.68],[-19.12,.84],[-21.23,-1.67],[-22.81,1.28]] }
             ]
         };
-        for (let x = -36; x <= -20; x++) for (let z = -4; z <= 10; z++) levelTile(x, z, z === 3 ? 'sand' : 'grass');
-        road(true, -35, -22, 3);
-        road(false, 2, 8, -24);
-        collision(ranch.feeder.x, ranch.feeder.z, 1.95, 1.52, 2.5);
+        collision(ranch.feeder.x, ranch.feeder.z - .08, 1.95, 1.88, 2.5);
 
         function fence(x, z, ex, ez) {
             const dx = ex - x, dz = ez - z;
@@ -330,45 +430,71 @@
             fence(x, z, ...outline[(i + 1) % outline.length]);
         });
 
-        for (const [x, z, color] of [[-32.8, .6, '#ae9066'], [-28.81, 8.25, '#9d7b55'], [-21.65, .72, '#b79665']]) {
+        for (const [x, z, color] of [[-33.9, -2.38, '#ae9066'], [-33.2, 12.5, '#9d7b55'], [-19.94, -2.33, '#b79665']]) {
             detail(x, 2.18, z, 1.18, .34, .6, color);
             detail(x, 2.37, z, 1.09, .045, .51, '#d6bc7b');
+            for(const side of [-1,1]) {
+                detail(x,2.35,z+side*.287,1.2,.17,.064,'#8a6446');
+                detail(x+side*.37,2.19,z,.101,.33,.628,'#6a5d50');
+            }
+            for(let i=0;i<18;i++) {
+                const u=noise(i,5,x), v=noise(i,8,z);
+                detail(x+u-.5,2.395,z+(v-.5)*.39,.081,.023+.039*u,.055,i%2?'#c69b53':'#edcf84',v*3);
+            }
             for (const side of [-1, 1]) detail(x + side * .60, 2.31, z, .096, .23, .69, '#806b53');
+            collision(x,z,1.27,.64,.4);
         }
-        for (const [x, z, w, d] of [[-30.9, 7.15, 2.14, 1.38], [-31.6, 7.38, 1.05, 1.08], [-30.1, 7.31, .82, .78]]) {
+        for (const [x, z, w, d] of [[-33.25, 9.1, 2.94, 1.58], [-34.08, 9.38, 1.71, 1.52], [-32.01, 9.31, 1.12, 1.18]]) {
             detail(x, 2.012, z, w, .038, d, '#887763');
         }
-        detail(-23.45, 2.55, -2.47, 1.52, .98, 1.0, '#af8a65');
-        detail(-23.45, 3.06, -2.45, 1.76, .16, 1.26, '#806f5e');
-        detail(-23.45, 3.18, -2.63, 1.77, .15, .84, '#92745b');
-        detail(-23.45, 2.42, -1.946, .52, .61, .04, '#5f5445');
-        detail(-23.45, 2.17, -1.66, .58, .068, .61, '#a48260');
-        for (const [x, y, z] of [[-32.7, 2.22, -1.8], [-33.29, 2.22, -1.74], [-33.03, 2.66, -1.77], [-25.5, 2.22, 6.9]]) {
+        detail(-23.45, 2.55, -2.13, 1.52, .98, 1.0, '#af8a65');
+        // Planked henhouse with staggered shingles and a short cleated ramp.
+        for (const side of [-1,1]) {
+            for (let i=0; i<6; i++) {
+                detail(-23.45+side*.764, 2.55, -2.55+i*.169, .027,.94,.156, i%2?'#b38a62':'#c39b72');
+            }
+            for (let i=0; i<3; i++) {
+                detail(-23.45+side*(.355+.168*i), 2.55,-1.621,.153,.92,.035,i%2?'#bd9165':'#c39a6e');
+            }
+            detail(-23.45+side*.746,2.55,-1.61,.085,1,.079,'#715346');
+            detail(-23.45+side*.295,2.46,-1.574,.069,.69,.066,'#886043');
+            detail(-23.45+side*.68,2.18,-2.13,.15,.26,1.13,'#725342');
+        }
+        detail(-23.45,2.806,-1.57,.69,.077,.09,'#79553a');
+        for (let row=0;row<5;row++) {
+            const y=3.052+row*.069, z=-1.61-row*.263;
+            detail(-23.45,y,z,1.77,.12,.30,'#785c48');
+            for(let i=0;i<8;i++) detail(-24.22+.22*i,y+.064,z,.215,.051,.304,
+                (row+i)%3 ? '#8e614c':'#a27459');
+        }
+        for (let i=0; i<4; i++) detail(-23.45,2.214,-1.55+.16*i,.56,.035,.037,'#714e39');
+        detail(-23.45, 2.42, -1.606, .52, .61, .04, '#5f5445');
+        detail(-23.45, 2.17, -1.32, .58, .068, .61, '#a48260');
+        collision(-23.45,-2.13,1.69,1.18,1.23);
+        for (const [x, y, z] of [[-35.42, 2.22, -2.41], [-36.01, 2.22, -2.35], [-35.75, 2.66, -2.38], [-25.5, 2.22, 6.9]]) {
             detail(x, y, z, .57, .43, .60, '#c6a56c');
             for (const strap of [-.16, .16]) detail(x + strap, y, z + .303, .035, .42, .028, '#9d835b');
+            collision(x,z,.57,.60,y-1.78);
         }
 
-        collision(-28,-10.35,10,.3,2.5);
-        collision(-32,-9,1.5,1.6,1.35);
-        collision(-24,-9,1.6,1,1);
+        const stable = ranch.stable;
+        collision(stable.x,stable.z-1.38,12.1,.2,2.5);
+        collision(stable.x-4.5,stable.z,1.4,1.84,1.1);
+        // The trough rim and recessed water share the water controller.
+        for (const post of stable.posts) collision(stable.x+post,stable.z+1.24,.3,.3,2.66);
+        for (const side of [-1,1]) {
+            collision(stable.x+side*6,stable.z-.08,.14,2.64,1.19);
+            cover(stable.x,5.18,stable.z+side*.99,12.94,1.98,.17,-.44*side);
+        }
         collision(0,-29.7,2.2,1.4,2);
-        // A path connects the northern island's grassy clearing to the bridge.
-        road(false, -24, -20, 0);
-
         for (const [x, z, height, kind] of [
-            [-11.1, -4.4, 4.65, 'oak'], [-6.55, -8.55, 5.05, 'birch'], [6.6, -8.55, 5.20, 'pine'], [11.75, -6.0, 4.40, 'maple'],
-            [-36.0, 1.15, 3.2, 'oak'], [-36.5, -4.9, 4.8, 'birch'], [-36, 5.5, 3.4, 'maple'],
+            [-13.82, -2.85, 4.65, 'oak'], [-6.55, -8.55, 5.05, 'birch'], [6.6, -9.84, 5.20, 'pine'], [14.35, -6.0, 4.40, 'maple'],
+            [-15.1, -6.6, 4.8, 'birch'], [-15.1, 8.6, 3.4, 'maple'], [-13.6, 10.65, 4.35, 'oak'],
             [-8.7, -29.3, 4.3, 'maple'], [-4.4, -32.3, 4.4, 'pine'], [3.5, -31.9, 3.7, 'birch'], [8.35, -26.95, 3.8, 'oak'],
-            [23.1, -2.8, 4.3, 'oak'], [29.5, -5.4, 5.0, 'pine'], [35.1, -1.75, 4.5, 'maple'], [35.4, 4.05, 3.45, 'birch'],
-            [-6.7, 23.2, 3.5, 'maple'], [-4, 29.4, 3.95, 'birch'], [1, 30.25, 5.13, 'pine'], [6.65, 25.8, 4.2, 'oak']
+            [15.1, -1.8, 4.3, 'oak'], [22.1, -12.4, 5.0, 'pine'], [21.2, 7.1, 4.5, 'maple'], [37.4, 5.65, 4.6, 'birch'],
+            [pavilion.x-5.54,pavilion.z-.59,3.89,'maple'], [pavilion.x+5.74,pavilion.z+.15,4.22,'oak'],
+            [3.95,15.1,4.2,'birch'], [-6.7,16.6,4.38,'pine']
         ]) tree(x, z, height, kind);
-
-        for (const { x, z, side, shape, horizontal } of roadEdges) {
-            if (!['grass', 'moss', 'sand'].includes(blocks.get(keyOf(x, 1, z)))) continue;
-            const center = .5 - side * (.15 + shape * .15);
-            detail(x + (horizontal ? .5 : center), 2.018, z + (horizontal ? center : .5),
-                horizontal ? .20 + shape * .5 : .25, .05, horizontal ? .25 : .20 + shape * .5, '#b2a68b');
-        }
 
         function outcrop(x, z, scale) {
             const y = surface(Math.floor(x), Math.floor(z)) + 1;
@@ -385,80 +511,16 @@
                 z: z - .51 * scale, maxZ: z + .52 * scale, height: .64 * scale });
         }
         for (const [x, z, scale] of [
-            [-36.4, 3.3, .85], [-33.9, 11.1, 1.37], [-8.6, 8.4, 1.11], [-9.95, 8.8, .57],
-            [1.4, 9.9, .91], [5.9, 9.3, .69], [12.8, .6, .93], [7.7, -10.2, 1.26],
-            [35.8, 2.7, 1.15], [24.1, -3.8, .9], [-5.2, 29.2, .8], [7.0, 21.6, 1.2],
+            [-14.65, -5.4, .83], [-14.3, 8.1, .71], [-8.6, 8.4, 1.11], [-9.95, 8.8, .57],
+            [1.4, 9.9, .91], [5.26, 9.99, .69], [14.83, .62, .79], [7.51, -10.2, 1.05],
+            [38.2, 6.4, 1.15], [20.1, 7.85, .9],
             [-9.2, -24.7, .81], [8.75, -23.6, 1.16]
         ]) outcrop(x, z, scale);
 
-        function streetLamp(x, z) {
-            const y = surface(Math.floor(x), Math.floor(z)) + 1;
-            if (!Number.isFinite(y)) return;
-            detail(x, y + .12, z, .61, .24, .61, '#777e79');
-            detail(x, y + .31, z, .38, .25, .38, '#656f69');
-            detail(x, y + 1.44, z, .125, 2.06, .125, '#3f4e4d');
-            for (const height of [.47, .62, 2.36]) detail(x, y + height, z, .20, .075, .20, '#6b6456');
-            detail(x, y + 2.54, z, .32, .08, .32, '#746c58');
-            detail(x, y + 2.49, z, .42, .12, .42, '#58635a');
-            lights.push({ x, y: y + 2.70, z, width: .31, height: .34, depth: .31, color: '#cbb798', street: true });
-            for (const dx of [-.16, .16]) for (const dz of [-.16, .16]) {
-                detail(x + dx, y + 2.70, z + dz, .052, .38, .052, '#515952');
-            }
-            detail(x, y + 2.93, z, .46, .12, .46, '#4e5b54');
-            detail(x, y + 3.026, z, .34, .09, .34, '#656459');
-            detail(x, y + 3.095, z, .19, .06, .19, '#80715b');
-            detail(x, y + 3.151, z, .07, .053, .07, '#58554e');
-            furniture.push({ x: x - .27, maxX: x + .27, z: z - .27, maxZ: z + .27, height: y + 3 - 2 });
-        }
-
-        for (const [x, z] of [
-            [-8.6, 3.6], [-3.45, 3.6], [3.8, 7.65], [12.55, 8.56], [-12.3, 6.51], [-22.9, 4.92],
-            [-35.9, 4.2], [-2.1, -10.7], [2.7, -18.5], [-7.3, -18.5],
-            [22.65, 5.75], [34.3, 2.25], [-3.3, 19.05], [.31, 21.29], [-.65, 27.9]
-        ]) streetLamp(x, z);
-
-        // Low plants and loose stone around the stream leave the sightlines open.
-        for (const { x, z } of water.values()) {
-            if (z < -10 || Math.abs(z - 4) < 2) continue;
-            for (const dx of [-1, 1]) {
-                const bank = x + dx;
-                const y = surface(bank, z);
-                const seed = noise(bank, 71, z);
-                if (y !== 1 || seed < .43) continue;
-                const cx = bank + .5 + (noise(x, 17, z) - .5) * .45;
-                if (seed > .72) {
-                    detail(cx, 2.13, z + .4, .55, .25, .52, '#788881');
-                    detail(cx + .19, 2.15, z + .63, .25, .20, .25, '#899485');
-                    continue;
-                }
-                for (let i = 0; i < 4; i++) detail(cx + i * .12, 2.20 + seed * i * .055, z + .32 + i % 2 * .23,
-                    .07 + i * .017, .39 + seed * i * .14, .086, i % 2 ? '#889966' : '#607c5d');
-            }
-        }
-
-        // Irregular protruding layers break up the cliff's cubic outline.
-        for (const [key, top] of heights) {
-            const [x, z] = key.split(',').map(Number);
-            for (const [dx, dz] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) {
-                if (surface(x + dx, z + dz) !== undefined) continue;
-                for (let y = top - 1; blocks.has(keyOf(x, y, z)); y--) {
-                    const grain = noise(x + dz, y, z + dx);
-                    if (grain < .59) continue;
-                    const thickness = .22 + grain * .40;
-                    const offset = grain - .5;
-                    const px = x + .5 + dx * (.42 + thickness * .28) + dz * offset;
-                    const pz = z + .5 + dz * (.42 + thickness * .28) + dx * offset;
-                    detail(px, y + .35 + offset * .36, pz, dx ? thickness : .63 + grain * .27,
-                        .29 + grain * .49, dz ? thickness : .63 + grain * .27, y === top - 1 ? '#7c785f' :
-                            y > top - 5 ? '#657b80' : '#4b6370', (noise(x, y + 71, z) - .5) * .24);
-                }
-            }
-        }
-
         const spawn = { x: house.x + .02, y: 2.01, z: house.z + 7.2, yaw: 0, pitch: 0, vy: 0, grounded: false };
         return {
-            blocks, structure, details, railColliders, fenceSegments, furniture, overhead, lights, water: [...water.values()],
-            cascades, house, spawn, ranch, shop, fountain, trees, pavilion, mounds, moundHeight
+            blocks, structure, details, railColliders, fenceSegments, furniture, overhead, lights, water: [...water.values()], spring, river, lake, bridges, boardwalk,
+            house, stairHeight, spawn, ranch, shop, ticketOffice, fountain, trees, pavilion, mounds, moundHeight
         };
     };
 })();

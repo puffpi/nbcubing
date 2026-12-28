@@ -455,7 +455,7 @@ function renderMonthlyRankingEntry() {
     action.onclick = () => openMonthlyEntry(eventId, name);
 
     if (row?.pending?.length && completedCount >= row.attempt_count) {
-        action.textContent = '补传成绩';
+        action.textContent = '待上传';
         action.disabled = navigator.onLine === false;
         action.onclick = async () => {
             action.disabled = true;
@@ -469,7 +469,7 @@ function renderMonthlyRankingEntry() {
             action.disabled = true;
             action.classList.add('monthly-entry-completed');
         } else if (row?.status === 'started') {
-            action.textContent = '继续参赛';
+            action.textContent = '继续';
         } else if (previousUnderMonthlyRule) {
             action.disabled = true;
             action.title = '每周再参赛暂未开放';

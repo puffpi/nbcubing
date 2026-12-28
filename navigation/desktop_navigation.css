@@ -191,7 +191,24 @@ body > #desktop-navigation { display: none !important; }
     #desktop-navigation .nav-logo { background: #f1f5f9; color: #4d7fae; }
     #desktop-navigation .nav-menu-item { padding: 0; }
     #desktop-navigation .nav-menu-item > button { padding: 8px 12px; gap: 4px; }
-    #desktop-navigation .profile-unread { top: -4px; left: auto; right: 0; pointer-events: none; }
+    /* Keep the arrow's slot stable when the unread count changes. */
+    #desktop-navigation .nav-menu-item > [aria-controls="desktop-menu-system"] {
+        display: inline-grid;
+        grid-template-columns: auto 12px;
+        padding-inline-end: 14px;
+    }
+    [aria-controls="desktop-menu-system"] > :is(svg, .profile-unread) { grid-area: 1 / 2; }
+    [aria-controls="desktop-menu-system"] > .profile-unread { position: static; justify-self: start; translate: -2px 0; }
+    [aria-controls="desktop-menu-system"] > .profile-unread:not([hidden]) + svg { visibility: hidden; }
+    #desktop-menu-system a { position: relative; }
+    #desktop-menu-system a .profile-unread:not([hidden]) {
+        display: inline-grid;
+        top: 50%;
+        left: auto;
+        margin-inline-start: 4px;
+        translate: 0 -50%;
+    }
+    #desktop-menu-system a:is(:hover, :focus-visible) .profile-unread { background: #fff; color: var(--primary-color); }
     #desktop-navigation .nav-menu-item svg { transition: transform .22s ease; }
     #desktop-navigation .dropdown-open svg { transform: rotate(-180deg); }
     #desktop-navigation .dropdown-content { max-height: calc(100dvh - 80px); overflow-y: auto; }

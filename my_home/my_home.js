@@ -6,18 +6,16 @@
     const assetVersion = '1.75.38';
     const directory = new URL('.', document.currentScript.src);
     const assetUrl = (file, version = assetVersion) => new URL(`${file}?v=${version}`, directory).href;
+    const overviewDistance = 188;
+    const minimumZoom = .82;
     const overviewPose = { x: -.25, y: .15, z: -.3, angle: .51, tilt: .49 };
     const palette = {
-        grass: ['#93a273', '#9da879', '#819568', '#8d9d70'],
-        moss: ['#718e7e', '#7c9682', '#839d86'],
         sand: ['#cbb38a', '#d5bd93', '#c9af86'],
-        soil: ['#84745c', '#756b58', '#8b775d'],
         stone: ['#677d84', '#71878c', '#5d737d', '#587580'],
-        deep: ['#475e70', '#4e6575', '#506477'],
         plank: ['#bc8c58', '#c69b5d', '#b68651']
     };
     const tileStyles = {
-        grass: 'turf', moss: 'turf', sand: 'sand', soil: 'soil', stone: 'rock', deep: 'rock', plank: 'boards'
+        grass: 'turf', sand: 'sand', stone: 'rock', plank: 'boards'
     };
     const faceVectors = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]];
     const turfLighting = [0.76, 0.71, 1, 0.54, 0.81, 0.76];
@@ -25,70 +23,17 @@
     const coordinates = (key) => key.split(',').map(Number);
     const limit = (value, min, max) => Math.max(min, Math.min(max, value));
     const hasDialog = () => Boolean(ui('dialog[open]'));
-    const rotateLandscape = () => page.toggleAttribute('data-rotated',
-        matchMedia('(pointer: coarse) and (orientation: portrait)').matches);
+    const { rotateLandscape, isOpen, showLoading } = window.MyHomeEntry;
     const noise = (x, y, z) => {
         const hash = Math.imul(x + 307, 73856093) ^ Math.imul(y + 191, 19349663) ^ Math.imul(z + 89, 83492791);
         return ((hash ^ Math.imul(hash, 2246822519)) >>> 0) / 4294967296;
     };
-    const musicButton = ui('.my-home-music');
-    const musicTrack = 'music/lofi_study.mp3';
-    const musicPreferenceKey = 'nb-my-home-music-enabled';
-    let activeMusic = null;
-    let musicStartTimer;
-    let musicEnabled = true;
-    try {
-        musicEnabled = localStorage.getItem(musicPreferenceKey) !== 'false';
-    } catch {}
-    function stopMusic() {
-        const player = activeMusic;
-        activeMusic = null;
-        clearTimeout(musicStartTimer);
-        musicButton.removeAttribute('aria-busy');
-        musicButton.setAttribute('aria-pressed', 'false');
-        if (!player) return;
-        player.pause();
-        player.removeAttribute('src');
-        player.load();
-    }
-    function startMusic(fromButton = false) {
-        if (activeMusic) return;
-        const player = new Audio();
-        activeMusic = player;
-        player.loop = true;
-        player.volume = .38;
-        musicButton.setAttribute('aria-busy', 'true');
-        const onFailure = () => {
-            if (player !== activeMusic) return;
-            stopMusic();
-            if (fromButton) game?.notify('音乐暂时无法播放，点音乐按钮可重试');
-        };
-        player.addEventListener('error', onFailure, { once: true });
-        player.addEventListener('pause', () => {
-            if (player === activeMusic && player.paused) stopMusic();
-        });
-        musicStartTimer = setTimeout(onFailure, 10000);
-        player.src = musicTrack;
-        player.play().then(() => {
-            if (player !== activeMusic) return;
-            clearTimeout(musicStartTimer);
-            musicButton.removeAttribute('aria-busy');
-            musicButton.setAttribute('aria-pressed', 'true');
-        }, onFailure);
-    }
-    musicButton.addEventListener('click', () => {
-        if (activeMusic?.paused && !musicButton.hasAttribute('aria-busy')) stopMusic();
-        musicEnabled = !activeMusic;
-        try { localStorage.setItem(musicPreferenceKey, String(musicEnabled)); } catch {}
-        if (musicEnabled) startMusic(true);
-        else stopMusic();
-    });
     function loadModel(THREE, buffer) {
         const model = new THREE.Group();
         const data = new DataView(buffer);
         if (!data.byteLength) throw new Error('家园模型为空');
         let offset = 0;
-        for (const surface of ['opaque', 'unlit', 'glass']) {
+        for (const surface of ['opaque', 'unlit', 'glass', 'polished']) {
             if (offset >= data.byteLength) break;
             const count = data.getUint32(offset, true);
             const faces = data.getUint32(offset + 4, true);
@@ -114,6 +59,7 @@
             offset += bytes;
             const materials = {
                 opaque: () => new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .54, metalness: .14 }),
+                polished: () => polishedShell(THREE),
                 unlit: () => new THREE.MeshBasicMaterial({ vertexColors: true }),
                 glass: () => new THREE.MeshBasicMaterial({
                     vertexColors: true, transparent: true, opacity: .24, depthWrite: false, side: THREE.DoubleSide
@@ -121,12 +67,34 @@
             };
             const material = materials[surface]();
             const mesh = new THREE.Mesh(geometry, material);
-            mesh.castShadow = surface === 'opaque';
-            mesh.receiveShadow = surface === 'opaque';
+            mesh.castShadow = mesh.receiveShadow = surface === 'opaque' || surface === 'polished';
             if (surface === 'glass') mesh.renderOrder = 4;
             model.add(mesh);
         }
         return model;
+    }
+
+    function polishedShell(THREE) {
+        const material = new THREE.MeshPhongMaterial({
+            vertexColors: true, color: 0xdadada, specular: 0x0b0b0b, shininess: 74
+        });
+        // A soft reflection of the cabin windows. Reuse the room lighting so it
+        // fades at night, without a capture pass or an environment texture.
+        material.onBeforeCompile = shader => {
+            shader.fragmentShader = shader.fragmentShader.replace('#include <aomap_fragment>', `
+                #include <aomap_fragment>
+                vec3 eye = normalize(vViewPosition);
+                vec3 ray = inverseTransformDirection(reflect(-eye, normal), viewMatrix);
+                float rim = pow(1.0 - saturate(dot(eye, normal)), 4.0);
+                // Window light above the desk and a softer bounce off its surface.
+                float pane = 1.0 - smoothstep(0.12, 0.28, abs(abs(ray.x) - 0.40));
+                float sky = 1.0 - smoothstep(0.045, 0.155, abs(ray.y - 0.42));
+                float bounce = 1.0 - smoothstep(0.018, 0.14, abs(ray.y + 0.38 - ray.x * 0.12));
+                float sheen = (0.060 + rim * 0.13) * sky * pane + 0.03 * bounce;
+                reflectedLight.indirectSpecular += irradiance * RECIPROCAL_PI * (0.003 + 0.08 * rim + sheen);
+            `);
+        };
+        return material;
     }
 
     function addMonitorReflection(THREE, house) {
@@ -167,7 +135,7 @@
         });
         const glass = new THREE.Mesh(new THREE.PlaneGeometry(1.706, .878), material);
         glass.name = 'Monitor glass reflection';
-        glass.position.set(2.06, 1.786, -2.316);
+        glass.position.set(2.06, 1.786, -3.556);
         house.add(glass);
     }
 
@@ -198,15 +166,14 @@
             const shop = this.terrain.shop, feeder = this.terrain.ranch.feeder;
             const hitBox = (x, y, z, w, h, d) => new THREE.Box3(
                 new THREE.Vector3(x - w / 2, y, z - d / 2), new THREE.Vector3(x + w / 2, y + h, z + d / 2));
+            const shopBox = ([dx, dz, width, depth, height]) =>
+                hitBox(shop.x + dx, shop.y, shop.z + dz, width, height, depth);
             this.walkTargets = [
                 ...window.myHomePlots.map(({x,z},i)=>['plot-'+i,hitBox(x,2,z,2.92,.53,2.1)]),
-                ['shop', hitBox(shop.x, shop.y + .26, shop.z + 1.01, 5.08, 1.34, .68)],
-                ['ranch', hitBox(feeder.x, feeder.y, feeder.z + .17, 2.14, 2.5, 1.98)]
+                ['shop', shopBox(shop.counter)],
+                ['ranch', hitBox(feeder.x, feeder.y, feeder.z - .17, 2.14, 2.5, 1.98)]
             ];
-            this.shopOccluders = [
-                hitBox(shop.x, shop.y, shop.z - 1.98, 5.56, 3.04, .22),
-                ...[-2.63, 2.63].map(dx => hitBox(shop.x + dx, shop.y, shop.z - .18, .21, 3.1, 3.64))
-            ];
+            this.shopOccluders = shop.walls.map(shopBox);
             this.tileBatches = [];
             this.tileFrustum = new THREE.Frustum();
             this.tileProjection = new THREE.Matrix4();
@@ -217,15 +184,16 @@
             this.gpuFrames = [];
             this.lastFrame = 0;
             this.sceneTime = 0;
+            this.flowTime = 0;
             this.reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
             this.coarsePointer = matchMedia('(pointer: coarse)');
 
             const scene = this.scene = new THREE.Scene();
-            scene.fog = new THREE.Fog('#c1ddd2', 108, 183);
-            this.overview = new THREE.OrthographicCamera(-30, 30, 26, -26, 0.1, 230);
-            this.walkCamera = new THREE.PerspectiveCamera(67, 1, 0.09, 185);
-            this.travelCamera = new THREE.Camera();
-            this.sky = window.createMyHomeSky(THREE, scene);
+            scene.fog = new THREE.Fog('#c1ddd2', 22, 112);
+            this.overview = new THREE.OrthographicCamera(-30, 30, 26, -26, 0.1, 540);
+            this.walkCamera = new THREE.PerspectiveCamera(67, 1, 0.09, 330);
+            this.weather = window.createMyHomeWeather(THREE, scene, this.terrain, this.coarsePointer.matches);
+            this.sky = window.createMyHomeSky(THREE, scene, this.weather.state);
             this.walkCamera.rotation.order = 'YXZ';
             this.tileGeometry = new THREE.BoxGeometry();
             this.tileMaterials = Object.fromEntries([...new Set(Object.values(tileStyles))]
@@ -240,10 +208,10 @@
             const sun = new THREE.DirectionalLight('#fff1da', 0.91);
             sun.position.set(-22, 48, 21);
             sun.castShadow = true;
-            const shadowSize = this.coarsePointer.matches ? 768 : 1024;
+            const shadowSize = Math.min(renderer.capabilities.maxTextureSize, this.coarsePointer.matches ? 1024 : 1536);
             sun.shadow.mapSize.set(shadowSize, shadowSize);
             Object.assign(sun.shadow.camera, { left: -56, right: 65, top: 54, bottom: -46, near: 1, far: 138 });
-            sun.shadow.normalBias = 0.023;
+            sun.shadow.normalBias = 0.018;
             sun.shadow.bias = -0.00018;
             scene.add(sun);
 
@@ -253,22 +221,30 @@
             this.houseFar.position.set(position.x, position.y, position.z);
             scene.add(this.houseFar);
             const lamp = new THREE.PointLight('#ffd699', .62, 6.4);
-            lamp.position.set(this.terrain.house.x - 3.07, 3.91, this.terrain.house.z + 1.75);
+            lamp.position.set(this.terrain.house.x + 3.36, 3.91, this.terrain.house.z - .44);
             scene.add(lamp);
-            const pendants = [-1.95, 1.73].map(x => {
+            const pendants = [[-2.02, -.92], [1.56, 1.2]].map(([x, z]) => {
                 const pendant = new THREE.PointLight('#ffe6c5', .34, 5.4);
-                pendant.position.set(position.x + x, position.y + 2.68, position.z + .28);
+                pendant.position.set(position.x + x, position.y + 2.36, position.z + z);
                 scene.add(pendant);
                 return pendant;
             });
+            const paths = window.createMyHomePaths(THREE, this.terrain);
+            scene.add(paths.streetLamps);
+            this.weather.coat(paths.streetLamps, true);
+            const railway = window.createMyHomeRailway(THREE, scene, this.terrain);
+            const station = window.createMyHomeStation(THREE, scene, this.terrain, railway.platformHalf);
+            this.doors = window.createMyHomeDoors(THREE, scene, position, station.userData.ticketDoor);
+            this.train = window.createMyHomeTrain(THREE, scene, this.terrain, railway);
             this.createArchitecture();
             this.createMounds();
-            this.landmarks = window.createMyHomeLandmarks(THREE, scene, this.terrain, noise);
+            this.landmarks = window.createMyHomeLandmarks(THREE, scene, this.terrain, noise, this.weather.climate, this.lampPools);
             this.clouds = window.createMyHomeClouds(THREE, scene, noise);
-            this.water = window.createMyHomeWater(THREE, scene, this.terrain, noise, this.coarsePointer.matches);
             this.ranch = window.createMyHomeRanch(THREE, scene, this.terrain.ranch);
             this.ranch.animate(0);
             this.fields = window.createMyHomeFields(THREE,scene);
+            this.fieldBounds = new THREE.Box3(new THREE.Vector3(-10, 1, -32), new THREE.Vector3(10, 7, -19));
+            this.ranchBounds = new THREE.Box3(new THREE.Vector3(-43, 1, -18), new THREE.Vector3(-15, 10, 16));
             this.inventory = window.createMyHomeInventory(ui('.my-home-harvest'), (...args)=>this.manage(...args));
             this.management = window.createMyHomeManagement(page, (action, id, quantity) => this.manage(action, id, quantity));
             this.renderer = renderer;
@@ -279,17 +255,26 @@
             renderer.shadowMap.type = THREE.PCFSoftShadowMap;
             renderer.shadowMap.autoUpdate = false;
             this.canvas = renderer.domElement;
+            this.cameraPath = window.createMyHomeCamera(this, overviewDistance);
             this.canvas.setAttribute('aria-label', '我的家园三维场景');
             this.canvas.tabIndex = 0;
             viewport.append(this.canvas);
             this.refreshTiles();
+            this.valley = window.createMyHomeValley(THREE, scene, this.terrain, sun, light, this.coarsePointer.matches, paths, this.weather.surface, this.weather.climate, railway, this.train);
+            this.water = window.createMyHomeWater(THREE, scene, this.terrain, noise, this.coarsePointer.matches, this.weather.climate, this.weather.state, this.valley);
+            this.weather.coat(this.houseFar, true);
+            for (const root of [this.landmarks.shop, this.ranch.root]) this.weather.coat(root);
+            for (const root of [this.fields.root, this.worldTiles, this.landmarks.fountain.root, this.landmarks.pavilion, station, railway.root, this.train.root]) this.weather.coat(root, true);
+            for (const { root } of this.landmarks.groves) this.weather.coat(root, true);
             this.daylight = window.createMyHomeDaylight({
+                setStationHour: station.userData.setHour,
                 THREE, page, scene, sun, ambient: light, lamps: [lamp, ...pendants],
                 clouds: this.clouds, lanterns: this.lanterns, streetLights: this.streetLights,
-                skyRenderer: this.sky, water: this.water, lampPools: this.lampPools, reducedMotion: this.reducedMotion,
+                skyRenderer: this.sky, water: this.water, weather: this.weather, lampPools: this.lampPools, reducedMotion: this.reducedMotion,
                 invalidateShadows: () => { this.shadowPending = true; },
                 repaint: () => { this.environmentDirty = true; }
             });
+            this.updateAvatar = window.createMyHomeAvatar(THREE, scene, this.overview);
             this.controls = window.createMyHomeControls(page, () => this.clearInputs(), () => this.canWalk(), () => this.jump());
             this.bindEvents();
         }
@@ -298,19 +283,21 @@
             const { THREE } = this;
             const house = new THREE.Group();
             const wall = new THREE.MeshLambertMaterial({color:'#cbb594'});
-            const roof = new THREE.MeshLambertMaterial({color:'#986751'});
+            const roof = new THREE.MeshLambertMaterial({color:'#343c42'});
             const add = (material, x, y, z, w, h, d, tilt = 0) => {
                 const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), material);
                 mesh.position.set(x, y, z);
-                mesh.rotation.x = tilt;
+                mesh.rotation.z = tilt;
                 mesh.castShadow = mesh.receiveShadow = true;
                 house.add(mesh);
             };
-            for (const x of [-3.86, 3.86]) add(wall, x, 1.5, -.18, .18, 3, 5.88);
-            add(wall, 0, 1.5, -3.12, 7.6, 3, .18);
-            for (const x of [-2.42, 2.42]) add(wall, x, 1.5, 2.8, 2.8, 3, .18);
-            add(wall, 0, 2.78, 2.8, 2.04, .44, .18);
-            for (const side of [-1, 1]) add(roof, 0, 4.12, side * 1.66, 8.55, .22, 3.73, side * .48);
+            for (const x of [-5.9, 3.9]) add(wall, x, 2.1, -.75, .2, 4.2, 7.5);
+            add(wall, -1, 2.4, -4.4, 9.8, 4.8, .2);
+            add(wall, -3.46, 2.55, 2.9, 5.08, 5.1, .2);
+            add(wall, 2.46, 1.54, 2.9, 3.08, 3.08, .2);
+            for (const [x,y,z,w,d,h] of this.terrain.house.slabs) add(wall, x, y, z, w, h, d);
+            add(roof, -4.25, 6.29, -.6, 4.83, .18, 8.9, .346);
+            add(roof, 1.25, 5.54, -.6, 7.22, .18, 8.9, -.448);
             return house;
         }
 
@@ -319,6 +306,18 @@
             house.position.set(x, y, z);
             if (near) {
                 addMonitorReflection(this.THREE, house);
+                const lcd=window.createMyHomeDisplay(this.THREE);
+                lcd.set('25°C');
+                const width=.44, height=.104, map=lcd.material.map;
+                // Keep the digits at their original aspect. Clamp the black margins
+                // across the unused ends of the wider display.
+                map.repeat.x=width*map.image.height/(height*map.image.width);
+                map.offset.x=(1-map.repeat.x)/2;
+                const panel=new this.THREE.Mesh(new this.THREE.PlaneGeometry(width,height),lcd.material);
+                panel.name='Air conditioner setpoint';
+                panel.position.set(-5.10,4.39,2.14483);
+                panel.rotation.y=5*Math.PI/6;
+                house.add(panel);
                 house.visible = false;
                 this.houseNear = house;
             } else {
@@ -330,20 +329,26 @@
                 this.houseFar = house;
                 this.hasHouseOverview = true;
             }
+            this.weather.coat(house, true);
+            if (near) this.updateMirror = window.createMyHomeMirror(this.THREE, this.scene, house, this.coarsePointer.matches);
             this.scene.add(house);
             this.shadowPending = true;
             this.environmentDirty = true;
         }
 
         loadHouseDetails() {
-            if (this.houseDetailsTask || !isOpen() || (this.houseNear && this.hasHouseOverview)) return;
+            const current = visit;
+            if (!isCurrent(current) || current.details || (this.houseNear && this.hasHouseOverview)) return;
             const files = [];
             if (!this.hasHouseOverview) files.push(['my_home_house_overview.bin', false]);
             if (!this.houseNear) files.push(['my_home_house.bin', true]);
-            this.houseDetailsTask = Promise.allSettled(files.map(async ([file, near]) => {
-                const house = await retryHomeResource((retry) => fetchHouse(file, 12000, retry));
-                this.installHouse(house, near);
-            })).finally(() => { this.houseDetailsTask = null; });
+            current.details = Promise.allSettled(files.map(async ([file, near]) => {
+                const house = await retryHomeResource(async retry => {
+                    const data = await fetchHouseData(file, 12000, retry);
+                    if (isCurrent(current)) return loadModel(window.THREE, data);
+                });
+                if (house && isCurrent(current)) this.installHouse(house, near);
+            })).finally(() => { current.details = null; });
         }
 
         createTileTexture(style) {
@@ -360,8 +365,6 @@
                 },
                 sand: (x, y, speck) => 223 + 22 * speck + 16 * noise(x >> 1, 72, y >> 1) +
                     ((y + Math.floor(1.8 * Math.sin(x / 6))) % 8 === 0 ? -18 : 0),
-                soil: (x, y, speck) => 229 + 20 * noise(x >> 1, 32, y >> 1) +
-                    (speck < .12 ? -29 : speck * 7),
                 rock: (x, y, speck) => {
                     const row = y >> 3;
                     const split = (x + row * 5) % 13;
@@ -395,7 +398,7 @@
             const { THREE } = this;
             const { position, uv } = this.tileGeometry.attributes;
             const positions = [], normals = [], colors = [], uvs = [], indices = [];
-            const terrain = style === 'turf' || style === 'sand';
+            const terrain = style === 'sand';
             for (const [x, y, z, type, visibleFaces] of tiles) {
                 const shades = palette[type];
                 this.color.set(shades[Math.floor(noise(x, y, z) * shades.length)]).convertSRGBToLinear();
@@ -404,7 +407,7 @@
                     const normal = faceVectors[face];
                     const light = terrain ? turfLighting[face] : 1;
                     const index = positions.length / 3;
-                    const span = style === 'turf' ? 56 : 36;
+                    const span = 36;
                     const startU = Math.floor(noise(x, y + face * 31, z) * (128-span));
                     const startV = Math.floor(noise(z, y + face * 17 + 52, x) * (128-span));
                     const first = face * 4;
@@ -441,7 +444,7 @@
                 // Draw only exposed faces. Covered cells remain in the collision grid.
                 const visible = [];
                 for (const [face, [dx, dy, dz]] of faceVectors.entries()) {
-                    if (!this.blocks.has(keyOf(x + dx, y + dy, z + dz))) visible.push(face);
+                    if (dy >= 0 && !this.blocks.has(keyOf(x + dx, y + dy, z + dz))) visible.push(face);
                 }
                 if (!visible.length) continue;
                 const id = keyOf(Math.floor(x / 16), 0, Math.floor(z / 16));
@@ -459,12 +462,12 @@
                     chunk.add(this.buildTileMesh(tiles, style));
                 }
                 const flecks=[];
-                for(const style of ['turf','sand','rock']) for(const [x,y,z] of groups.get(style) || []) {
+                for(const style of ['sand','rock']) for(const [x,y,z] of groups.get(style) || []) {
                     if(y<1 || this.blocks.has(keyOf(x,y+1,z)) || this.terrain.structure.has(keyOf(x,y+1,z))) continue;
                     // Sparse clusters of fine relief, with the tile grain showing between them.
                     const u=noise(x,71,z),v=noise(x,83,z);
                     if(noise(x,67,z)>.65) continue;
-                    const color=style==='turf'?'#91a462':style==='sand'?'#ceb886':'#89877f';
+                    const color=style==='sand'?'#ceb886':'#89877f';
                     for(let k=0;k<2;k++) {
                         const t=noise(x,95+k,z);
                         flecks.push({x:x+.11+.74*u+k*.048,y:y+1.002,z:z+.12+.76*v+k*.023,
@@ -472,58 +475,25 @@
                     }
                 }
                 if(flecks.length) chunk.add(this.pieceMesh(flecks,this.solidMaterial));
-                const flowers = this.scatterFlowers(groups.get('turf') ?? []);
-                if (flowers) chunk.add(flowers);
                 this.worldTiles.add(chunk);
                 this.tileBatches.push({ chunk, box });
             }
             this.shadowPending = true;
         }
 
-        scatterFlowers(tiles) {
-            const plants = tiles.filter(([x, y, z]) => noise(x, y + 41, z) > 0.956 &&
-                !(x >= -8 && x < 8 && z >= -31 && z < -20) &&
-                !this.blocks.has(keyOf(x, y + 1, z)) && !this.terrain.structure.has(keyOf(x, y + 1, z)));
-            if (!plants.length) return;
-            const flowers = new this.THREE.InstancedMesh(this.tileGeometry, this.solidMaterial, plants.length * 5);
-            const cursor = this.meshCursor;
-            const setPart = (index, x, y, z, width, height, depth, color) => {
-                cursor.position.set(x, y, z);
-                cursor.scale.set(width, height, depth);
-                cursor.updateMatrix();
-                flowers.setMatrixAt(index, cursor.matrix);
-                flowers.setColorAt(index, this.color.set(color).convertSRGBToLinear());
-            };
-            for (const [i, [x, y, z]] of plants.entries()) {
-                const centerX = x + 0.24 + noise(x, y, z) * 0.5;
-                const centerZ = z + 0.30 + noise(z, y, x) * 0.42;
-                const base = y + 1;
-                const petals = (x + z) % 2 === 0 ? '#e9ce87' : '#d9a99d';
-                setPart(i * 5, centerX, base + 0.14, centerZ, 0.043, 0.28, 0.043, '#59875c');
-                setPart(i * 5 + 1, centerX + 0.04, base + 0.105, centerZ, 0.13, 0.06, 0.075, '#73a569');
-                setPart(i * 5 + 2, centerX, base + 0.27, centerZ, 0.18, 0.06, 0.09, petals);
-                setPart(i * 5 + 3, centerX, base + 0.27, centerZ, 0.09, 0.06, 0.18, petals);
-                setPart(i * 5 + 4, centerX, base + 0.31, centerZ, 0.065, 0.06, 0.065, '#fff7b5');
-            }
-            cursor.scale.setScalar(1);
-            flowers.frustumCulled = false;
-            flowers.receiveShadow = true;
-            return flowers;
-        }
-
         pieceMesh(pieces, material, castShadow = false, geometry = this.tileGeometry) {
             const mesh = new this.THREE.InstancedMesh(geometry, material, pieces.length);
             const cursor = this.meshCursor;
-            pieces.forEach(({ x, y, z, width, height, depth, color, rotation = 0 }, index) => {
+            pieces.forEach(({ x, y, z, width, height, depth, color, rotation = 0, tilt = 0 }, index) => {
                 cursor.position.set(x, y, z);
                 cursor.scale.set(width, height, depth);
-                cursor.rotation.y = rotation;
+                cursor.rotation.set(0, rotation, tilt);
                 cursor.updateMatrix();
                 mesh.setMatrixAt(index, cursor.matrix);
                 mesh.setColorAt(index, this.color.set(color).convertSRGBToLinear());
             });
             cursor.scale.setScalar(1);
-            cursor.rotation.y = 0;
+            cursor.rotation.set(0, 0, 0);
             mesh.frustumCulled = false;
             mesh.castShadow = castShadow;
             mesh.receiveShadow = castShadow;
@@ -536,15 +506,17 @@
             const areas = new Map();
             const point = new THREE.Vector3();
             for (const piece of this.terrain.details) {
-                const { x, y, z, width, height, depth, rotation = 0 } = piece;
+                const { x, y, z, width, height, depth, rotation = 0, tilt = 0 } = piece;
                 const key = keyOf(Math.floor(x / 24), 0, Math.floor(z / 24));
                 if (!areas.has(key)) areas.set(key, { pieces: [], box: new THREE.Box3() });
                 const area = areas.get(key);
                 area.pieces.push(piece);
                 const sin = Math.abs(Math.sin(rotation)), cos = Math.abs(Math.cos(rotation));
-                const halfX = (width * cos + depth * sin) / 2, halfZ = (width * sin + depth * cos) / 2;
-                area.box.expandByPoint(point.set(x - halfX, y - height / 2, z - halfZ));
-                area.box.expandByPoint(point.set(x + halfX, y + height / 2, z + halfZ));
+                const span = width * Math.abs(Math.cos(tilt)) + height * Math.abs(Math.sin(tilt));
+                const halfY = (width * Math.abs(Math.sin(tilt)) + height * Math.abs(Math.cos(tilt))) / 2;
+                const halfX = (span * cos + depth * sin) / 2, halfZ = (span * sin + depth * cos) / 2;
+                area.box.expandByPoint(point.set(x - halfX, y - halfY, z - halfZ));
+                area.box.expandByPoint(point.set(x + halfX, y + halfY, z + halfZ));
             }
             for (const { pieces, box } of areas.values()) {
                 this.tileBatches.push({ chunk: this.pieceMesh(pieces, this.solidMaterial, true), box });
@@ -552,15 +524,20 @@
             const glass = new this.THREE.MeshStandardMaterial({ color: '#fff2d3', roughness: .44, emissive: '#ffd79e' });
             this.lanterns = this.pieceMesh(this.terrain.lights, glass);
             this.lightSites = this.terrain.lights.filter(light => light.street);
+            // Share the same nearby light budget among streets, shop and picnic table.
             this.streetLights = Array.from({ length: this.coarsePointer.matches ? 2 : 4 }, () => {
                 const light = new THREE.PointLight('#ffcd87', 0, 6.8, 2);
                 this.scene.add(light);
                 return light;
             });
             this.lampPools = { value: 0 };
-            const pools = this.pieceMesh(this.lightSites.map(({ x, y, z }) => ({
+            const footprints = this.lightSites.map(({ x, y, z }) => ({
                 x, y: y - 2.685, z, width: 4.2, height: 1, depth: 4.2, color: '#ffd293'
-            })), new THREE.ShaderMaterial({
+            }));
+            // Keep the pool on the tabletop even outside the nearby point-light range.
+            const {lamp,table}=this.terrain.pavilion;
+            footprints.push({x:lamp.x,y:2.788,z:lamp.z,width:table,height:1,depth:table,color:'#ffd293'});
+            const pools = this.pieceMesh(footprints, new THREE.ShaderMaterial({
                 uniforms: { brightness: this.lampPools }, transparent: true, depthWrite: false,
                 vertexShader: `
                     varying vec2 uvOnGround;
@@ -577,6 +554,9 @@
                     }`
             }), false, new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2));
             pools.renderOrder = 0;
+            const shop = this.terrain.shop;
+            this.lightSites.push({ x: shop.x, y: shop.y + 2.68, z: shop.z - .37 });
+            this.lightSites.push(lamp);
         }
 
         createMounds() {
@@ -614,23 +594,28 @@
         }
 
         blocked(x, y, z) {
-            if (this.water.supports(x, y, z)) return true;
+            if (this.valley.blocked(x, y, z) || this.train.blocked(x, y, z)) return true;
+            if (this.doors.blocked(x, y, z) || this.landmarks.shopDoor.blocked(x, y, z) || y < this.water.floorAt(x,z)) return true;
             const hill = this.terrain.moundHeight(x, z);
-            if (hill > 0 && y < 2 + hill) return true;
+            if ((hill > 0 && y < 2 + hill) || y < this.terrain.stairHeight(x, z, y)) return true;
             const head = y + 1.66;
-            if (head > 4.4 && this.terrain.overhead.some(slab => {
+            if (head > 4.1 && this.terrain.overhead.some(slab => {
                 if (x + .26 <= slab.x || x - .26 >= slab.maxX || z + .26 <= slab.z || z - .26 >= slab.maxZ) return false;
                 const near = slab.bottom + (Math.max(z - .26, slab.z) - slab.centerZ) * slab.slope;
                 const far = slab.bottom + (Math.min(z + .26, slab.maxZ) - slab.centerZ) * slab.slope;
-                return head > Math.min(near, far) && y < Math.max(near, far) + slab.thickness;
+                const left = slab.slopeX ? (Math.max(x - .26, slab.x) - slab.centerX) * slab.slopeX : 0;
+                const right = slab.slopeX ? (Math.min(x + .26, slab.maxX) - slab.centerX) * slab.slopeX : 0;
+                return head > Math.min(near, far) + Math.min(left, right) &&
+                    y < Math.max(near, far) + Math.max(left, right) + slab.thickness;
             })) return true;
             if (head > 2 && this.terrain.furniture.some(item => y < 2 + item.height &&
                 x + .26 > item.x && x - .26 < item.maxX && z + .26 > item.z && z - .26 < item.maxZ)) return true;
-            if (y < 2.92 && head > 2.13 && this.terrain.railColliders.some(rail =>
-                x + .26 > rail.x && x - .26 < rail.maxX && z + .26 > rail.z && z - .26 < rail.maxZ)) {
+            if (this.terrain.railColliders.some(rail =>
+                x + .26 > rail.x && x - .26 < rail.maxX && z + .26 > rail.z && z - .26 < rail.maxZ &&
+                y < rail.deck(x) + .94 && head > rail.deck(x))) {
                 return true;
             }
-            if (y < 2.97 && head > 2.13 && Math.abs(x - this.terrain.ranch.x) < 10 && Math.abs(z - this.terrain.ranch.z) < 16 &&
+            if (y < 2.97 && head > 2.13 && Math.abs(x - this.terrain.ranch.x) < 13 && Math.abs(z - this.terrain.ranch.z) < 16 &&
                 this.terrain.fenceSegments.some(rail => {
                     const t = limit(((x - rail.x) * rail.dx + (z - rail.z) * rail.dz) / rail.lengthSquared, 0, 1);
                     return (x - rail.x - rail.dx * t) ** 2 + (z - rail.z - rail.dz * t) ** 2 < .35 ** 2;
@@ -649,7 +634,7 @@
         jump() {
             if (this.player.grounded && this.view === 'walk' && !this.cameraMove) {
                 this.airVelocity = this.walkVelocity();
-                this.player.vy = 6.7;
+                this.player.vy = 7.5;
                 this.player.grounded = false;
                 this.player.jumping = true;
             }
@@ -669,19 +654,28 @@
             if (Math.abs(y - this.safeGround.y) < .015 &&
                 (x - this.safeGround.x) ** 2 + (z - this.safeGround.z) ** 2 < .12 ** 2) return;
             for (const dx of [-.41, .41]) for (const dz of [-.41, .41]) {
-                if (!this.blocks.has(keyOf(Math.floor(x + dx), 1, Math.floor(z + dz)))) return;
+                if (!Number.isFinite(this.valley.heightAt(x + dx, z + dz))) return;
             }
             this.safeGround = { x, y, z };
         }
 
         move(dt) {
             const player = this.player;
+            // A player already wading when the surface freezes must not be
+            // trapped inside it. Thawing releases support through normal gravity.
+            const support = this.water.floorAt(player.x,player.z);
+            if (player.y < support && !this.blocked(player.x,support+.002,player.z)) {
+                player.y = support+.002;
+                player.vy = 0;
+                player.grounded = true;
+                player.jumping = false;
+            }
             this.moveHorizontally(dt, player.jumping ? this.airVelocity : this.walkVelocity());
             if (!player.vy && player.grounded && this.blocked(player.x, player.y - .02, player.z)) {
                 this.rememberGround();
                 return;
             }
-            player.vy = Math.max(-14, player.vy - 16.8 * dt);
+            player.vy = Math.max(-17, player.vy - 21.5 * dt);
             const nextY = player.y + player.vy * dt;
             if (this.blocked(player.x, nextY, player.z)) {
                 // Resolve contact at the ceiling or floor before clearing vertical velocity.
@@ -724,8 +718,14 @@
             const nextX = player.x + vx * dt, nextZ = player.z + vz * dt;
             const stepTo = (x, z) => {
                 const rise = this.terrain.moundHeight(x, z);
-                const slopeY = 2 + rise;
-                const y = player.grounded && rise && slopeY > player.y && slopeY - player.y <= .24
+                const floor = this.valley.heightAt(x, z, player.y);
+                const stairs = this.terrain.stairHeight(x, z, player.y);
+                const water = this.water.floorAt(x,z);
+                const slopeY = Math.max(rise ? 2 + rise : -Infinity, floor, stairs, water);
+                // Maintain foot contact on the descent and at both ends of a deck.
+                const onBridge = floor === slopeY && (this.terrain.boardwalk.contains(x,z,.18) ||
+                    this.terrain.bridges.some(b => x >= b.start-.18 && x <= b.end+.18 && Math.abs(z-b.z) <= b.halfWidth));
+                const y = player.grounded && (slopeY > player.y || stairs === slopeY || onBridge || water === slopeY || player.y <= 2.01 && slopeY < 2) && Math.abs(slopeY - player.y) <= .24
                     ? slopeY + .002 : player.y;
                 if (!this.blocked(x, y, z)) {
                     player.x = x;
@@ -737,25 +737,28 @@
             if (nextZ !== player.z) stepTo(player.x, nextZ);
         }
 
-        updateCamera(time = performance.now()) {
-            if (this.view === 'walk') {
+        updateCamera(time = performance.now(), prepare = false) {
+            if (this.view === 'walk' || prepare || this.cameraMove) {
                 const { x, y, z, yaw, pitch } = this.player;
                 this.walkCamera.position.set(x, y + 1.52, z);
                 this.walkCamera.rotation.set(pitch, yaw, 0);
-            } else {
+            }
+            if (this.view === 'free' || prepare || this.cameraMove) {
                 const aspect = this.aspect || 1;
-                const span = Math.max(29.8, 46 / aspect) / this.zoom;
+                // Bound both portrait and ultrawide footprints, including the low-angle
+                // view. The near corners stay above the ground even at full pan.
+                const span = Math.min(61, 88 / aspect, Math.max(29.8, 46 / aspect) / this.zoom);
+                const tilt = Math.max(this.tilt, .32, Math.asin(span / 96));
                 this.cameraUnitsPerPixel = span * 2 / this.viewportHeight;
                 Object.assign(this.overview, {
                     left: -span * aspect, right: span * aspect,
                     top: span, bottom: -span
                 });
                 this.overview.updateProjectionMatrix();
-                const orbitDistance = 107;
-                const radius = orbitDistance * Math.cos(this.tilt);
+                const radius = overviewDistance * Math.cos(tilt);
                 this.overview.position.set(
                     this.orbitTarget.x + Math.sin(this.angle) * radius,
-                    this.orbitTarget.y + Math.sin(this.tilt) * orbitDistance,
+                    this.orbitTarget.y + Math.sin(tilt) * overviewDistance,
                     this.orbitTarget.z + Math.cos(this.angle) * radius
                 );
                 this.overview.lookAt(this.orbitTarget);
@@ -764,30 +767,24 @@
             target.updateMatrixWorld();
             let camera = target;
             if (this.cameraMove) {
-                const { position, rotation, matrix, overview, start } = this.cameraMove;
-                const elapsed = Math.max(0, (time - start) / 940);
-                if (elapsed >= 1 || this.reducedMotion.matches) {
-                    this.cameraMove = null;
-                    delete page.dataset.cameraTransition;
+                const move = this.cameraMove;
+                const phase = Math.max(0, (time - move.start) / move.duration);
+                if (phase >= 1 || this.reducedMotion.matches) {
+                    this.finishCameraMove();
                 } else {
-                    const t = elapsed * elapsed * (3 - 2 * elapsed);
-                    camera = this.travelCamera;
-                    camera.position.copy(position).lerp(target.position, t);
-                    camera.position.y += Math.sin(Math.PI * t) * 2.6;
-                    camera.quaternion.copy(rotation).slerp(target.quaternion, t);
-                    const from = matrix.elements, to = target.projectionMatrix.elements;
-                    const blend = camera.projectionMatrix.elements;
-                    for (let i = 0; i < blend.length; i++) blend[i] = from[i] + (to[i] - from[i]) * t;
-                    camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert();
-                    camera.userData.skyOverview = overview + ((this.view === 'free' ? 1 : 0) - overview) * t;
-                    camera.updateMatrixWorld();
+                    camera = this.cameraPath.camera(move, phase);
+                    if (camera !== target) camera.updateMatrixWorld();
                 }
             }
             const headings = ['北', '西北', '西', '西南', '南', '东南', '东', '东北'];
             const rotation = camera.matrixWorld.elements;
             const direction = (Math.round(Math.atan2(rotation[8], rotation[10]) / (Math.PI / 4)) % 8 + 8) % 8;
             const label = ui('[data-bearing]');
-            if (label.textContent !== headings[direction]) label.textContent = headings[direction];
+            if (label.textContent !== headings[direction]) {
+                label.textContent = headings[direction];
+                label.parentElement.firstElementChild.textContent = headings[(direction + 2) % 8];
+                label.parentElement.lastElementChild.textContent = headings[(direction + 6) % 8];
+            }
             return camera;
         }
 
@@ -800,8 +797,8 @@
             if (!clientWidth || !clientHeight) return;
             this.viewportHeight = clientHeight;
             this.aspect = clientWidth / clientHeight;
-            const ratioLimit = this.coarsePointer.matches ? 1.55 : this.view === 'walk' ? 1.35 : 1.45;
-            const pixels = this.coarsePointer.matches ? 1150000 : 1250000;
+            const ratioLimit = this.coarsePointer.matches ? 1.65 : this.view === 'walk' ? 1.5 : 1.55;
+            const pixels = this.coarsePointer.matches ? 1360000 : 1920000;
             const pixelBudget = Math.sqrt(pixels / (clientWidth * clientHeight));
             this.renderRatio = Math.min(window.devicePixelRatio || 1, ratioLimit, pixelBudget);
             this.viewportWidth = clientWidth;
@@ -831,20 +828,23 @@
             const nearby = this.lightSites.slice().sort((a, b) => distance(a) - distance(b));
             this.streetLights.forEach((light, i) => {
                 const site = nearby[i];
-                light.position.set(site.x, site.y - .22, site.z);
+                const drop = site === this.terrain.pavilion.lamp ? 0 : .22;
+                light.position.set(site.x, site.y - drop, site.z);
             });
         }
 
+        finishCameraMove() {
+            this.cameraPath.end(this.cameraMove);
+            this.cameraMove = null;
+            delete page.dataset.cameraTransition;
+        }
+
         setView(view) {
-            if (this.view === view) return;
+            if (this.view === view || this.cameraMove) return;
             if (!this.reducedMotion.matches) {
                 const time = performance.now();
-                const camera = this.updateCamera(time);
-                this.cameraMove = {
-                    position: camera.position.clone(), rotation: camera.quaternion.clone(),
-                    matrix: camera.projectionMatrix.clone(), start: time,
-                    overview: camera === this.travelCamera ? camera.userData.skyOverview : Number(this.view === 'free')
-                };
+                const camera = this.updateCamera(time, true);
+                this.cameraMove = this.cameraPath.begin(time, camera);
                 page.dataset.cameraTransition = 'true';
             }
             this.releaseMouse();
@@ -1032,25 +1032,34 @@
                 this.lookReady = this.lookPending;
                 this.lookPending = null;
             }
+            const doorDt = dialogOpen ? 0 : elapsed / 1000;
+            if (this.doors.update(this.player, doorDt, this.reducedMotion.matches, time)) this.shadowPending = true;
+            if (this.landmarks.shopDoor.update(this.player, doorDt, this.reducedMotion.matches)) this.shadowPending = true;
+            if (this.train.updateDoor(this.player, dt, this.reducedMotion.matches, time)) this.shadowPending = true;
             if (this.canWalk()) {
                 const steps = Math.max(1, Math.ceil(dt / .02));
                 for (let i = 0; i < steps; i++) this.move(dt / steps);
             }
-            const camera = this.cameraForFrame = (dialogOpen && this.cameraForFrame) || this.updateCamera(time);
-            const house = this.terrain.house;
-            const close = this.houseNear?.visible;
-            const eye = this.view === 'walk' ? camera.position : this.orbitTarget;
-            const radius = this.view === 'walk' ? (close ? 21 : 17) : 14;
-            const detailed = Boolean(this.houseNear) && (this.view === 'walk' || this.zoom >= (close ? 1.65 : 1.95)) &&
-                (eye.x - house.x) ** 2 + (eye.y - house.y) ** 2 + (eye.z - house.z) ** 2 < radius ** 2;
-            if (this.houseNear) this.houseNear.visible = detailed;
+            const avatarMoving = this.updateAvatar(this.player, this.controls.avatar, dt, this.reducedMotion.matches);
+            const camera = this.cameraForFrame = (dialogOpen && !this.cameraMove && this.cameraForFrame) || this.updateCamera(time);
+            // Use the complete exterior throughout exploration and while changing
+            // cameras. The small model is only needed for the distant map.
+            const detailed = !!this.houseNear && (this.view === 'walk' || this.cameraMove ||
+                this.zoom >= (this.houseNear.visible ? 1.32 : 1.54));
+            if (this.houseNear) this.houseNear.visible = Boolean(detailed);
             this.houseFar.visible = !detailed;
-            this.daylight.update(false, time);
+            this.daylight.update(false, time, this.sceneTime, Math.min(elapsed / 1000, .25));
             this.updateLampPositions(time);
-            this.sky.align(camera, this.aspect, camera === this.travelCamera ? camera.userData.skyOverview : Number(this.view === 'free'),
-                this.sceneTime);
+            const overhead = camera.userData.overhead ?? Number(camera === this.overview);
+            this.scene.fog.near = 22 + overhead * (overviewDistance + 16);
+            this.scene.fog.far = 112 + overhead * (overviewDistance + 24) -
+                37 * this.weather.state.value.x * (1 - overhead);
+            this.clouds.setOverview(overhead);
+            this.sky.align(camera, this.aspect, overhead, this.sceneTime);
             this.tileProjection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
             this.tileFrustum.setFromProjectionMatrix(this.tileProjection);
+            this.valley.update(overhead > 0 || this.cameraMove ? null : this.tileFrustum,
+                camera.userData.focusOffset || 0);
             const shadowMap = this.renderer.shadowMap;
             const shadowRefresh = shadowMap.enabled && this.shadowPending && roomForEffects &&
                 (!this.coarsePointer.matches || page.hasAttribute('data-scene-ready')) &&
@@ -1061,24 +1070,34 @@
                 this.lastShadowRefresh = time;
             }
             for (const { chunk, box } of this.tileBatches) chunk.visible = shadowRefresh || this.tileFrustum.intersectsBox(box);
-            this.landmarks.update(camera, this.tileFrustum, this.view === 'walk' && !this.cameraMove, this.zoom, shadowRefresh);
-            const within = (site, range) => this.view !== 'walk' || this.cameraMove ||
-                (camera.position.x - site.x) ** 2 + (camera.position.z - site.z) ** 2 < range ** 2;
-            for(const animal of this.ranch.flock) if(animal.label) animal.label.visible=this.view==='walk';
-            this.fields.root.visible = within({x:0,z:-25},38);
-            this.ranch.root.visible = within(this.terrain.ranch, 38);
+            this.landmarks.update(this.tileFrustum, shadowRefresh);
+            for (const animal of this.ranch.flock) if (animal.label) animal.label.visible = this.view === 'walk';
+            // Cull only when the entire site has left the frame, including roofs,
+            // fence posts and labels. Atmospheric perspective handles distance.
+            this.train.root.visible = shadowRefresh || this.tileFrustum.intersectsBox(this.train.bounds);
+            this.fields.root.visible = shadowRefresh || this.tileFrustum.intersectsBox(this.fieldBounds);
+            this.ranch.root.visible = shadowRefresh || this.tileFrustum.intersectsBox(this.ranchBounds);
             if (!dialogOpen && !this.reducedMotion.matches) {
                 this.sceneTime += dt;
+                // Integrate flow instead of rescaling the current phase. This also
+                // lets the wheel resume from its exact angle after a thaw.
+                this.flowTime += dt * (1 - this.weather.climate.value.y);
                 if (!this.lastAnimation || this.sceneTime - this.lastAnimation >= 1 / 30) {
                     this.lastAnimation = this.sceneTime;
                     if (this.ranch.root.visible) this.ranch.animate(this.sceneTime);
+                    if (this.fields.root.visible) this.fields.animate(this.flowTime);
                     this.landmarks.animate(this.sceneTime);
                     this.clouds.update(this.sceneTime);
                 }
             }
-            this.water.update(this.renderer, camera, this.tileFrustum, time, this.sceneTime,
-                camera === this.travelCamera ? camera.userData.skyOverview : Number(this.view === 'free'), !roomForEffects || this.safeGraphics);
+            this.weather.update(this.sceneTime, overhead, camera, this.orbitTarget, this.safeGraphics);
+            this.water.update(this.renderer, camera, this.tileFrustum, time, this.flowTime,
+                overhead, !roomForEffects || this.safeGraphics);
+            if (camera === this.walkCamera && !dialogOpen && !this.cameraMove) {
+                this.updateMirror?.(this.renderer, camera, this.tileFrustum, time, usingGpu || this.safeGraphics, avatarMoving);
+            }
             this.renderer.render(this.scene, camera);
+            if (this.cameraMove?.short && !this.cameraMove.layer) this.cameraPath.capture(this.cameraMove);
             this.environmentDirty = false;
             if (this.renderer.capabilities.isWebGL2) {
                 const fence = this.gl.fenceSync(this.gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
@@ -1106,6 +1125,7 @@
         }
 
         pause() {
+            if (this.cameraMove) this.finishCameraMove();
             this.releaseMouse();
             cancelAnimationFrame(this.frame);
             this.frame = 0;
@@ -1119,8 +1139,13 @@
             const scale = this.cameraUnitsPerPixel || 0.065 / this.zoom;
             const sin = Math.sin(this.angle);
             const cos = Math.cos(this.angle);
-            this.orbitTarget.x = limit(this.orbitTarget.x - (cos * dx + sin * dy) * scale, -72, 62);
-            this.orbitTarget.z = limit(this.orbitTarget.z + (sin * dx - cos * dy) * scale, -62, 62);
+            this.orbitTarget.x -= (cos * dx + sin * dy) * scale;
+            this.orbitTarget.z += (sin * dx - cos * dy) * scale;
+            const offset = Math.hypot(this.orbitTarget.x, this.orbitTarget.z);
+            if (offset > 43) {
+                this.orbitTarget.x *= 43 / offset;
+                this.orbitTarget.z *= 43 / offset;
+            }
         }
 
         gesturePoint(x, y) {
@@ -1140,6 +1165,10 @@
             }
             this.siteRay.setFromCamera(this.sitePoint, this.updateCamera());
             const { ray } = this.siteRay;
+            if (walking) {
+                const door = this.doors.at(ray) || this.train.doorAt(ray);
+                if (door) return door;
+            }
             if(pickAnimal && this.ranch.root.visible) {
                 let closest=walking?4.25:Infinity, picked;
                 for(const animal of this.ranch.flock) {
@@ -1160,6 +1189,7 @@
                 target = name;
             }
             if (!target) return;
+            if (walking && target === 'shop' && this.landmarks.shopDoor.occludes(ray,nearest)) return;
             if (walking && target === 'shop' && this.shopOccluders.some(box => {
                 const wall = ray.intersectBox(box, this.siteHit);
                 return wall && wall.distanceTo(ray.origin) < nearest;
@@ -1182,7 +1212,7 @@
             this.pinch = center;
             if (!before) return;
             if (before.gap > 10 && center.gap > 10 && before.gap !== center.gap) {
-                this.zoom = limit(this.zoom * center.gap / before.gap, 0.56, 3.2);
+                this.zoom = limit(this.zoom * center.gap / before.gap, minimumZoom, 3.2);
             }
             this.pan(center.x - before.x, center.y - before.y);
         }
@@ -1206,7 +1236,7 @@
                     this.pan(dx, dy);
                 } else {
                     this.angle -= dx * 0.006;
-                    this.tilt = limit(this.tilt + dy * 0.005, 0.16, 1.35);
+                    this.tilt = limit(this.tilt + dy * 0.005, 0.32, 1.35);
                 }
             }
             pointer.x = x;
@@ -1275,6 +1305,10 @@
             };
             const interact = (x, y) => {
                 const target = this.siteAt(x, y, true);
+                if (typeof target === 'string') {
+                    if (target === 'ticket-door' || target.startsWith('house-')) return this.doors.toggle(target,this.player);
+                    if (target === 'cab-door' || target.startsWith('coach-door-')) return this.train.toggleDoor(target);
+                }
                 if (target?.body) {
                     if (this.view !== 'walk') return;
                     chosen=target;
@@ -1402,7 +1436,7 @@
                 if (this.view !== 'free' || this.cameraMove) return;
                 event.preventDefault();
                 const wheel = event.deltaMode === 1 ? event.deltaY * 16 : event.deltaY;
-                this.zoom = limit(this.zoom * Math.exp(-wheel * 0.0015), 0.56, 3.2);
+                this.zoom = limit(this.zoom * Math.exp(-wheel * 0.0015), minimumZoom, 3.2);
             }, { passive: false });
 
             const dragStick = (event) => {
@@ -1507,23 +1541,19 @@
     }
 
     let game;
-    let loading;
-    const isOpen = () => page.classList.contains('active');
-    const showLoading = (text = '载入中...', retry = false) => {
-        page.removeAttribute('data-scene-ready');
-        ui('.my-home-load-cover').inert = false;
-        const panel = ui('.my-home-loading');
-        panel.querySelector('[data-my-home-load-status]').textContent = text;
-        panel.querySelector('.timer-import-spinner').hidden = retry;
-        panel.querySelector('button').hidden = !retry;
-    };
+    // Keep the rendered scene across visits, but never share unfinished model
+    // downloads or retry timers with a new visit after a quick exit.
+    let visit;
+    const isCurrent = current => current && current === visit && isOpen();
 
     async function retryHomeResource(load) {
+        const current = visit;
         for (let attempt = 0; ; attempt++) {
             try { return await load(attempt); }
             catch (error) {
-                if (attempt === 2 || !isOpen()) throw error;
+                if (attempt === 2 || !isCurrent(current)) throw error;
                 await new Promise(resolve => setTimeout(resolve, 240 * (attempt + 1)));
+                if (!isCurrent(current)) throw error;
             }
         }
     }
@@ -1533,49 +1563,76 @@
             ready, attempt ? 8000 : 4800));
     }
 
+    const houseVersions = {
+        'my_home_house.bin': 'loft8',
+        'my_home_house_overview.bin': 'loft8'
+    };
+
     async function fetchHouseData(file, timeout, retry = 0) {
+        const { downloads } = visit;
         const controller = new AbortController();
+        downloads.add(controller);
         const timer = setTimeout(() => controller.abort(), timeout);
-        const url = assetUrl(`assets/${file}`);
+        const url = assetUrl(`assets/${file}`, houseVersions[file] ?? assetVersion);
         try {
             const response = await fetch(url, {signal:controller.signal, cache:retry ? 'reload' : 'default'});
             if (!response.ok) throw new Error(`家园模型无法读取：HTTP ${response.status} ${url}`);
             return await response.arrayBuffer();
-        } finally { clearTimeout(timer); }
+        } finally {
+            clearTimeout(timer);
+            downloads.delete(controller);
+        }
     }
 
-    async function fetchHouse(file, timeout, retry) {
-        return loadModel(window.THREE, await fetchHouseData(file, timeout, retry));
+    function requestMoon(current) {
+        return current.moon ??= fetchHouseData('my_home_moon.bin', 4500).catch(() => null);
+    }
+
+    function resumeScene(current) {
+        if (!game.moonReady) {
+            void requestMoon(current).then(buffer => {
+                if (!buffer || !isCurrent(current) || game.moonReady) return;
+                game.sky.setMoonSurface(buffer);
+                game.moonReady = true;
+                current.moon = null;
+            });
+        }
+        game.resume();
+        if (page.hasAttribute('data-scene-ready')) game.loadHouseDetails();
     }
 
     async function enter() {
+        if (!isOpen()) return;
+        const current = visit ??= { downloads: new Set() };
         loadTimerData();
         rotateLandscape();
         if (game) {
             if (game.contextLost) showLoading(game.contextRestoreTimedOut ? '3D 场景暂时无法恢复，请退出家园' : '正在恢复 3D 场景…');
             else if (game.renderStopped) showLoading('3D 渲染已暂停', true);
-            else {
-                game.resume();
-                if (page.hasAttribute('data-scene-ready')) game.loadHouseDetails();
-            }
+            else resumeScene(current);
             return;
         }
-        if (loading) return;
+        if (current.loading) return;
         showLoading();
         const three = loadHomeScript(assetUrl('../vendor/three.min.js', 'r128'), () => !!window.THREE);
         const scripts = [
-            ['fields','Fields','farm5'], ['inventory','Inventory','farm5'], ['world', 'World','farm5'], ['ranch', 'Ranch','farm6'], ['management', 'Management', 'guest1'], ['landmarks', 'Landmarks'],
-            ['daylight', 'Daylight', 'farm5'], ['sky', 'Sky', '1.81.0'], ['water', 'Water', 'farm5'],
-            ['celestial', 'Celestial'], ['clouds', 'Clouds'], ['controls', 'Controls', 'farm5']
-        ].map(([file, factory, version]) => loadHomeScript(assetUrl(`my_home_${file}.js`, version + "-2.15.0a"),
+            ['fields','Fields','grain1'], ['inventory','Inventory','spring2'], ['world', 'World','office1'], ['display','Display','lcd1'], ['ranch', 'Ranch','lcd1'], ['management', 'Management', 'meadow1'], ['landmarks','Landmarks','shopdoors2'],
+            ['camera','Camera','focus1'], ['mirror','Mirror','vanity3'], ['avatar','Avatar','academy1'], ['doors','Doors','hinge4'], ['station','Station','platform5'], ['railway','Railway','valley3'],
+            ['train','Train','express10'], ['locomotive','Locomotive','express5'], ['train_cabins','TrainCabins','express3'],
+            ['daylight', 'Daylight', 'weather2'], ['weather', 'Weather', 'weather1'], ['three_body', 'ThreeBody', 'orbit3'],
+            ['sky', 'Sky', 'weather1'], ['valley', 'Valley', 'ice1'], ['paths','Paths','lake2'], ['water', 'Water', 'ice1'], ['aquatics','Aquatics','ice1'], ['spring','Spring','ice1'],
+            ['celestial', 'Celestial', 'orbit3'], ['clouds', 'Clouds', 'valley1'], ['controls', 'Controls', 'farm6']
+        ].map(([file, factory, version]) => loadHomeScript(assetUrl(`my_home_${file}.js`, version + '-2.35.0'),
             () => !!window[`createMyHome${factory}`]));
         const overview = Promise.all([three, fetchHouseData('my_home_house_overview.bin', 3000)])
-            .then(([,buffer]) => loadModel(window.THREE, buffer)).catch(() => null);
-        loading = Promise.all([overview, three, ...scripts]);
+            .then(([,buffer]) => isCurrent(current) ? loadModel(window.THREE, buffer) : null).catch(() => null);
+        // Optional lunar detail must never hold up the first frame.
+        void requestMoon(current);
+        current.loading = Promise.all([overview, three, ...scripts]);
         let renderer;
         try {
-            const [houseOverview] = await loading;
-            if (!isOpen()) return;
+            const [houseOverview] = await current.loading;
+            if (!isCurrent(current)) return;
             let lowPower = false;
             try {
                 renderer = new window.THREE.WebGLRenderer({alpha:true, antialias:false});
@@ -1588,8 +1645,9 @@
                 game.safeGraphics = true;
                 renderer.shadowMap.enabled = false;
             }
-            game.resume();
+            resumeScene(current);
         } catch (error) {
+            if (!isCurrent(current)) return;
             if (!game && renderer) {
                 renderer.dispose();
                 renderer.forceContextLoss();
@@ -1598,38 +1656,28 @@
             if (isOpen()) showLoading('暂时无法载入 3D 场景', true);
             console.warn('家园场景初始化失败', error);
         } finally {
-            loading = null;
+            current.loading = null;
         }
     }
 
-    ui('.my-home-loading button').addEventListener('click', () => {
-        if (game?.renderStopped && !game.contextLost) {
-            game.renderStopped = false;
-            game.renderer.shadowMap.enabled = false;
-            const retryTime = performance.now();
-            for (const frame of game.gpuFrames) frame.submittedAt = retryTime;
-            showLoading();
-        }
-        void enter();
-    });
-    let wasOpen = isOpen();
-    new MutationObserver(() => {
-        const open = isOpen();
-        document.body.classList.toggle('my-home-open', open);
-        if (open === wasOpen) return;
-        wasOpen = open;
-        if (open) {
-            if (musicEnabled) startMusic();
-            void enter();
-        } else {
-            stopMusic();
+    window.MyHomeEntry.scene = {
+        enter,
+        pause() {
+            const previous = visit;
+            visit = null;
+            if (previous) for (const controller of previous.downloads) controller.abort();
             game?.pause();
-            for (const dialog of page.querySelectorAll('dialog[open]')) dialog.close();
+        },
+        notify: message => game?.notify(message),
+        retry() {
+            if (game?.renderStopped && !game.contextLost) {
+                game.renderStopped = false;
+                game.renderer.shadowMap.enabled = false;
+                const retryTime = performance.now();
+                for (const frame of game.gpuFrames) frame.submittedAt = retryTime;
+                showLoading();
+            }
+            void enter();
         }
-    }).observe(page, { attributes: true, attributeFilter: ['class'] });
-    window.openMyHome = () => {
-        if (isOpen()) return;
-        navigateTo(page.id, true);
-        if (isOpen() && musicEnabled) startMusic();
     };
 })();

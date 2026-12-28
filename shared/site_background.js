@@ -13,6 +13,9 @@
     const preview = get('preview');
     const toggle = get('enabled');
     const defaultColor = '#F1F5F9';
+    const defaultDarkColor = '#000000';
+    const isDark = () => root.dataset.theme === 'dark';
+    const activeColor = (dark = isDark()) => dark ? settings.darkColor : settings.color;
     const lightInk = '#ffffff';
     const darkInk = '#334155';
     const colors = [
@@ -30,9 +33,10 @@
             const color = typeof storedColor === 'string' && hexColor.test(storedColor)
                 ? storedColor.toUpperCase() : defaultColor;
             const image = jpeg.test(value?.image) ? value.image : '';
-            return {color, image, enabled:Boolean(image && value?.enabled === true)};
+            const darkColor = hexColor.test(value?.darkColor) ? value.darkColor.toUpperCase() : defaultDarkColor;
+            return {color, darkColor, image, enabled:Boolean(image && value?.enabled === true)};
         } catch {
-            return {color:defaultColor, image:'', enabled:false};
+            return {color:defaultColor, darkColor:defaultDarkColor, image:'', enabled:false};
         }
     }
 
@@ -103,8 +107,13 @@
         });
     }
 
+    window.addEventListener('site-theme-preview', event => {
+        hex.value = activeColor(event.detail.dark);
+    });
+    window.addEventListener('site-theme-change', apply);
     function apply() {
-        const {color, image, enabled} = settings;
+        const {image, enabled} = settings;
+        const color = activeColor();
         root.style.setProperty('--site-background-color', color);
         root.style.setProperty('--site-background-layer', enabled ? `url("${image}")` : 'none');
         applyDividerInk(color, enabled ? image : '');
@@ -114,6 +123,9 @@
         toggle.disabled = !image;
         nativePicker.value = color;
         preview.value = color;
+        const reset = get('reset');
+        reset.title = isDark() ? '恢复默认纯黑' : '恢复默认浅灰';
+        reset.setAttribute('aria-label', reset.title);
         for (const button of dialog.querySelectorAll('[data-color]')) {
             button.setAttribute('aria-pressed', String(button.dataset.color === color));
         }
@@ -128,7 +140,7 @@
 
     function chooseColor(color) {
         try {
-            save({color});
+            save(isDark() ? {darkColor:color} : {color});
             dialog.close();
         } catch {
             apply();
@@ -148,15 +160,15 @@
     }
 
     swatch.addEventListener('click', () => dialog.showModal());
-    get('reset').addEventListener('click', () => chooseColor(defaultColor));
+    get('reset').addEventListener('click', () => chooseColor(isDark() ? defaultDarkColor : defaultColor));
     nativePicker.addEventListener('input', () => { preview.value = nativePicker.value.toUpperCase(); });
     nativePicker.addEventListener('change', () => chooseColor(nativePicker.value.toUpperCase()));
-    dialog.addEventListener('close', () => { preview.value = settings.color; });
+    dialog.addEventListener('close', () => { preview.value = activeColor(); });
     hex.addEventListener('change', () => {
         const input = hex.value.trim();
         const color = (input.startsWith('#') ? input : '#' + input).toUpperCase();
         if (hexColor.test(color)) chooseColor(color);
-        else hex.value = settings.color;
+        else hex.value = activeColor();
     });
     hex.addEventListener('keydown', event => { if (event.key === 'Enter') hex.blur(); });
 

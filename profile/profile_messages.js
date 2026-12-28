@@ -21,7 +21,8 @@
     let draftKey = 'robot';
     const preview = document.querySelector('#profile-robot-preview');
     function updatePreview() {
-        preview.textContent = (messages.at(-1)?.text || '你好，我是小方。').replace(/\s+/g, ' ');
+        const latest = messages.at(-1);
+        ChatActions.updatePreview(preview, latest?.text || '你好，我是小方。', latest?.created_at);
     }
     updatePreview();
 

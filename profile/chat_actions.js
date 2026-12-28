@@ -129,7 +129,19 @@ const ChatActions = (() => {
         yesterday.setDate(now.getDate()-1);
         const day=date.toDateString();
         const prefix=day===now.toDateString()?'':day===yesterday.toDateString()?'昨天 ':(date.getMonth()+1)+'月'+date.getDate()+'日 ';
-        return prefix+(date.getHours()<12?'上午 ':'下午 ')+date.toTimeString().slice(0,5);
+        const hours=date.getHours();
+        return prefix+(hours<12?'上午 ':'下午 ')+(hours%12 || 12)+':'+String(date.getMinutes()).padStart(2,'0');
+    }
+    function updatePreview(preview,text,createdAt){
+        preview.textContent=text.replace(/\s+/g,' ');
+        preview.parentElement.querySelector('.contact-time')?.remove();
+        const ms=Date.parse(createdAt);
+        if(!Number.isFinite(ms))return;
+        const label=el('small','contact-time');
+        const time=el('time','',stamp(ms));
+        time.dateTime=createdAt;
+        label.append(time);
+        preview.before(label);
     }
     function timeline(items,bubble){
         let previous,last;
@@ -149,7 +161,7 @@ const ChatActions = (() => {
         }
         return frag;
     }
-    const refreshDates=()=>document.querySelectorAll('time.chat-time').forEach(n=>n.textContent=stamp(Date.parse(n.dateTime)));
+    const refreshDates=()=>document.querySelectorAll('time.chat-time, .contact-time time').forEach(n=>n.textContent=stamp(Date.parse(n.dateTime)));
     document.addEventListener('visibilitychange',refreshDates);
     function midnight(){
         const next=new Date();next.setHours(24,0,0,0);
@@ -205,5 +217,5 @@ const ChatActions = (() => {
         body.onpointermove=e=>{if(start&&Math.hypot(e.clientX-start.clientX,e.clientY-start.clientY)>9)clearTimeout(pending)};
         body.onpointerup=body.onpointercancel=body.onpointerleave=()=>{start=null;clearTimeout(pending)};
     }
-    return {bind,swipe,timeline,close};
+    return {bind,swipe,timeline,updatePreview,close};
 })();

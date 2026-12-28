@@ -1,0 +1,445 @@
+/* Cube Space · 夜间配色。浅色基于共用布局，只有需要深色时才请求这个文件。
+   背景、内容、浮层、输入区分别着色。保留图片、贴纸、奖牌和自定义计时颜色。 */
+html:root[data-theme="dark"] {
+    color-scheme: dark;
+    --bg-color: #000000;
+    --site-background-color: #000000;
+    --text-heading: #fff;
+    --text-main: #d8d8d8;
+    --night-caption: #a0a0a0;
+    --text-muted: var(--night-caption);
+    --section-label-idle: #929292;
+    --section-tab-idle-ink: #969696;
+    --border-color: #333333;
+    --field-hover-border: #747474;
+    --primary-color: #505050;
+    --primary-hover: #616161;
+    --night-panel: #202020;
+    --night-raised: #2b2b2b;
+    --night-field: #121212;
+    --night-line: rgba(255, 255, 255, .10);
+    --night-emphasis: #eeeeee;
+    --night-selection: rgba(255, 255, 255, .095);
+    /* 沿用浅色的外层透光率和组件模糊。内层只调色，不重复模糊。 */
+    --scramble-glass-fill: rgba(34, 34, 34, .65);
+    --scramble-glass-border: rgba(255, 255, 255, .13);
+    --nested-glass-fill: rgba(58, 58, 58, .4);
+    --nested-glass-border: #424242;
+    --night-control: rgba(68, 68, 68, .45);
+    --night-hover: rgba(68, 68, 68, .68);
+    --slider-track-fill: rgba(255, 255, 255, .115);
+    --timer-score-ink: #d8d8d8;
+    --dialog-dim: rgba(0, 0, 0, .6);
+    --site-scroll-thumb: #626262;
+    --site-scroll-thumb-active: #a5a5a5;
+    --card-bg: var(--night-panel);
+}
+html[data-theme="dark"] body { accent-color: #bebebe; }
+html[data-theme="dark"] :focus-visible { outline-color: var(--night-emphasis); }
+html[data-theme="dark"] ::selection { background: #525252; color: #fff; }
+
+/* 按信息角色分色。标题中的徽章、链接和成绩仍可各自取色。
+   覆盖旧模板写在标题上的内联前景色，排除统计计数、加载提示和家园场景字。 */
+html[data-theme="dark"] :is(h1, h2, h3, h4, [role="heading"]):not(:where(#my-home-title, #directory-count, #wcaid-check-text)),
+html[data-theme="dark"] :is(.formula-card-name, .modern-kicker, .comp-title, .news-title, .news-name-link,
+    .forum-topic-card > strong, .forum-comment-names, .profile-message-contact strong, .profile-person-identity strong),
+html[data-theme="dark"] :is(#settings-page, #about-page, #timer-page:not(.timer-auto-contrast, .timer-manual-color)) .sidebar-settings-title {
+    color: var(--text-heading) !important;
+}
+/* 这些旧模板在浅色下将辅助色重新绑定到正文色。恢复日期、说明和预览的层级。 */
+html[data-theme="dark"] :is(#person-page, #account-dashboard, #forum-page, #forum-topic-page, #forum-developer-page,
+    #forum-modal, #settings-page, #about-page, .formula-page, .result-competition) {
+    --text-muted: var(--night-caption);
+}
+html[data-theme="dark"] :is(#home-page, #news-page) :is(.news-footer, .comp-meta-text),
+html[data-theme="dark"] :is(#person-page, #account-page) .ad-identity :is(.ad-id, .ad-career),
+html[data-theme="dark"] :is(.formula-card-caption, .forum-topic-card > small, .forum-comment-head time, .profile-message-contact small) {
+    color: var(--text-muted);
+}
+
+/* 导航、主页与加载卡片 */
+html:root[data-theme="dark"] #mobile-section-header {
+    --text-main: var(--text-heading);
+    --section-label-idle: #bcbcbc;
+}
+/* 浅色壁纸上方的文字没有胶囊衬底，保留选择栏原有渐变遮罩。 */
+html[data-theme="dark"]:not(.dark-site-header) .mobile-section-frost {
+    background-color: rgba(10, 10, 10, .73);
+}
+html[data-theme="dark"] :is(#mobile-site-nav, #mobile-nav-top) {
+    --section-tab-idle-ink: #b4b4b4;
+    --text-main: var(--night-emphasis);
+}
+html[data-theme="dark"] :is(.nav-logo, .nav-back-button, .nav-search, .nav-menu-item:hover, .nav-menu-item:focus-within) {
+    color: var(--text-main); background: var(--night-raised); border-color: var(--night-line);
+}
+html[data-theme="dark"] .nav-search input { color: var(--text-main); }
+html[data-theme="dark"] #desktop-navigation .nav-search button { color: var(--text-muted); }
+html[data-theme="dark"] .global-nav-header .dropdown-content a:hover { background: var(--primary-color); color: white; }
+html[data-theme="dark"] #home-athlete-dialog {
+    background: var(--night-panel); border-color: var(--night-line); color: var(--text-main);
+}
+html[data-theme="dark"] .home-athlete-links a { color: var(--night-emphasis); }
+html[data-theme="dark"] :is(#home-page, #mobile-nav-tools-page).home-modern :is(.home-eyebrow, .home-mark-caption, .modern-feature small) { color: var(--home-glass-caption); }
+html[data-theme="dark"] :is(#home-page, #mobile-nav-tools-page).home-modern :is(.modern-feature, .modern-event-group) { color: var(--text-main); }
+html[data-theme="dark"] :is(.comp-card, .news-card-item, .mini-record-row:hover) {
+    background: var(--nested-glass-fill); border-color: var(--night-line);
+}
+html[data-theme="dark"] :is(.news-desc, .record-holder, .more-link) { color: var(--text-main); }
+html[data-theme="dark"] :is(#home-page, #news-page) .more-link:hover { color: var(--night-emphasis); }
+html[data-theme="dark"] .news-event-watermark { color: var(--text-muted); }
+html[data-theme="dark"] :is(.spinner, .loading-text .spinner) { border-color: var(--night-line); border-top-color: var(--night-emphasis); }
+
+/* 表单、独立弹窗、选择列表及数字加减器 */
+html[data-theme="dark"] :is(.card:where(:not(.profile-message-contact, .profile-person-card)), .autocomplete-list, .inline-picker-menu, .cube-appearance-card, .forum-modal-card, .pk-confirm-card, dialog) {
+    background-color: var(--night-panel); border-color: var(--night-line); color: var(--text-main);
+}
+html[data-theme="dark"] #settings-page input::placeholder,
+html[data-theme="dark"] :is(input, textarea, select)::placeholder { color: #989898; opacity: 1; }
+html[data-theme="dark"] :is(.ios-input, .settings-text-input, .cube-appearance-picker, .ui-control-right:not(.ui-slider-wrapper), textarea, select),
+html[data-theme="dark"] :is(#account-page, #forum-page, #forum-topic-page, #search-page, #settings-page) input:is([type="text"], [type="password"], [type="email"], [type="search"]) {
+    background-color: var(--night-field); color: var(--text-main); border-color: var(--border-color);
+}
+html[data-theme="dark"] :is(.ios-input, .settings-text-input, textarea, select):focus { border-color: #8a8a8a; }
+html[data-theme="dark"] .setting-chevron { color: var(--text-muted); stroke: currentColor; }
+html[data-theme="dark"] :is(.cube-appearance-option, .autocomplete-item:hover) {
+    background: var(--night-control); color: var(--text-main); border-color: var(--scramble-glass-border);
+}
+/* 项目、年份、地区等共用相同的悬停和选中层级，图标继承选项文字色。 */
+html[data-theme="dark"] :is(
+    .inline-picker-menu > button, #directory-filter-dialog .directory-filter-options button,
+    #directory-gender-menu button, .discovery-page #d-source-list > button
+):hover {
+    background: var(--night-hover);
+}
+html[data-theme="dark"] :is(
+    .inline-picker-menu > button[aria-pressed="true"], #directory-filter-dialog .directory-filter-options button.active,
+    #directory-gender-menu button.active, .discovery-page #d-source-list > button[aria-pressed="true"]
+) {
+    background: var(--primary-color);
+    color: #fff;
+    --text-muted: var(--night-emphasis);
+}
+html[data-theme="dark"] #cube-appearance-modal .cube-appearance-option:is(.active, [aria-pressed="true"]) {
+    color: #f2f2f2; background: rgba(255, 255, 255, .13); border-color: #949494;
+}
+html[data-theme="dark"] .btn-outline { color: var(--night-emphasis); border-color: #606060; }
+html[data-theme="dark"] .btn-outline:hover { color: white; background: var(--primary-hover); }
+html[data-theme="dark"] .pk-start-btn {
+    color: var(--text-main) !important;
+    background: var(--night-control) !important;
+    border-color: var(--scramble-glass-border) !important;
+}
+html[data-theme="dark"] .pk-start-btn:hover { background: var(--night-hover) !important; }
+html[data-theme="dark"] #pk-confirm-a { color: var(--text-heading); }
+html[data-theme="dark"] #pk-result-page :is(.pk-score-name, .pk-score-id, thead th, .pk-table-id) {
+    color: var(--text-heading) !important;
+}
+html[data-theme="dark"] #pk-result-page .pk-cell-lose { color: var(--text-main) !important; }
+html[data-theme="dark"] #pk-floating-bar { background: rgba(34, 34, 34, .82) !important; }
+html[data-theme="dark"] .ce-stepper { background: var(--nested-glass-fill); border-color: var(--nested-glass-border); }
+html[data-theme="dark"] .ce-stepper :is(input, button, span) { color: var(--text-main); border-color: var(--nested-glass-border); }
+html[data-theme="dark"] :is(.section-divider, .settings-divider, hr) { border-color: var(--night-line); }
+html[data-theme="dark"] .cs-switch { --slider-track-fill: rgba(100, 100, 100, .44); --primary-color: #737373; }
+html[data-theme="dark"] input[type="range"] { --primary-color: #b4b4b4; }
+html[data-theme="dark"] #site-background-swatch { border-color: #565656; }
+html[data-theme="dark"] .mobile-home-metrics > div { background: var(--nested-glass-fill); }
+
+html[data-theme="dark"] .global-nav-header .nav-logo { background: var(--night-raised) !important; }
+/* 只隐藏图案自带的浅色衬底，九格沿用原 SVG，保留中心微光。 */
+html[data-theme="dark"] #desktop-navigation .nav-app-icon {
+    content: url("../image/app_icon.svg?v=2.21.0#nav");
+    background: radial-gradient(ellipse at 50% 45%, #343434, var(--night-raised) 90%);
+}
+html[data-theme="dark"] .global-nav-header .nav-back-button svg { stroke: var(--night-emphasis); }
+html:root[data-theme="dark"] #home-page.home-modern .home-intro,
+html[data-theme="dark"] :is(#home-page, #mobile-nav-tools-page).home-modern {
+    --home-intro-tint: rgba(255,255,255,.04);
+    --home-intro-side-tint: linear-gradient(140deg, rgb(255 255 255 / 4%), rgb(62 62 62 / 50%));
+    --home-glass-caption: var(--night-caption);
+    --modern-event-ink: var(--text-main);
+}
+html[data-theme="dark"] :is(#home-page, #mobile-nav-tools-page).home-modern .modern-feature :is(.modern-eyebrow, .modern-month-period) {
+    color: var(--home-glass-caption) !important;
+}
+html[data-theme="dark"] :is(#home-page, #mobile-nav-tools-page).home-modern .modern-feature :is(.modern-duel, .modern-timer-art) {
+    color: var(--text-main) !important;
+}
+html[data-theme="dark"] #home-page .home-shortcuts { background: var(--nested-glass-fill); border-color: var(--night-line); }
+html[data-theme="dark"] #home-page .home-shortcuts button:hover { background: var(--night-raised); }
+html[data-theme="dark"] #home-page .home-shortcuts button + button { border-color: var(--night-line); }
+html[data-theme="dark"] #home-page .home-shortcuts button > :is(b, span) { color: var(--night-emphasis); }
+html[data-theme="dark"] #home-page .modern-formula-library .modern-formula-sheet { color: var(--text-main); background: var(--night-raised); border-color: var(--night-line); }
+html[data-theme="dark"] .mini-record-row { --primary-color: var(--night-emphasis); }
+/* 首页纪录、月赛大厅和好友月赛使用旧模板。只让图标跟随文字，保留成绩和按钮各自的配色。 */
+html[data-theme="dark"] :is(.mini-record-row, .monthly-event-identity) .cubing-icon {
+    --primary-color: var(--text-main);
+}
+html[data-theme="dark"] #challenge-page .challenge-score { color: var(--night-emphasis); }
+
+/* 赛事、成绩查询、PK。排名、徽章和比赛状态使用原组件颜色。 */
+html[data-theme="dark"] :is(.clickable-name, .competition-site-link, .competition-detail-person-name, .competition-detail-fallback-link, .account-text-link),
+html[data-theme="dark"] .player-directory td .directory-person-name { color: var(--night-emphasis); }
+html[data-theme="dark"] :is(.clickable-name:hover, .player-directory td .directory-person-name:hover) { color: white; }
+html[data-theme="dark"] :is(.competition-detail-kicker, .competition-detail-day, .competition-detail-hot-person, .meta-tag, .history-tag, .forum-tag) {
+    background-color: var(--night-selection); color: var(--night-emphasis); border-color: var(--night-line);
+}
+html[data-theme="dark"] :is(#records-event-tabs, #competition-detail-event-filters, #comps-event-filters, .ad-legacy-history, .card) :is(.records-event-tab, .history-event-tab):is(.active, [aria-pressed="true"]) {
+    color: var(--night-emphasis); background-color: var(--night-selection);
+}
+html[data-theme="dark"] :is(#records-page, #big-cube-index-card, #account-big-cube-index-card) table .type-badge,
+html[data-theme="dark"] :is(#ranking-page, #comps-page, #cca-comps-page, #search-page, #records-page) :is(.action-btn, .btn-outline):not(.pk-opponent-btn, .pk-cancel-btn),
+html[data-theme="dark"] :is(#site-background-import, #timer-background-import, #timer-page .timer-toolbar-button) {
+    background: var(--night-control) !important;
+    color: #dedede !important;
+    border-color: var(--scramble-glass-border) !important;
+}
+html[data-theme="dark"] :is(#ranking-page, #comps-page, #cca-comps-page, #search-page) :is(.action-btn, .btn-outline):not(.pk-opponent-btn, .pk-cancel-btn):hover {
+    background: var(--night-hover) !important; color: #fff !important;
+}
+html:root[data-theme="dark"] :is(.page-btn, #d-lab-page, .discovery-page [data-action="prev"], .discovery-page [data-action="next"]) {
+    background: var(--scramble-glass-fill) !important; color: var(--text-main) !important; border-color: var(--scramble-glass-border) !important;
+}
+html:root[data-theme="dark"] .page-btn:is(.active, :hover:not(:disabled)) {
+    background: var(--night-hover) !important; border-color: #747474 !important;
+}
+
+/* 账号、选手主页，含经典与卡片两种排版及个人曲线 */
+html[data-theme="dark"] :is(.account-card, .ad-history, .ad-health, .ad-legacy-health, .ad-legacy-history, .ad-record, .ad-history-table th) {
+    background-color: var(--night-panel); border-color: var(--night-line);
+}
+html[data-theme="dark"] :is(.ad-types, .ad-health-item, .ad-event-tabs button) { background: var(--nested-glass-fill); }
+html[data-theme="dark"] :is(.ad-type, .ad-ranks small, .ad-health-item small, .ad-result-source, .ad-health-note, .ad-event-tabs button, .ad-types button, .ad-curve-caption, .ad-history-status, .ad-loading) { color: var(--text-muted); }
+html[data-theme="dark"] .ad-health-note strong { color: var(--text-main); }
+html[data-theme="dark"] :is(.ad-types, .ad-event-tabs) button.active { background: var(--primary-color); color: #fff; }
+html[data-theme="dark"] .ad-gridline { stroke: var(--night-line); }
+html[data-theme="dark"] .ad-curve text { fill: var(--text-muted); }
+/* 社区、好友消息及收藏 */
+html[data-theme="dark"] :is(.forum-topic-card, .forum-comment, .forum-comment-menu, .forum-comment-reply) {
+    background: var(--night-panel); border-color: var(--night-line);
+}
+html[data-theme="dark"] :is(.forum-comment:hover, .forum-topic-card:hover, .forum-comment-reply, .forum-comment-menu) { background: var(--night-raised); }
+html[data-theme="dark"] .forum-comment-actions button { color: var(--text-muted); }
+html[data-theme="dark"] .forum-comment-actions button:is(:hover,.liked) { color: var(--night-emphasis); }
+html[data-theme="dark"] .forum-comment-actions button.liked svg { fill: var(--night-selection); }
+html[data-theme="dark"] .forum-tag-picker button[aria-pressed="true"] { color: #fff; background: var(--primary-color); }
+html[data-theme="dark"] .is-user > .profile-chat-bubble {
+    background: rgb(52 76 64 / 78%);
+    border-color: #496255;
+    color: #f5f5f5;
+}
+html[data-theme="dark"] .swipe-contact::after,
+html[data-theme="dark"] .swipe-buttons::before { background: var(--night-line); }
+html[data-theme="dark"] :is(.forum-comment-actions, .forum-topic-actions) .forum-comment-menu button:is(:hover, :focus-visible) {
+    background: var(--night-hover);
+}
+/* 联系人、新话题、家园共用外层玻璃，扣除描边以保持按钮原尺寸。 */
+html[data-theme="dark"] .forum-new-topic {
+    padding: 11px 23px;
+    color: var(--text-heading);
+    background: var(--scramble-glass-fill);
+    border: 1px solid var(--scramble-glass-border);
+    -webkit-backdrop-filter: blur(12px);
+    backdrop-filter: blur(12px);
+    box-shadow: 0 8px 24px rgb(0 0 0 / .06);
+}
+@media (hover: hover) and (pointer: fine) {
+    html[data-theme="dark"] .forum-new-topic:hover { background: var(--night-hover); }
+}
+html[data-theme="dark"] :is(#profile-chat-form, #forum-comment-form) .settings-text-input { background: var(--night-field); color: var(--text-main); }
+
+/* NB Timer · 计时面保留用户的手动配色与背景对比度，控制面板独立取色。 */
+html[data-theme="dark"] {
+    --timer-secondary-button-bg: rgba(255, 255, 255, .09);
+    --timer-secondary-button-hover: rgba(255, 255, 255, .15);
+    --timer-project-idle-bg: rgba(255, 255, 255, .06);
+    --challenge-disabled-project-ink: #949494;
+}
+html[data-theme="dark"] #timer-page :is(#timer-tab-list, .timer-bottom-bar, .timer-bottom-circle, .desktop-sidebar-nav, .smart-result-card),
+html[data-theme="dark"] #timer-page.active #timer-tab-list.active-tab > .sidebar-view.active,
+html[data-theme="dark"] #timer-page :is(#timer-event-selector, #timer-more-dropdown),
+html[data-theme="dark"] #timer-page:is(.timer-manual-color, .timer-auto-contrast) #sidebar-view-settings :is(.ui-control-right:not(.ui-slider-wrapper), .ios-input, .nb-average-segment, .nb-settings-pill) {
+    --text-main: var(--timer-score-ink);
+    --text-muted: #a0a0a0;
+}
+html[data-theme="dark"] #timer-page :is(#timer-tab-list, .timer-bottom-bar, .timer-bottom-circle) {
+    --timer-score-ink: #d8d8d8;
+}
+html[data-theme="dark"] :is(#monthly-name-modal, #wcaid-check-modal) > .pk-confirm-card {
+    background: rgba(34, 34, 34, .78) !important;
+    border-color: var(--scramble-glass-border) !important;
+}
+/* 计时设置打开时才挂载 timer-setting-overlay，挂载前也沿用相同的玻璃底色。 */
+html[data-theme="dark"] :is(#nb-timing-modal, #font-select-modal, #color-picker-modal):not(.timer-setting-overlay) > .edit-score-content,
+html[data-theme="dark"] .timer-battery-notice-card {
+    background: var(--scramble-glass-fill) !important;
+    border-color: var(--scramble-glass-border) !important;
+    -webkit-backdrop-filter: blur(12px);
+    backdrop-filter: blur(12px);
+}
+html[data-theme="dark"] .timer-battery-notice-card .timer-battery-notice-symbol {
+    background: #3a3023;
+}
+html[data-theme="dark"] .numpad-btn { background: rgba(43, 43, 43, .85); border-color: var(--night-line); }
+html[data-theme="dark"] .numpad-btn:active { background: #464646; }
+html[data-theme="dark"] .nb-settings-toggle .ios-segment-btn.active { background: var(--primary-color); color: white; }
+html[data-theme="dark"] :is(#avg-best-single, #avg-worst-single, #avg-median-single, #monthly-timer-title),
+html[data-theme="dark"] .timer-bluetooth-tools button { color: var(--text-main) !important; }
+html[data-theme="dark"] :is(.timer-bluetooth-status:not(.connected), #nb-external-timer-status:not(.connected)) { color: var(--text-muted); }
+html[data-theme="dark"] :is(.desktop-sidebar-btn.active, .desktop-sidebar-btn.timer-dock-action, .timer-diagram-status),
+html[data-theme="dark"] :is(#timer-page, #monthly-timer-page):not(.timer-manual-color):not(.timer-auto-contrast) .timer-stats-panel {
+    color: var(--timer-score-ink);
+}
+html[data-theme="dark"] #timer-page #timer-more-dropdown,
+html[data-theme="dark"] #timer-page #timer-more-dropdown .timer-more-item:not(.timer-more-danger) {
+    color: var(--timer-score-ink) !important;
+}
+html[data-theme="dark"] :is(#timer-more-dropdown, #chal-more-dropdown) .timer-more-item:hover,
+html[data-theme="dark"] .chal-event-item:not(.active):not(.timer-smart-disabled):hover {
+    background: var(--timer-secondary-button-hover);
+}
+html[data-theme="dark"] #timer-page #timer-event-selector {
+    background: var(--night-field);
+    border-color: var(--night-line);
+}
+html[data-theme="dark"] :is(.timer-mode-choice, .timer-category-select, .timer-daily-tabs) {
+    background: var(--timer-segment-surface);
+}
+html[data-theme="dark"] #timer-page :is(#timer-font-contrast-adapt, #timer-font-contrast-reset, #timer-background-import, .timer-toolbar-button) {
+    background: var(--timer-secondary-button-bg) !important;
+    border-color: var(--border-color) !important;
+    color: var(--timer-score-ink) !important;
+}
+html[data-theme="dark"] #timer-page :is(#timer-font-contrast-adapt, #timer-font-contrast-reset, #timer-background-import, .timer-toolbar-button):is(:hover, :active) {
+    background: var(--timer-secondary-button-hover) !important;
+    border-color: var(--night-emphasis) !important;
+}
+html[data-theme="dark"] #timer-goal-progress progress { accent-color: var(--night-emphasis); }
+html[data-theme="dark"] #timer-goal-form .timer-goal-presets button[aria-pressed="true"] { background: var(--primary-color) !important; }
+
+/* 成绩分布、日常统计和智能魔方复盘。 */
+html[data-theme="dark"] #timer-daily-overlay .timer-daily-date button { color: var(--timer-score-ink); }
+html[data-theme="dark"] #timer-dist-modal .dist-bar-track { border-color: var(--night-line); }
+html[data-theme="dark"] #timer-dist-modal :is(.dist-y-tick-top, .dist-y-tick-bottom) { color: var(--text-muted); }
+html[data-theme="dark"] :is(.timer-bluetooth-status.connected:not(.has-battery), .timer-bluetooth-rescan),
+html[data-theme="dark"] :is(#timer-bluetooth-card, #nb-external-timer-card, #challenge-bluetooth-dialog) .timer-bluetooth-device-row .timer-bluetooth-disconnect {
+    color: var(--night-emphasis);
+}
+html[data-theme="dark"] .smart-analysis-ring span { background: var(--night-panel); }
+html[data-theme="dark"] #smart-analysis-overlay .smart-analysis-orbit-label:not(.is-skip) { border-color: var(--night-line); }
+html[data-theme="dark"] #smart-analysis-overlay .smart-analysis-table tbody tr:hover td,
+html[data-theme="dark"] #smart-analysis-overlay .smart-analysis-algorithms .smart-analysis-stage:hover {
+    background: var(--timer-secondary-button-bg) !important;
+}
+
+/* 面对面 PK 的计分条与上下指针共用底色。 */
+html[data-theme="dark"] #challenge-page .challenge-divider {
+    background: var(--night-raised);
+    color: var(--text-main);
+    box-shadow: 0 0 15px rgba(0, 0, 0, .28);
+}
+html[data-theme="dark"] #challenge-page.active .challenge-score::after { border-top-color: var(--night-raised); }
+html[data-theme="dark"] #challenge-page .challenge-smart-stats { color: var(--text-main); }
+html[data-theme="dark"] .monthly-page-loading { background: rgba(0, 0, 0, .95) !important; }
+/* 大厅、每周记录与分项榜的主成绩共用白色，保留单次明细的层级。 */
+html[data-theme="dark"] :is(#monthly-page, #monthly-ranking-page) .monthly-event-average {
+    color: var(--text-heading);
+}
+html[data-theme="dark"] #monthly-ranking-entry-action.monthly-entry-completed,
+html[data-theme="dark"] .monthly-ranking-week .status-absent {
+    background: var(--timer-secondary-button-bg) !important;
+    color: var(--text-muted) !important;
+    border-color: var(--night-line) !important;
+}
+html[data-theme="dark"] #monthly-manual-toggle[aria-expanded="true"] { background: var(--night-raised); }
+
+/* 成绩分析只调整面板与坐标环境。各组成绩、游标和图例沿用原色。 */
+html[data-theme="dark"] .discovery-page {
+    --d-surface: var(--night-panel);
+    --d-soft: var(--night-field);
+    --d-line: var(--night-line);
+}
+html[data-theme="dark"] .discovery-page .d-btn:not(.primary):hover {
+    background-color: var(--night-raised);
+    border-color: var(--night-line);
+}
+html[data-theme="dark"] .discovery-page :is(.d-compare-date button, .d-text) { color: var(--night-emphasis); }
+html[data-theme="dark"] .discovery-page #d-lab-probe { accent-color: var(--night-emphasis); }
+html[data-theme="dark"] .discovery-page .d-gridline { stroke-opacity: .17; }
+/* 魔方求解。保留贴纸、求解操作和状态提示的原色。 */
+html[data-theme="dark"] #cube-explorer-page #ce-algorithm {
+    color: var(--text-main);
+    background: var(--night-field);
+    border-color: var(--night-line);
+}
+html[data-theme="dark"] #cube-explorer-page #ce-algorithm:focus {
+    border-color: var(--night-emphasis);
+    outline-color: rgb(255 255 255 / 18%);
+}
+html[data-theme="dark"] #cube-explorer-page .ce-actions .ce-button:not(.ce-solve-button) {
+    background: var(--night-control) !important;
+    border-color: var(--scramble-glass-border) !important;
+    color: var(--text-main) !important;
+}
+html[data-theme="dark"] #cube-explorer-page .ce-actions .ce-button:not(.ce-solve-button):hover {
+    background: var(--night-hover) !important;
+    border-color: #6d6d6d !important;
+}
+html[data-theme="dark"] #cube-explorer-page .ce-palette button[aria-pressed="true"] { outline-color: #eeeeee; }
+
+/* 公式与方法。保留魔方原色和收藏星标的金色。 */
+html[data-theme="dark"] .formula-method-intro a,
+html[data-theme="dark"] .formula-card-arrow { color: var(--night-emphasis); }
+html[data-theme="dark"] #formula-category-page .formula-case-card:hover::before,
+html[data-theme="dark"] .formula-page .formula-navigation-card:hover {
+    --scramble-glass: var(--night-hover);
+    --scramble-glass-edge: #666666;
+}
+html[data-theme="dark"] #formula-detail-page :is(.formula-variant.active, .formula-cube-controls button:active) {
+    --scramble-glass: rgb(56 56 56 / 72%);
+    --scramble-glass-edge: #898989;
+}
+html[data-theme="dark"] #formula-favorites-float {
+    --floating-button-surface: rgb(65 51 31 / 65%);
+    --floating-button-hover: rgb(88 68 38 / 72%);
+    --floating-button-edge: rgb(255 197 88 / 44%);
+}
+
+/* 我的家园。独立控制面板和触控按钮的遮光度，场景昼夜、天空和模型照常渲染。 */
+html[data-theme="dark"] #my-home-page {
+    --my-home-panel: rgb(26 26 26 / 95%);
+    --my-home-line: rgb(255 255 255 / 12%);
+}
+html[data-theme="dark"] #my-home-page .my-home-help {
+    --my-home-control: rgb(255 255 255 / 9%);
+    --my-home-divider: var(--night-line);
+}
+html[data-theme="dark"] #my-home-page .my-home-top button:hover,
+html[data-theme="dark"] #my-home-page .my-home-move-key:active { background: var(--night-hover); }
+html[data-theme="dark"] #my-home-page :is(.my-home-top button svg, .my-home-touch svg) { color: #dcdcdc; }
+html[data-theme="dark"] #my-home-page .my-home-binary-segment > span { background: var(--primary-color); }
+html[data-theme="dark"] #my-home-page .my-home-binary-segment button:not([aria-pressed="true"]) { color: var(--text-muted); }
+html[data-theme="dark"] #my-home-page .my-home-settings-layout nav button[aria-pressed="true"] {
+    background: var(--my-home-control);
+    color: #f5f5f5;
+}
+html[data-theme="dark"] #my-home-page :is(.harvest-grid button, .harvest-footer > button, [data-my-home-cleanup], .my-home-management-controls > button, .shop-next, .my-home-quantity) {
+    background: var(--my-home-control);
+    border-color: var(--my-home-divider);
+    color: var(--text-main);
+}
+html[data-theme="dark"] #my-home-page .my-home-quantity output { border-inline-color: var(--my-home-divider); }
+html[data-theme="dark"] #my-home-page .harvest-grid button[aria-pressed="true"] {
+    background: #404040;
+    outline-color: var(--night-emphasis);
+}
+html[data-theme="dark"] #my-home-page .harvest-footer > button:last-child {
+    background: var(--primary-color);
+    border-color: transparent;
+    color: #fff;
+}
+html[data-theme="dark"] #my-home-page .animal-form input.settings-text-input:focus,
+html[data-theme="dark"] #my-home-page .my-home-help .my-home-help-heading button:focus-visible {
+    outline-color: var(--night-emphasis);
+    border-color: var(--night-emphasis);
+}

@@ -1,14 +1,131 @@
 <!DOCTYPE html>
-<html class="site-starting" lang="zh-CN" data-theme="light">
+<html class="site-starting" lang="zh-CN">
 <head>
     <meta charset="UTF-8">
+    <meta name="color-scheme" content="light dark">
+    <link rel="manifest">
+    <style>
+        /* Paint the document canvas even before the splash markup and styles arrive. */
+        html.site-starting { color-scheme: light; background: #f8fafc; }
+        @media (prefers-color-scheme: dark) {
+            html.site-starting:not([data-theme]) { color-scheme: dark; background: #000; }
+        }
+        html.site-starting[data-theme="dark"] { color-scheme: dark; background: #000; --bg-color: #000; --text-main: #d8d8d8; --section-label-idle: #666; }
+    </style>
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-title" content="CUBE SPACE">
     <meta name="apple-mobile-web-app-status-bar-style" content="default">
     <meta name="theme-color" content="#f1f5f9">
-    <link rel="manifest" href="site.webmanifest">
+    <script>
+    // PyCharm 的浏览器预览在保存文件时会发出脚本刷新。忽略启动期间成串的刷新，
+    // 保留用户主动刷新和页面稳定后的正常保存预览。线上和普通本地访问不注册监听。
+    if (window.navigation && ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname)
+        && new URLSearchParams(location.search).has('_ij_reload')) {
+        let quietUntil = 0;
+        window.addEventListener('site-ready', () => {
+            quietUntil = performance.now() + 1500;
+        }, { once: true });
+        window.navigation.addEventListener('navigate', event => {
+            if (event.navigationType !== 'reload' || event.userInitiated || !event.cancelable) return;
+            const now = performance.now();
+            if (now < quietUntil || window.earlyRoute || document.documentElement.classList.contains('site-starting')) {
+                event.preventDefault();
+                quietUntil = now + 3000;
+            }
+        });
+    }
+    // Choose the palette before the first paint. The shared layout already has light defaults.
+    window.siteTheme = (() => {
+        const root = document.documentElement;
+        const meta = document.querySelector('meta[name="theme-color"]');
+        const scheme = document.querySelector('meta[name="color-scheme"]');
+        const manifest = document.querySelector('link[rel="manifest"]');
+        const system = matchMedia('(prefers-color-scheme: dark)');
+        const key = 'nbSiteTheme';
+        const normalize = value => ['light', 'dark'].includes(value) ? value : 'system';
+        let choice = 'system', loading, revision = 0;
+        try { choice = normalize(localStorage.getItem(key)); } catch {}
+        const wantsDark = () => choice === 'system' ? system.matches : choice === 'dark';
+        function paint(dark) {
+            root.dataset.theme = dark ? 'dark' : 'light';
+            scheme.content = root.dataset.theme;
+            // A home-screen installation uses the manifest background before the document is visible.
+            const href = dark ? 'shared/site_dark.webmanifest' : 'site.webmanifest';
+            if (manifest.getAttribute('href') !== href) manifest.href = href;
+            meta.content = dark ? '#000000' : '#f1f5f9';
+        }
+        function loadDark() {
+            if (loading) return loading;
+            const sheet = document.createElement('link');
+            sheet.rel = 'stylesheet';
+            sheet.href = 'shared/dark_mode.css?v=2.35.0';
+            sheet.fetchPriority = 'high';
+            loading = new Promise(resolve => {
+                // An unavailable optional theme must not keep the splash over a usable page.
+                const timeout = setTimeout(() => finish(false), 1800);
+                function finish(ok) {
+                    clearTimeout(timeout);
+                    sheet.onload = sheet.onerror = null;
+                    if (!ok) {
+                        sheet.remove();
+                        loading = null;
+                    }
+                    resolve(ok);
+                }
+                sheet.onload = () => finish(true);
+                sheet.onerror = () => finish(false);
+            });
+            // Keep exactly the same cascade order for cold starts and later switches.
+            meta.after(sheet);
+            return loading;
+        }
+        async function apply(animate = true) {
+            const id = ++revision;
+            const dark = wantsDark();
+            const ok = !dark || await loadDark();
+            if (id !== revision) return;
+            const commit = () => {
+                // A more recent selection may arrive while the browser captures the old view.
+                if (id !== revision) return;
+                paint(dark && ok);
+                window.dispatchEvent(new Event('site-theme-change'));
+            };
+            const changed = dark !== (root.dataset.theme === 'dark');
+            if (animate && ok && changed && window.siteTheme?.transition) {
+                await window.siteTheme.transition(commit, dark);
+            } else commit();
+            if (id === revision) return ok;
+        }
+        paint(wantsDark());
+        const ready = apply(false);
+        const follow = () => { if (choice === 'system') apply(); };
+        if (system.addEventListener) system.addEventListener('change', follow);
+        else system.addListener(follow);
+        window.addEventListener('storage', e => {
+            if (e.key !== key && e.key !== null) return;
+            choice = normalize(e.newValue);
+            apply();
+        });
+        return {
+            ready,
+            get preference() { return choice; },
+            async select(value) {
+                const previous = choice;
+                choice = normalize(value);
+                const ok = await apply();
+                if (ok === false) {
+                    choice = previous;
+                    window.dispatchEvent(new Event('site-theme-change'));
+                    alert('深色模式加载失败，请检查网络后重试。');
+                } else if (ok) {
+                    try { localStorage.setItem(key, choice); } catch {}
+                }
+            }
+        };
+    })();
+    </script>
     <style id="startup-critical">
 html.site-starting,html.site-starting body{overflow:hidden!important;scrollbar-gutter:auto!important}
 #boot-meter{
@@ -89,16 +206,16 @@ html.site-starting,html.site-starting body{overflow:hidden!important;scrollbar-g
     <link rel="preconnect" href="https://aizchgrmejdqwpvpxxui.supabase.co" crossorigin>
     <link rel="dns-prefetch" href="//aizchgrmejdqwpvpxxui.supabase.co">
     <title>CUBE SPACE</title>
-    <link rel="preload" href="navigation/mobile_navigation.js?v=2.20.0" as="script" fetchpriority="high">
+    <link rel="preload" href="navigation/mobile_navigation.js?v=2.35.0" as="script" fetchpriority="high">
     <link rel="preload" href="image/cubing_icons/cubing-icons.woff2" as="font" type="font/woff2" crossorigin>
     <link rel="preload" as="style" href="image/cubing_icons/cubing-icons.css">
-    <link rel="preload" as="style" href="home/home_critical.css?v=2.20.0-loading">
+    <link rel="preload" as="style" href="home/home_critical.css?v=2.23.0-switch1">
     <link rel="preload" as="style" href="navigation/mobile_navigation.css?v=2.19.0-nav8">
     <script src="home/home_athletes.js?v=2.18.0" defer fetchpriority="high" data-boot></script>
-    <script src="shared/site_background.js?v=2.9.0" defer fetchpriority="high" data-boot></script>
-    <script id="startup-navigation" src="navigation/mobile_navigation.js?v=2.20.0" defer fetchpriority="high" data-boot></script>
-    <script defer src="navigation/desktop_navigation.js?v=2.19.0-nav7"></script>
-    <script defer fetchpriority="high" src="home/home_start.js?v=2.20.0-loading"></script>
+    <script src="shared/site_background.js?v=2.21.0-fade1" defer fetchpriority="high" data-boot></script>
+    <script id="startup-navigation" src="navigation/mobile_navigation.js?v=2.35.0" defer fetchpriority="high" data-boot></script>
+    <script defer src="navigation/desktop_navigation.js?v=2.23.0"></script>
+    <script defer fetchpriority="high" src="home/home_start.js?v=2.21.0-boot1"></script>
 </head>
 <body>
     <div id="global-loading">
@@ -135,9 +252,9 @@ html.site-starting,html.site-starting body{overflow:hidden!important;scrollbar-g
     <script>document.dispatchEvent(new Event("boot-meter-ready"));</script>
     <!-- Keep the first launch frame ahead of render-blocking styles. -->
     <link rel="stylesheet" href="image/cubing_icons/cubing-icons.css" data-boot>
-    <link rel="stylesheet" id="home-critical" href="home/home_critical.css?v=2.20.0-loading" data-boot>
+    <link rel="stylesheet" id="home-critical" href="home/home_critical.css?v=2.23.0-switch1" data-boot>
     <link rel="stylesheet" href="navigation/mobile_navigation.css?v=2.19.0-nav8" data-boot>
-    <link rel="stylesheet" href="navigation/desktop_navigation.css?v=2.20.0-duel">
+    <link rel="stylesheet" href="navigation/desktop_navigation.css?v=2.23.0-pb1">
 
     <div id="pk-floating-bar" style="display:none; position:fixed; bottom:30px; left:50%; transform:translateX(-50%); z-index:1050; padding:12px 25px; border-radius:30px; flex-direction:row; align-items:center; gap:20px; background: rgba(71, 85, 105, 0.82); color: white; backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); border: 1px solid rgba(255,255,255,0.22); box-shadow: 0 8px 24px rgba(0,0,0,0.14); white-space:nowrap;">
         <span style="font-size: 15px;">已选择 <b id="pk-float-name" style="color:#f8f9fa;"></b> 作为发起方。请选择对手！</span>
@@ -276,7 +393,7 @@ html.site-starting,html.site-starting body{overflow:hidden!important;scrollbar-g
         <nav id="mobile-profile-tabs" class="mobile-section-tabs" aria-label="我的主页分类" hidden>
             <span class="mobile-section-indicator" aria-hidden="true"></span>
             <button type="button" data-profile-tab="profile" aria-current="page">主页</button>
-            <button type="button" data-profile-tab="messages">消息</button>
+            <button type="button" data-profile-tab="messages">消息<span class="profile-unread" data-chat-unread hidden></span></button>
             <button type="button" data-profile-tab="home">家园</button>
             <button type="button" data-profile-tab="favorites">收藏</button>
             <button type="button" data-profile-tab="settings">设置</button>
@@ -780,6 +897,10 @@ html.site-starting,html.site-starting body{overflow:hidden!important;scrollbar-g
             <hr class="settings-divider">
             <div class="sidebar-settings-title">个性化</div>
             <div class="ios-setting-group custom-ui-group">
+                <span>深色模式</span>
+                <button type="button" class="cube-appearance-picker" id="theme-picker" disabled aria-haspopup="dialog" aria-controls="cube-appearance-modal"><span id="theme-label">跟随系统</span><span class="setting-chevron-wrap" aria-hidden="true"><svg class="setting-chevron" viewBox="0 0 20 20" width="16" height="16" aria-hidden="true"><path d="m8 5 5 5-5 5"/></svg></span></button>
+            </div>
+            <div class="ios-setting-group custom-ui-group">
                 <span>背景颜色</span>
                 <div class="site-background-color-field">
                     <button type="button" id="site-background-swatch" class="color-display-block" aria-label="选择背景颜色" aria-haspopup="dialog"></button>
@@ -831,7 +952,7 @@ html.site-starting,html.site-starting body{overflow:hidden!important;scrollbar-g
             </div>
             <div class="ios-setting-group custom-ui-group">
                 <span>版本号</span>
-                <span style="font-size: 14px; color: var(--text-muted); font-weight: 600;">2.20.1</span>
+                <span style="font-size: 14px; color: var(--text-muted); font-weight: 600;">2.35.0</span>
             </div>
             <div class="ios-setting-group custom-ui-group" style="margin-bottom:0"><span>作者</span><span style="font-size:14px;color:var(--text-muted);font-weight:600">b站@泡芙老师k3</span></div>
         </div>
@@ -909,7 +1030,7 @@ html.site-starting,html.site-starting body{overflow:hidden!important;scrollbar-g
         <div id="mobile-profile-panel" hidden>
             <section id="profile-messages" hidden aria-label="消息">
                 <button class="card profile-message-contact" type="button">
-                    <img loading="lazy" class="profile-message-avatar" src="image/xiaofang-avatar-white.webp" alt="" width="46" height="46">
+                    <img loading="lazy" class="profile-message-avatar" src="image/xiaofang-avatar.png" alt="" width="46" height="46">
                     <span><strong>小方</strong><small id="profile-robot-preview"></small></span>
                 </button>
                 <div id="profile-peer-list"></div>
@@ -944,7 +1065,7 @@ html.site-starting,html.site-starting body{overflow:hidden!important;scrollbar-g
     <dialog id="profile-contact-dialog" class="card">
         <header><h2>添加朋友</h2><button type="button" aria-label="关闭">×</button></header>
         <form><input class="settings-text-input" type="text" enterkeyhint="search" aria-label="姓名或 WCA ID" placeholder="姓名或 WCA ID" required>
-            <button type="submit" class="btn btn-outline">搜索</button></form>
+            <button type="submit" class="btn">搜索</button></form>
         <p role="status"></p><div class="profile-contact-results"></div>
     </dialog>
     <section id="profile-chat-page" class="page-container" aria-label="与小方聊天">
@@ -2353,12 +2474,12 @@ html.site-starting,html.site-starting body{overflow:hidden!important;scrollbar-g
                 <button type="button" class="my-home-music" aria-label="家园音乐" aria-pressed="false">
                     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 17V5l11-2v12M9 8l11-2"/><ellipse cx="6" cy="17" rx="3" ry="2"/><ellipse cx="17" cy="15" rx="3" ry="2"/><path class="my-home-music-off" d="m3 3 18 18"/></svg>
                 </button>
-                <button type="button" class="my-home-view-toggle" aria-label="探索视角" aria-pressed="false" title="切换到探索视角">
-                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 8.5h16l-4-4m5 11h-16l4 4"/></svg>
-                </button>
             </div>
             <div class="my-home-heading" aria-hidden="true"><span>西</span><span class="my-home-heading-line"></span><strong data-bearing>北</strong><span class="my-home-heading-line"></span><span>东</span></div>
             <div class="my-home-top-actions">
+                <button type="button" class="my-home-view-toggle" aria-label="探索视角" aria-pressed="false" title="切换到探索视角">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 8.5h16l-4-4m5 11h-16l4 4"/></svg>
+                </button>
                 <button type="button" data-my-home-action="bag" aria-label="背包" title="背包">
                     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6V4a3 3 0 0 1 6 0v2M4 19v-8a6 6 0 0 1 6-6h4a6 6 0 0 1 6 6v8a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2ZM7 21v-7h10v7M8 10h8M14 14v2"/></svg>
                 </button>
@@ -2417,10 +2538,20 @@ html.site-starting,html.site-starting body{overflow:hidden!important;scrollbar-g
                         <label class="home-pill">否<span class="cs-switch"><input type="checkbox" aria-labelledby="my-home-real-time-label" data-daylight-option="realTime"><span class="cs-slider"></span></span>是</label>
                     </div>
                     <div class="my-home-settings-row">
-                        <span id="my-home-fixed-time-label">固定时间</span>
+                        <span id="my-home-fixed-time-label">时间</span>
                         <div class="my-home-time-picker inline-picker">
                             <button type="button" class="inline-picker-trigger" data-my-home-time aria-labelledby="my-home-fixed-time-label my-home-fixed-time-value" aria-expanded="false">
                                 <span id="my-home-fixed-time-value">正午</span>
+                                <svg class="setting-chevron" viewBox="0 0 20 20" width="16" height="16" aria-hidden="true"><path d="m8 5 5 5-5 5"/></svg>
+                            </button>
+                            <div class="inline-picker-menu" hidden></div>
+                        </div>
+                    </div>
+                    <div class="my-home-settings-row">
+                        <span id="my-home-weather-label">天气</span>
+                        <div class="my-home-time-picker inline-picker">
+                            <button type="button" class="inline-picker-trigger" data-my-home-weather aria-labelledby="my-home-weather-label my-home-weather-value" aria-expanded="false">
+                                <span id="my-home-weather-value">随机</span>
                                 <svg class="setting-chevron" viewBox="0 0 20 20" width="16" height="16" aria-hidden="true"><path d="m8 5 5 5-5 5"/></svg>
                             </button>
                             <div class="inline-picker-menu" hidden></div>
@@ -2436,6 +2567,10 @@ html.site-starting,html.site-starting body{overflow:hidden!important;scrollbar-g
                             <div class="inline-picker-menu" hidden></div>
                         </div>
                     </div>
+                    <dl class="my-home-settings-notes">
+                        <div><dt>昼夜</dt><dd>日地月模式可跟随现实时间、模拟昼夜或固定时间。跟随现实时间时，日出为 6 点，日落为 18 点；模拟昼夜每 24 分钟循环一次。三体模式由三颗太阳的方位和远近共同决定昼夜，黑洞模式使用固定天象。</dd></div>
+                        <div><dt>天气</dt><dd>日地月和黑洞默认使用随机天气，天气会随时间变化，也可分别选择晴天、多云、雨天或雪天。三体根据太阳的高度和距离自动模拟气温，炎热时草木干燥，降到零度以下会下雪，持续降温时水面逐渐结冰，回暖后融化。天气不影响农田灌溉和牧场结算。</dd></div>
+                    </dl>
                 </div>
                 <div data-my-home-settings-panel="operation" hidden>
                     <div class="my-home-settings-row">
@@ -2454,23 +2589,28 @@ html.site-starting,html.site-starting body{overflow:hidden!important;scrollbar-g
                         <span id="my-home-fps-label">帧率</span>
                         <div class="my-home-time-picker inline-picker"><button type="button" class="inline-picker-trigger" data-home-option="fps" aria-labelledby="my-home-fps-label my-home-fps-value" aria-expanded="false"><span id="my-home-fps-value">60</span><svg class="setting-chevron" viewBox="0 0 20 20" width="16" height="16" aria-hidden="true"><path d="m8 5 5 5-5 5"/></svg></button><div class="inline-picker-menu" hidden></div></div>
                     </div>
+                    <div class="my-home-settings-row">
+                        <span id="my-home-avatar-label">玩家形象</span>
+                        <div class="my-home-time-picker inline-picker"><button type="button" class="inline-picker-trigger" data-home-option="avatar" aria-labelledby="my-home-avatar-label my-home-avatar-value" aria-expanded="false"><span id="my-home-avatar-value">男</span><svg class="setting-chevron" viewBox="0 0 20 20" width="16" height="16" aria-hidden="true"><path d="m8 5 5 5-5 5"/></svg></button><div class="inline-picker-menu" hidden></div></div>
+                    </div>
+                    <dl class="my-home-settings-notes">
+                        <div><dt>切换视角</dt><dd>点按背包左侧的双箭头可切换自由视角和探索视角，电脑上也可按 V 键。</dd></div>
+                        <div><dt>自由视角</dt><dd>触屏单指拖动旋转，双指捏合缩放，双指同向拖动平移。电脑用左键拖动旋转，右键或 Shift + 左键拖动平移，滚轮缩放。</dd></div>
+                        <div><dt>探索视角 · 触屏</dt><dd>按住方向键或推动摇杆移动，拖动场景转向，点按菱形按钮跳跃。使用方向键并开启「跳跃按键居左」后，可从前进键滑到菱形键向前跳跃，再滑回前进键继续移动。</dd></div>
+                        <div><dt>探索视角 · 电脑</dt><dd>点击场景锁定鼠标，移动鼠标转向，按 Esc 释放。用 WASD 或方向键移动，按空格跳跃。</dd></div>
+                    </dl>
                 </div>
                 <dl data-my-home-settings-panel="help" hidden>
-                    <div><dt>昼夜</dt><dd>日地月模式可跟随现实时间、模拟昼夜或固定时间。跟随现实时间时，日出为 6 点，日落为 18 点；模拟昼夜每 24 分钟循环一次。黑洞和三体模式使用固定天象。</dd></div>
                     <div><dt>家园资产</dt><dd>在 NB Timer 中完成有效还原可增加资产，喂饱动物可获得买价的 20%。作物收获后自动放入背包，出售后计入资产。</dd></div>
-                    <div><dt>养殖场</dt><dd>新购动物从次日起每天自动喂食一次。每匹马吃 5 袋饲料，每只羊和猪吃 2 袋，每只鸡吃半袋。马的买价为 ¥200，喂饱后每天可获得 ¥40。连续 3 天未吃饱的动物会死亡。每个圈舍最多显示 5 只动物，切到探索视角后可点按动物命名或查看名字。</dd></div>
-                    <div><dt>耕地与灌溉</dt><dd>屋后北岛有 12 块田，其中一块已种好胡萝卜。每块有成熟作物的田每天自动扣除 ¥5 水费，浇水后按成熟株数收获，无需重复播种。余额不足时按地块编号依次浇水，当天补足余额可补浇。未浇水的耕地当天没有收成，连续缺水 3 天后作物会枯死。家园按本地自然日结算，离线期间的收支在下次进入时补算。</dd></div>
-                    <div><dt>种子与售价</dt><dd>胡萝卜、小麦、西瓜种子每粒分别 ¥3、¥7、¥12，收成每份卖 ¥1、¥2、¥3。每株每天收获一份。</dd></div>
+                    <div><dt>养殖场</dt><dd>新购动物从次日起每天自动喂食一次。每匹马吃 5 袋饲料，每只羊和猪吃 2 袋，每只鸡吃半袋。马的买价为 ¥200，喂饱后每天可获得 ¥40。连续 3 天未吃饱的动物会死亡。每种动物最多饲养 100 只，每个圈舍最多显示 8 只，切到探索视角后可点按动物命名或查看名字。</dd></div>
+                    <div><dt>耕地与灌溉</dt><dd>屋后北侧有 12 块田，其中一块已种好胡萝卜。灌溉机每天自动浇水，按成熟株数收获，无需重复播种。家园按本地自然日结算，离线期间的收支在下次进入时补算。</dd></div>
+                    <div><dt>种子与售价</dt><dd>胡萝卜、小麦、水稻、西瓜种子每粒分别 ¥3、¥7、¥9、¥12。每株每天收获一份，每份分别可卖 ¥4、¥8、¥10.5、¥14。未播种的种子可按买价的 50% 出售。</dd></div>
                 </dl>
                 <dl data-my-home-settings-panel="features" hidden>
                     <div><dt>音乐</dt><dd>点按音符可开关家园音乐。离开家园时音乐停止，下次进入时从头播放；若已关闭音乐，再次进入时仍保持关闭。</dd></div>
-                    <div><dt>切换视角</dt><dd>点按音符右侧的双箭头可切换自由视角和探索视角，电脑上也可按 V 键。</dd></div>
-                    <div><dt>背包</dt><dd>点按右上角的背包查看收获的作物，选择作物并调整数量后，点按「出售」即可换取资产。</dd></div>
+                    <div><dt>背包</dt><dd>点按右上角的背包查看买来的种子和收获的作物，选择物品并调整数量后，点按「出售」即可换取资产。</dd></div>
                     <div><dt>播种与移除</dt><dd>在商店购买种子后，切到探索视角，走近并点按耕地。选好种子和数量后点按「播种」，次日起即可收获。每块田最多种 9 株同种作物，未种满时可以补种。换种前需移除原有作物，已用的种子不退还。电脑上可用准心对准耕地，单击鼠标或按 E 键。</dd></div>
                     <div><dt>资产</dt><dd>点击右上角的金额查看余额和收入计算规则。</dd></div>
-                    <div><dt>自由视角</dt><dd>触屏单指拖动旋转，双指捏合缩放，双指同向拖动平移。电脑用左键拖动旋转，右键或 Shift + 左键拖动平移，滚轮缩放。</dd></div>
-                    <div><dt>探索视角 · 触屏</dt><dd>按住方向键或推动摇杆移动，拖动场景转向，点按菱形按钮跳跃。使用方向键并开启「跳跃按键居左」后，可从前进键滑到菱形键向前跳跃，再滑回前进键继续移动。</dd></div>
-                    <div><dt>探索视角 · 电脑</dt><dd>点击场景锁定鼠标，移动鼠标转向，按 Esc 释放。用 WASD 或方向键移动，按空格跳跃。</dd></div>
                     <div><dt>商店</dt><dd>自由视角下，点按商店即可进入；探索视角下，走近并点按柜台。电脑上可用准心对准柜台，单击鼠标或按 E 键。</dd></div>
                     <div><dt>养殖场入口</dt><dd>自由视角下，点按圈舍即可进入；探索视角下，走近并点按自动饲料机。电脑上可用准心对准饲料机，单击鼠标或按 E 键。点按「清理」可按买价的 10% 回收死亡动物。</dd></div>
                 </dl>
@@ -2561,40 +2701,45 @@ html.site-starting,html.site-starting body{overflow:hidden!important;scrollbar-g
     </div>
 </div>
     <template id="site-features">
-    <link rel="stylesheet" href="style.css?v=2.20.1">
+    <link rel="stylesheet" href="style.css?v=2.35.0">
     <link rel="stylesheet" href="formulas/formula_pages.css?v=2.2.0-intro-spacing">
-    <link rel="stylesheet" href="my_home/my_home.css?v=2.18.0">
-    <link rel="stylesheet" href="profile/profile_messages.css?v=2.18.0">
+    <link rel="stylesheet" href="profile/profile_messages.css?v=2.23.0">
     <script src="results/database.js?v=1.60.0"></script>
-    <script src="scramble/scramble_engine.js?v=2.2.0-fto"></script>
+    <script src="scramble/scramble_engine.js?v=2.35.0-sq1"></script>
     <script src="vendor/lz-string-1.5.0.min.js"></script>
     <script src="timer/dc_timer_import.js?v=1.48.2"></script>
-    <script src="my_home/my_home_feed.js?v=2.18.0"></script>
-    <script src="timer/timer_history_sort.js?v=1.85.0"></script>
-    <script src="timer/timer_history_list.js?v=1.94.0"></script>
+    <script data-required src="timer/timer_rewards.js?v=2.35.0"></script>
+    <script src="timer/timer_history_sort.js?v=2.35.0"></script>
+    <script src="timer/timer_history_list.js?v=2.35.0-b"></script>
     <script src="shared/loading_status.js?v=shared-loading"></script>
     <script src="profile/profile_data_worker.js?v=2.8.0"></script>
     <script src="results/dataset_loader.js?v=2.8.0"></script>
     <script src="timer/timer_gestures.js"></script>
-    <script src="main.js?v=2.20.0-folders"></script>
+    <script data-required src="formulas/formula_library.js?v=2.21.0"></script>
+    <script data-required src="results/rankings_records.js?v=2.21.0"></script>
+    <script data-required src="timer/timer_transfer.js?v=2.21.0"></script>
+    <script data-required src="timer/timer_statistics.js?v=2.21.0-stats1"></script>
+    <script data-required src="challenge/challenge_controls.js?v=2.21.0"></script>
+    <script data-required src="competitions/competitions.js?v=2.21.0"></script>
+    <script src="main.js?v=2.35.0-g"></script>
+    <script data-required src="home/home_news.js?v=2.21.0"></script>
     <script src="community/forum.js?v=2.18.0"></script>
-    <script src="account/account.js?v=2.19.0-nav2"></script>
+    <script src="account/account.js?v=2.35.0"></script>
     <script src="account/account_security_question.js?v=farm3"></script>
     <script src="timer/timer_smart.js?v=2.18.0"></script>
     <script src="shared/stepper.js?v=2.19.0-step1"></script>
-    <script src="shared/scroll_thumb.js?v=2.19.0-nav7"></script>
-    <script src="my_home/my_home_daylight.js?v=2.4.0-fields-1"></script>
-    <script src="profile/chat_actions.js?v=2.10.0-layout1"></script>
-    <script src="profile/profile_contacts.js?v=2.18.0"></script>
-    <script src="profile/profile_messages.js?v=2.18.0"></script>
+    <script src="shared/scroll_thumb.js?v=2.35.0"></script>
+    <script src="profile/chat_actions.js?v=2.23.0"></script>
+    <script src="profile/profile_contacts.js?v=2.23.0"></script>
+    <script src="profile/profile_messages.js?v=2.23.0"></script>
     <script src="timer/timer_goal.js?v=2.19.0-step1"></script>
     <script src="timer/timer_avg_details.js?v=2.3.0-detail-layout"></script>
     <script src="timer/timer_bluetooth.js?v=2.18.0"></script>
     <script src="challenge/challenge_timer_sync.js?v=1.101.0"></script>
     <script src="challenge/challenge_smart.js?v=1.101.0-challenge-sync"></script>
-    <script src="my_home/my_home.js?v=2.19.0-nav2"></script>
     <script src="timer/timer_score_favorites.js?v=2.1.0-mobile-profile"></script>
     <script src="formulas/formula_favorites.js?v=2.19.0-nav7"></script>
     </template>
+    <script async fetchpriority="low" src="shared/site_theme.js?v=2.21.0-fade1"></script>
 </body>
 </html>

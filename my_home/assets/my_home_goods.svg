@@ -1,0 +1,128 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="400" height="160" viewBox="0 0 400 160">
+  <defs>
+    <linearGradient id="canvas">
+      <stop stop-color="#ad794e"/><stop offset=".29" stop-color="#fce2ae"/>
+      <stop offset=".74" stop-color="#e2bb80"/><stop offset="1" stop-color="#ab7347"/>
+    </linearGradient>
+    <linearGradient id="cloth">
+      <stop stop-color="#275553"/><stop offset=".38" stop-color="#468c80"/>
+      <stop offset="1" stop-color="#1c504e"/>
+    </linearGradient>
+    <linearGradient id="paper" x2=".15" y2="1">
+      <stop stop-color="#fffdf0"/><stop offset="1" stop-color="#f5e3bc"/>
+    </linearGradient>
+    <g id="pellet">
+      <rect x="-6" y="-4" width="12" height="8" rx="2.5" fill="#876044" stroke="#543324" stroke-width="1.3"/>
+      <path d="M-4-2H2" stroke="#bf9167" stroke-width="1.8" stroke-linecap="round"/>
+      <ellipse cx="3.5" rx="2.4" ry="3.7" fill="#704b35"/>
+    </g>
+    <g id="bag">
+      <rect x="-28" y="-34" width="56" height="68" rx="5" fill="url(#paper)" stroke="#936c47" stroke-width="2"/>
+      <path d="M-28-19v-11q0-5 5-5h46q5 0 5 5v11zM-28 26h56v4q0 5-5 5h-46q-5 0-5-5z" fill="currentColor"/>
+      <rect x="-10" y="-29.5" width="20" height="5" rx="2.5" fill="#fff5db"/>
+      <path d="M-23 30h46" stroke="#fff" stroke-opacity=".45" stroke-width="2" stroke-dasharray="3 3"/>
+    </g>
+    <linearGradient id="root" x1="0" y1="0" x2=".7" y2=".8">
+      <stop stop-color="#ffd566"/><stop offset=".43" stop-color="#ff942d"/><stop offset="1" stop-color="#e85122"/>
+    </linearGradient>
+    <linearGradient id="grain" x2=".85" y2="1">
+      <stop stop-color="#ffe685"/><stop offset=".6" stop-color="#fdbb42"/><stop offset="1" stop-color="#d77c17"/>
+    </linearGradient>
+    <linearGradient id="pulp" x2=".2" y2="1">
+      <stop stop-color="#ff7671"/><stop offset="1" stop-color="#df3341"/>
+    </linearGradient>
+    <g id="wheat" fill="url(#grain)" stroke="#a1621d" stroke-linejoin="round" stroke-width="1.9">
+      <path d="M0 33V-24" fill="none" stroke="#b37a21" stroke-width="4"/>
+      <path d="M0-13Q-13-24 0-35Q13-24 0-13Z"/>
+      <path d="M0-3Q-16-5-18-22Q-2-20 0-3ZM0-3Q16-5 18-22Q2-20 0-3Z"/>
+      <path d="M0 11Q-16 9-18-8Q-2-6 0 11ZM0 11Q16 9 18-8Q2-6 0 11Z"/>
+      <path d="M0 24Q-15 23-18 6Q-3 8 0 24ZM0 24Q15 23 18 6Q3 8 0 24Z"/>
+    </g>
+    <g id="rice" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M-22 33Q-17 6-32-9Q-18-6-16 19Q-12 5 6-2Q-8 9-18 34Z" fill="#8cb94b" stroke="#537c3e" stroke-width="2"/>
+      <path d="M-21 34C-15-37 23-47 30-5M-5-15Q4-25 8-2M9-23Q19-25 20-8M21-22Q28-14 26 3"
+            fill="none" stroke="#9b7930" stroke-width="3.5"/>
+      <g fill="#ffe294" stroke="#bb8733" stroke-width="1.8">
+        <ellipse cx="-6" cy="-20" rx="7" ry="3.9" transform="rotate(-45 -6 -20)"/>
+        <ellipse cx="5" cy="-28" rx="7" ry="3.9" transform="rotate(-19 5 -28)"/>
+        <ellipse cx="19" cy="-28" rx="7" ry="4.1" transform="rotate(19 19 -28)"/>
+        <ellipse cx="29" cy="-18" rx="7" ry="3.9" transform="rotate(59 29 -18)"/>
+        <ellipse cx="7" cy="-13" rx="4.2" ry="7" transform="rotate(-20 7 -13)"/>
+        <ellipse cx="18" cy="-15" rx="4.1" ry="7" transform="rotate(-36 18 -15)"/>
+        <ellipse cx="21" cy="-2" rx="4.4" ry="7"/>
+        <ellipse cx="7" cy="1" rx="4.1" ry="7" transform="rotate(9 7 1)"/>
+        <ellipse cx="31" cy="-4" rx="4" ry="7" transform="rotate(12 31 -4)"/>
+        <ellipse cx="26" cy="10" rx="4.1" ry="7" transform="rotate(13 26 10)"/>
+      </g>
+    </g>
+  </defs>
+  <!-- Open canvas sack with compressed pellets. -->
+  <path d="M14 20Q7 39 6 59Q5 70 13 71Q36 76 59 71Q68 70 66 60L58 20Z" fill="url(#canvas)" stroke="#67452e" stroke-width="2.5"/>
+  <path d="M11 33Q35 38 61 33L65 60Q35 66 7 60Z" fill="url(#cloth)"/>
+  <path d="M17 27L12 58M53 27L59 59" stroke="#734228" stroke-width="3" opacity=".28"/>
+  <g transform="translate(36 48)" fill="#fff3d4">
+    <path d="M0 10V2C-10 3-12-4-12-8Q-3-9 0-2Q5-10 13-10Q12 1 3 2V10Z"/>
+  </g>
+  <ellipse cx="36" cy="18" rx="25" ry="11" fill="#61412e" stroke="#67452e" stroke-width="2.5"/>
+  <use xlink:href="#pellet" transform="translate(19 16) rotate(-30)"/>
+  <use xlink:href="#pellet" transform="translate(29 10) rotate(28)"/>
+  <use xlink:href="#pellet" transform="translate(40 9) rotate(-16)"/>
+  <use xlink:href="#pellet" transform="translate(51 13) rotate(44)"/>
+  <use xlink:href="#pellet" transform="translate(29 19) rotate(62)"/>
+  <use xlink:href="#pellet" transform="translate(40 18) rotate(-32)"/>
+  <use xlink:href="#pellet" transform="translate(51 22) rotate(6)"/>
+  <path d="M11 18Q35 34 61 18V24Q37 41 11 24Z" fill="#f7d79e" stroke="#896040" stroke-width="2" stroke-linejoin="round"/>
+  <use xlink:href="#pellet" transform="translate(64 60) rotate(-45)"/>
+  <use xlink:href="#pellet" transform="translate(55 66) rotate(18)"/>
+  <use xlink:href="#pellet" transform="translate(69 70) rotate(-10)"/>
+  <!-- Seed envelopes. The harvested goods retain their unwrapped icons. -->
+  <g transform="translate(120 40) rotate(-7)">
+    <use xlink:href="#bag" color="#d76c29"/>
+    <path d="M4-1Q2-8 6-15M6-2L16-11M6 0L19-2" fill="none" stroke="#498847" stroke-width="6.5" stroke-linecap="round"/>
+    <path d="M-18 19Q-7-15 6-3Q21 8-15 21Q-20 23-18 19" fill="#ff8629" stroke="#c1571b" stroke-width="2"/>
+    <path d="M-7 2L-2 6M-12 11l4 3M3 12l-3-3" stroke="#cb531c" stroke-width="2.5" stroke-linecap="round"/>
+  </g>
+  <g transform="translate(200 40) rotate(-7)">
+    <use xlink:href="#bag" color="#b37b2a"/>
+    <g transform="translate(-2 3) rotate(26)" fill="#eba937" stroke="#ad691b" stroke-width="1.5" stroke-linejoin="round">
+      <path d="M0 21V-13" stroke-width="3"/>
+      <path d="M0-8Q-9-13 0-20Q9-13 0-8M0 0Q-11-2-12-13Q0-11 0 0M0 0Q11-2 12-13Q0-11 0 0M0 10Q-11 8-12-3Q0-1 0 10M0 10Q11 8 12-3Q0-1 0 10"/>
+      <path d="M0 16Q-10 16-15 6Q-4 6 0 16M0 16Q10 16 15 6Q4 6 0 16" fill="#729846" stroke="#568043"/>
+    </g>
+  </g>
+  <g transform="translate(280 40) rotate(-7)">
+    <use xlink:href="#bag" color="#467a9a"/>
+    <use xlink:href="#rice" transform="translate(-1 3) scale(.59)"/>
+  </g>
+  <g transform="translate(360 40) rotate(-7)">
+    <use xlink:href="#bag" color="#36835c"/>
+    <g transform="translate(-1 3) rotate(-18)">
+      <path d="M-22-8H22C22 26-22 26-22-8" fill="#278457"/>
+      <path d="M-19-8H19C19 21-19 21-19-8" fill="#d1e997"/>
+      <path d="M-16-8H16C16 17-16 17-16-8" fill="#ef5551"/>
+      <path d="M-9-3l1 2M9-3L8-1M0 3v2" stroke="#473232" stroke-width="3.5" stroke-linecap="round"/>
+    </g>
+  </g>
+  <!-- The matching harvest in the lower row, without the seed envelope. -->
+  <g transform="translate(120 120)" stroke-linejoin="round" stroke-linecap="round">
+    <path d="M6-7Q-7-30 4-34Q12-36 12-22Q24-41 29-32Q33-25 22-17Q36-21 35-12Q34-4 13-4L11 1Z"
+          fill="#80bf4e" stroke="#387746" stroke-width="2.3"/>
+    <path d="M10-6L23-26M11-7L26-11" fill="none" stroke="#559039" stroke-width="3"/>
+    <path d="M-32 26Q-18-16 0-17Q10-17 16-7Q23 11-25 33Q-36 39-32 26Z" fill="url(#root)" stroke="#ae4f21" stroke-width="2.4"/>
+    <path d="M-21 13Q-9-9-1-10" fill="none" stroke="#ffe67c" stroke-width="4"/>
+    <path d="M-10-12L-4-6M-20 0L-13 6M-27 15L-21 20M10 8L3 2M-4 21L-9 15"
+          fill="none" stroke="#c75722" stroke-width="3"/>
+  </g>
+  <g transform="translate(200 120) rotate(28)">
+    <path d="M0 30Q-22 25-28 1Q-7 11 0 30M0 30Q22 25 28 1Q7 11 0 30" fill="#92b94b" stroke="#688630" stroke-width="2"/>
+    <use xlink:href="#wheat"/>
+  </g>
+  <use xlink:href="#rice" transform="translate(280 120)"/>
+  <g transform="translate(360 120) rotate(-19)" stroke-linejoin="round">
+    <path d="M-35-18H35V-7C35 37-35 37-35-7Z" fill="#338d56" stroke="#216d49" stroke-width="2.4"/>
+    <path d="M-31-17H31Q28 18 0 19Q-28 18-31-17Z" fill="#d8ef9d"/>
+    <path d="M-27-17H27C24 24-24 24-27-17Z" fill="url(#pulp)"/>
+    <path d="M-21 17L-20 22M-9 23V26M5 24V27M18 20L17 24" fill="none" stroke="#226345" stroke-width="3.5"/>
+    <path d="M-17-9l2 3M-7-10l1 3M5-10l-1 3M16-9l-2 3M-7 2l2 3M6 2L5 5" stroke="#482d35" stroke-width="4" stroke-linecap="round"/>
+  </g>
+</svg>

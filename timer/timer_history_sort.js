@@ -4,11 +4,46 @@
     const storageKey = 'nbTimerKeepHistorySort';
     const fields = { single: 'effectiveMs', stat1: 'stat1Ms', stat2: 'stat2Ms' };
 
+    // Sort only indices. Short sessions finish during the click, while very
+    // large sessions yield between sorted runs and bounded merge steps.
+    function* buildOrder(records, field) {
+        const n = records.length, batch = 4096;
+        const values = new Float64Array(n);
+        let ids = new Uint32Array(n);
+        const compare = (a, b) => values[a] - values[b] || a - b;
+        for (let lo = 0; lo < n; lo += batch) {
+            const end = Math.min(n, lo + batch);
+            for (let i = lo; i < end; i++) {
+                const value = records[i][field];
+                values[i] = Number.isFinite(value) ? value : Infinity;
+                ids[i] = i;
+            }
+            ids.subarray(lo, end).sort(compare);
+            if (end === n && lo === 0) return ids;
+            yield;
+        }
+        let scratch = new Uint32Array(n);
+        for (let width = batch; width < n; width *= 2) {
+            for (let lo = 0; lo < n; lo += width * 2) {
+                const mid = Math.min(lo + width, n), end = Math.min(mid + width, n);
+                let a = lo, b = mid;
+                for (let j = lo; j < end; j++) {
+                    // Take the left run first on equal times, including DNF.
+                    scratch[j] = b >= end || (a < mid && values[ids[a]] <= values[ids[b]]) ? ids[a++] : ids[b++];
+                    if ((j + 1) % batch === 0) yield;
+                }
+            }
+            [ids, scratch] = [scratch, ids];
+        }
+        return ids;
+    }
+
     window.createTimerHistorySort = onChange => {
         const dialog = document.getElementById('timer-sort-dialog');
         const keep = dialog.querySelector('input');
         let mode = 'default';
-        let group;
+        let group, source, version, pending;
+        const orders = new Map();
         try { keep.checked = localStorage.getItem(storageKey) === 'true'; } catch {}
 
         keep.addEventListener('change', () => {
@@ -43,13 +78,30 @@
                 }
                 dialog.showModal();
             },
-            order(records) {
-                const field = fields[mode];
-                const values = Float64Array.from(records, record => {
-                    const value = record[field];
-                    return Number.isFinite(value) ? value : Infinity;
-                });
-                return records.map((_, index) => index).sort((a, b) => values[a] - values[b] || a - b);
+            order(records, revision, ready) {
+                clearTimeout(pending);
+                if (records !== source || revision !== version) {
+                    orders.clear();
+                    source = records;
+                    version = revision;
+                }
+                if (mode === 'default') return ready(null);
+                if (orders.has(mode)) return ready(orders.get(mode));
+
+                const task = buildOrder(records, fields[mode]);
+                function run() {
+                    const deadline = performance.now() + 8;
+                    do {
+                        const step = task.next();
+                        if (step.done) {
+                            orders.set(mode, step.value);
+                            ready(step.value);
+                            return;
+                        }
+                    } while (performance.now() < deadline);
+                    pending = setTimeout(run, 0);
+                }
+                run();
             }
         };
     };

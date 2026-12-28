@@ -86,8 +86,8 @@ body.my-home-open > .global-nav-header { visibility: hidden; }
 .my-home-top {
     position: absolute;
     top: var(--my-home-top-gap);
-    left: max(var(--my-home-edge), var(--my-home-safe-left));
-    right: max(var(--my-home-edge), var(--my-home-safe-right));
+    inset-inline: max(var(--my-home-edge), var(--my-home-safe-left), var(--my-home-safe-right));
+    container-type: inline-size;
     display: flex;
     align-items: center;
     justify-content: space-between;
@@ -297,7 +297,7 @@ body.my-home-open > .global-nav-header { visibility: hidden; }
     transition: opacity 420ms ease-out, visibility 0s linear 420ms;
 }
 #my-home-page:not([data-scene-ready]) .my-home-top { z-index: 9; }
-#my-home-page:not([data-scene-ready]) :is(.my-home-top-actions, .my-home-compass, .my-home-left-actions > :not(.my-home-back)) {
+#my-home-page:not([data-scene-ready]) :is(.my-home-top-actions, .my-home-heading, .my-home-left-actions > :not(.my-home-back)) {
     visibility: hidden;
 }
 #my-home-page[data-render-paused] .my-home-left-actions > [data-my-home-action="settings"] { visibility: visible; }
@@ -362,7 +362,7 @@ body.my-home-open > .global-nav-header { visibility: hidden; }
     margin-top: 20px;
     height: calc(100% - 46px);
 }
-.my-home-settings-layout [data-my-home-settings-panel] { overflow-y: auto; overscroll-behavior: contain; }
+.my-home-settings-layout [data-my-home-settings-panel] { position: relative; overflow-y: auto; overscroll-behavior: contain; }
 .my-home-settings-layout nav { display: flex; flex-direction: column; gap: 5px; border-inline-end: 1px solid var(--my-home-divider); padding-inline-end: 7px; }
 #my-home-page .my-home-settings-layout nav button {
     padding: 7px 5px;
@@ -377,9 +377,9 @@ body.my-home-open > .global-nav-header { visibility: hidden; }
 .my-home-help .my-home-settings-layout dl { margin: 0; }
 .my-home-settings-layout :is(dt, dd), .my-home-settings-row { font-size: 14px; }
 .my-home-help .my-home-settings-layout dt { font-weight: 650; }
-.my-home-settings-layout [data-my-home-settings-panel]:has(.inline-picker-trigger[aria-expanded="true"]) {
-    padding-bottom: 128px;
-    scroll-padding-bottom: 4px;
+.my-home-help .my-home-settings-layout .my-home-settings-notes {
+    padding-top: 8px;
+    border-top: 1px solid var(--my-home-divider);
 }
 .my-home-settings-row {
     display: flex;
@@ -443,7 +443,7 @@ body.my-home-open > .global-nav-header { visibility: hidden; }
 .my-home-time-picker .inline-picker-menu {
     inset: calc(100% + 6px) 0 auto;
     min-width: 88px;
-    max-height: 122px;
+    overscroll-behavior: contain;
 }
 #my-home-page .my-home-time-picker .inline-picker-menu button {
     padding: 5px 9px;
@@ -543,7 +543,25 @@ body.my-home-open > .global-nav-header { visibility: hidden; }
 .my-home-help .my-home-money-rules > div + div, .my-home-money-rules dd { margin: 0; }
 .my-home-money-rules dd { font-variant-numeric: tabular-nums; }
 
-@media (max-width: 1060px) { .my-home-heading { display: none; } }
+/* In portrait the whole valley is rotated. Size the dial from the space
+   left between the actions, independently of the unrotated viewport. */
+@media (max-width: 1060px) {
+    .my-home-heading { gap:5px; white-space:nowrap; }
+    .my-home-heading-line { width:clamp(16px, 50cqi - 246px, 74px); }
+    .my-home-left-actions, .my-home-top-actions { flex-shrink: 0; }
+}
+@container (max-width: 534px) {
+    .my-home-heading > span { display:none; }
+}
+@container (max-width: 480px) {
+    .my-home-heading { top:calc(100% + 6px); }
+    .my-home-heading > span { display:block; }
+    .my-home-heading-line { width:16cqi; }
+}
+@container (max-width: 370px) {
+    .my-home-left-actions, .my-home-top-actions { --my-home-top-button-height: 36px; }
+    #my-home-page .my-home-top :is(.my-home-back, .my-home-funds-button) { padding-inline: 6px; }
+}
 @media (max-width: 600px) {
     #my-home-page { --my-home-top-gap: max(13px, var(--my-home-safe-top)); }
     .my-home-back, .my-home-top-actions button { padding: 0 11px; }
@@ -670,6 +688,21 @@ body.my-home-open > .global-nav-header { visibility: hidden; }
 .harvest-grid small { display:block; font-size:12px; }
 .harvest-grid b { position:absolute; right:7px; bottom:3px; font-size:13px; }
 #my-home-page .harvest-grid button[aria-pressed=true] { outline:2px solid var(--primary-color); }
+/* One image for the feed sack and the three seed packets, only used in the farm dialogs. */
+#my-home-page [data-home-item] {
+    display: inline-block;
+    width: 1.25em;
+    height: 1.25em;
+    vertical-align: middle;
+    background: url("assets/my_home_goods.svg?v=2.32.0") 0 0 / 500% 200% no-repeat;
+    pointer-events: none;
+}
+#my-home-page [data-home-item="carrot"] { background-position-x: 25%; }
+#my-home-page [data-home-item="wheat"] { background-position-x: 50%; }
+#my-home-page [data-home-item="rice"] { background-position-x: 75%; }
+#my-home-page [data-home-harvest] { background-position-y: 100%; }
+#my-home-page [data-home-item="melon"] { background-position-x: 100%; }
+#my-home-page .harvest-sale [data-home-item] { width: 1.1em; height: 1.1em; }
 .harvest-sale { justify-content:space-between; }
 .harvest-sale > span { font-size:56px; }
 .harvest-footer { justify-content:flex-end; }
@@ -729,9 +762,11 @@ body.my-home-open > .global-nav-header { visibility: hidden; }
 #my-home-page .my-home-harvest { width:min(450px,calc(100% - 40px)); }
 #my-home-page .my-home-harvest.is-bag { min-height:min(258px,72vmin); }
 #my-home-page .harvest-grid button {display:grid;align-content:center;justify-items:center;flex:0 1 90px;height:86px;padding:0;gap:3px}
-#my-home-page .is-bag .harvest-grid {justify-content:flex-start;flex-wrap:wrap;gap:8px}
-#my-home-page .is-bag .harvest-grid button {flex:0 0 56px;height:56px;font-size:24px;padding-bottom:6px}
-.is-bag .harvest-grid small { position:absolute;clip-path:inset(50%); }
+#my-home-page .is-bag .harvest-grid {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+#my-home-page .is-bag .harvest-grid button {min-width:0;height:75px;font-size:24px;padding-bottom:10px}
+@media (max-height: 500px), (pointer:coarse) and (max-width:500px) {
+    #my-home-page .is-bag .harvest-grid button {height:62px;font-size:21px;gap:1px}
+}
 .harvest-grid b {line-height:12px;bottom:2px}
 .harvest-footer {flex-wrap:wrap}
 #my-home-page .harvest-detail,#my-home-page .animal-name { width:min(344px,calc(100% - 40px)) }
@@ -801,7 +836,10 @@ body.my-home-open > .global-nav-header { visibility: hidden; }
 #my-home-page .my-home-help, #my-home-page .my-home-help *:not(button) { scroll-behavior:auto; touch-action:pan-x pan-y!important }
 #my-home-page .my-home-quantity button {touch-action:none!important;user-select:none}
 @media (pointer:coarse) and (max-height:599px),(pointer:coarse) and (max-width:599px){
-    #my-home-page dialog.my-home-settings[open] {height:min(360px,82vmin);max-height:82vmin}
+    #my-home-page dialog.my-home-settings[open] {
+        height: clamp(272px, 82vmin, 360px);
+        max-height: calc(100vmin - 24px - var(--my-home-safe-top) - var(--my-home-safe-bottom));
+    }
     #my-home-page dialog.my-home-funds[open]{max-height:80vmin;overflow-y:auto}
     #my-home-page dialog:is(.my-home-shop,.my-home-farm)[open] {max-height:calc(100vmin - 28px);padding:10px 16px}
     #my-home-page .my-home-help .my-home-management-row {padding:3px 0;min-height:0}
@@ -810,6 +848,11 @@ body.my-home-open > .global-nav-header { visibility: hidden; }
     #my-home-page .my-home-farm-status {margin-block:6px}
     #my-home-page .my-home-shop .my-home-management-list {row-gap:2px}
     #my-home-page .my-home-shop > .shop-next {margin-top:4px}
+}
+
+@media (max-height:319px),(max-width:299px) {
+    #my-home-page .my-home-settings { --dialog-heading-inset: 12px; }
+    #my-home-page .my-home-time-picker .inline-picker-menu button { padding-block: 3px; }
 }
 
 #my-home-page dialog.my-home-farm[open] {overflow:hidden}
@@ -860,7 +903,7 @@ body.my-home-open > .global-nav-header { visibility: hidden; }
 #my-home-page .harvest-footer {align-self:end;gap:8px}
 #my-home-page .my-home-harvest .harvest-footer .my-home-quantity button {width:29px;min-height:0;height:29px;padding:0;background:none;color:inherit;border:0;font-size:17px}
 #my-home-page .my-home-harvest > output:empty {display:none}
-#my-home-page .is-field .harvest-grid {display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+#my-home-page .is-field .harvest-grid {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
 #my-home-page .is-field .harvest-grid button {height:84px;padding-bottom:8px}
 #my-home-page .my-home-shop .harvest-footer button:disabled {opacity:.5}
 

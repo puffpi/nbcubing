@@ -99,6 +99,8 @@ html body > #profile-chat-page.page-container.active {
     font-size: 14px;
 }
 .profile-chat-bubble.is-thinking { display: flex; align-items: center; gap: 8px; }
+/* The contact search and both composers share a primary action, sized to their own field height. */
+:is(#profile-chat-form, #forum-comment-form, #profile-contact-dialog) { --composer-submit-width: 58px; }
 :is(#profile-chat-form,#forum-comment-form) {
     position: fixed;
     z-index: 1001;
@@ -125,7 +127,7 @@ html body > #profile-chat-page.page-container.active {
 }
 :is(#profile-chat-form,#forum-comment-form) .forum-composer-fields {
     --forum-composer-field-height: var(--chat-control);
-    grid-template-columns: minmax(0, 1fr) var(--chat-control) 58px;
+    grid-template-columns: minmax(0, 1fr) var(--chat-control) var(--composer-submit-width);
     min-width: 0;
     align-items: end;
     gap: 6px;
@@ -136,14 +138,17 @@ html body > #profile-chat-page.page-container.active {
     min-height: 0;
     margin: 0;
 }
-:is(#profile-chat-form,#forum-comment-form) button[type="submit"] {
-    display: grid;
-    place-items: center;
+:is(#profile-chat-form, #forum-comment-form, #profile-contact-dialog form) button[type="submit"] {
+    display: flex;
+    align-items: center;
+    justify-content: center;
     padding: 0;
+    transform: none;
+    transition: none;
     font-size: 15px;
     line-height: 1.2;
 }
-:is(#profile-chat-form,#forum-comment-form) button[type="submit"] > span { display:block;line-height:1; }
+:is(#profile-chat-form,#forum-comment-form) button[type="submit"] > span { display:block;line-height:1;transform:none; }
 :is(#profile-chat-form,#forum-comment-form) .settings-text-input {
     --chat-input-line: 20px;
     --chat-input-padding: calc((var(--chat-control) - var(--chat-input-line) - 2px) / 2);
@@ -251,9 +256,16 @@ html body > #profile-chat-page.page-container.active {
 :is(#profile-chat-form,#forum-comment-form) .profile-chat-emoji-toggle svg { width: 24px; height: 24px; stroke-width: 1.7; }
 
 
-.profile-message-contact > span { min-width: 0; }
-.profile-message-contact small { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-:is(#profile-chat-form,#forum-comment-form) button[type="submit"]:is(:hover, :active),
+.profile-message-contact > span:last-child {
+    display: grid;
+    flex: 1;
+    min-width: 0;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: baseline;
+    column-gap: 8px;
+}
+.profile-message-contact :is(strong, small) { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.profile-message-contact small:last-child { grid-column: 1 / -1; }
 .profile-chat-bubble .profile-chat-profile-link:is(:hover, :active) { transform: none; }
 
 #profile-peer-list { display: grid; gap: 12px; margin-top: 12px; }
@@ -279,12 +291,24 @@ html body > #profile-chat-page.page-container.active {
     padding-inline: 3px;
     box-sizing: border-box;
     border-radius: 999px;
-    background: #475569;
+    background: var(--primary-color);
     color: #fff;
     font-size: 10px;
     line-height: 1;
 }
 .profile-unread[hidden] { display: none; }
+[data-chat-unread] { pointer-events: none; }
+#mobile-profile-tabs [data-profile-tab="messages"] { position: relative; }
+#mobile-profile-tabs .profile-unread {
+    top: 3px;
+    left: 100%;
+    transform: translateX(-40%);
+    min-width: 15px;
+    height: 15px;
+}
+@media (max-width: 420px) {
+    #mobile-profile-tabs .profile-unread { height: 14px; min-width: 14px; transform: translateX(-50%); }
+}
 html body > #profile-chat-person-page.page-container.active { padding-inline: 20px !important; }
 @media (max-width: 600px) {
     html body > #profile-chat-person-page.page-container.active { padding-inline: 16px !important; }
@@ -318,10 +342,10 @@ html body > #profile-chat-person-page.page-container.active { padding-inline: 20
 #profile-contact-dialog header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; }
 #profile-contact-dialog h2 { margin: 0; font-size: 18px; }
 #profile-contact-dialog header button { font-size: 26px; line-height: 1; background: none; border: 0; color: var(--text-main); cursor: pointer; }
-#profile-contact-dialog form { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; }
+#profile-contact-dialog form { display: grid; grid-template-columns: minmax(0, 1fr) var(--composer-submit-width); gap: 8px; }
 #profile-contact-dialog form > * { height: 40px; min-width: 0; box-sizing: border-box; }
 #profile-contact-dialog input { padding: 0 12px; border: 1px solid var(--border-color); font: inherit; }
-#profile-contact-dialog .btn { padding: 0 12px; font-size: 14px; }
+#profile-contact-dialog .profile-contact-result .btn { padding: 0 12px; font-size: 14px; }
 .profile-contact-result .btn { min-height: 32px; flex: none; }
 
 .profile-chat-thread-status { margin: 12px 0; text-align: center; color: var(--text-main); }
@@ -340,7 +364,8 @@ html body > #profile-chat-person-page.page-container.active { padding-inline: 20
 #profile-contact-dialog :is([hidden],p:empty,.profile-contact-results:empty) { display:none !important; }
 #profile-contact-dialog header button { padding:0; box-shadow:none; cursor:pointer; }
 #profile-contact-dialog form > :is(input,button) { margin:0 !important; height:40px !important; min-height:40px !important; max-height:40px; box-sizing:border-box; align-self:center; }
-#profile-contact-dialog form button, #profile-contact-dialog button.confirm { background:#334155 !important; border-color:#334155 !important; color:white !important; }
+/* Keep the outline space when 添加 becomes the solid 确认 button. */
+#profile-contact-dialog button.confirm { border:2px solid transparent; }
 #profile-contact-dialog button { transform:none !important; transition:background-color .15s; }
 #profile-contact-dialog .profile-contact-results { min-height:0; overflow:auto; overscroll-behavior:contain; scrollbar-width:none; }
 .profile-contact-results::-webkit-scrollbar { display:none; }
@@ -458,15 +483,12 @@ html body > #profile-chat-page.page-container.active { animation: none !importan
 :root.dark-site-header #mobile-section-header { --text-main:#edf0f4;--section-label-idle:#c6cfd9;color:var(--text-main); }
 :root.dark-site-header #mobile-section-header .mobile-section-tabs button { text-shadow:0 1px 1px rgb(0 0 0 / 12%); }
 
-:is(#profile-chat-form,#forum-comment-form) button[type=submit] > span {transform:none;line-height:1;display:block}
-:is(#profile-chat-form,#forum-comment-form) button[type=submit] {display:flex;align-items:center;justify-content:center;padding:0!important}
-:is(#profile-chat-form,#forum-comment-form) button[type=submit]:hover {transform:none!important}
 body #forum-topic-page #forum-comment-form {
     --forum-composer-padding:5px; bottom:max(var(--chat-pane-height),var(--forum-composer-lift,0px));
     transform:translateX(-50%); padding:5px; border-radius:14px; background:var(--scramble-glass-fill);
     width:calc(100% - 24px); z-index:1001;
 }
-#forum-topic-page #forum-comment-form .forum-composer-fields {display:grid;gap:6px;grid-template-columns:minmax(0,1fr) var(--chat-control) 58px}
+#forum-topic-page #forum-comment-form .forum-composer-fields {display:grid;gap:6px;grid-template-columns:minmax(0,1fr) var(--chat-control) var(--composer-submit-width)}
 #forum-comment-form #forum-comment-body {min-height:var(--chat-control);max-height:calc(var(--chat-control) + 60px);padding:10px;line-height:20px}
 #forum-topic-page.is-emoji-open {padding-bottom:calc(33.333dvh + 160px)!important}
 .profile-chat-emoji {overflow:hidden;display:block;padding:0}

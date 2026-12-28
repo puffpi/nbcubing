@@ -27,7 +27,11 @@ const ProfileContacts = (() => {
     function avatar(person) {
         const icon = node('img', 'profile-avatar-image');
         icon.alt = '';
-        icon.src = person.robot ? 'image/xiaofang-avatar-white.webp' : 'image/chat_default_avatar.svg';
+        if (person.robot) {
+            icon.loading = 'lazy';
+            icon.decoding = 'async';
+        }
+        icon.src = person.robot ? 'image/xiaofang-avatar.png' : 'image/chat_default_avatar.svg';
         return icon;
     }
 
@@ -205,7 +209,9 @@ const ProfileContacts = (() => {
             button.type = 'button';
             button.dataset.peer = contact.peer;
             const details = node('span');
-            details.append(node('strong', '', contact.nickname), node('small', '', contact.preview?.replace(/\s+/g, ' ') || '暂无消息'));
+            const preview = node('small');
+            details.append(node('strong', '', contact.nickname), preview);
+            ChatActions.updatePreview(preview, contact.preview || '暂无消息', contact.last_at);
             const portrait = node('span','contact-portrait');
             portrait.append(avatar(contact));
             const count = Number(contact.unread);
@@ -224,10 +230,13 @@ const ProfileContacts = (() => {
             });
         }));
         if (focused) Array.from(list.children).find(button => button.dataset.peer === focused)?.focus({preventScroll:true});
-        const unread = contacts.reduce((sum, contact) => sum + Number(contact.unread), 0);
+        const unread = contacts.reduce((sum, contact) => sum + Number(contact.unread || 0), 0);
         for (const badge of document.querySelectorAll('[data-chat-unread]')) {
             badge.hidden = unread === 0;
-            badge.textContent = unread > 99 ? '99+' : String(unread);
+            badge.textContent = unread ? (unread > 99 ? '99+' : String(unread)) : '';
+            badge.setAttribute('aria-hidden', 'true');
+            if (unread) badge.parentElement.setAttribute('aria-description', unread + ' 条未读消息');
+            else badge.parentElement.removeAttribute('aria-description');
         }
     }
 
@@ -311,7 +320,7 @@ const ProfileContacts = (() => {
         if (!owner || document.hidden) return;
         const request = ++refreshRequest;
         try {
-            const contacts = await rpc('chat_inbox');
+            const contacts = await rpc('chat_inbox_with_time');
             if (request === refreshRequest && accountProfile?.user_id === owner) renderList(contacts || []);
         } catch (error) { console.warn('私信同步失败', error.code || ''); }
     }
@@ -429,7 +438,7 @@ const ProfileContacts = (() => {
                 }
                 button.onclick = async () => {
                     if (button.textContent === '添加') {
-                        button.classList.add('confirm');
+                        button.classList.replace('btn-outline', 'confirm');
                         button.textContent = '确认';
                         return;
                     }

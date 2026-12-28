@@ -57,14 +57,13 @@
         };
         const root = group(scene);
         const point = new THREE.Vector3(), direction = new THREE.Vector3(), normalMatrix = new THREE.Matrix3();
-        function mergeJoint(parent, id) {
-            const boxes = parent.children.filter(child => child.geometry === geometry);
+        function mergeJoint(parent, id, boxes = parent.children.filter(child => child.geometry === geometry)) {
             if (!boxes.length) return;
             if (!packed.has(id)) {
                 const positions = [], normals = [], tints = [], indices = [];
-                const shape=geometry;
-                const { position, normal } = shape.attributes;
                 for (const part of boxes) {
+                    const shape = part.geometry;
+                    const { position, normal } = shape.attributes;
                     part.updateMatrix();
                     normalMatrix.getNormalMatrix(part.matrix);
                     const offset = positions.length / 3;
@@ -200,7 +199,7 @@
         }
 
         const flock = site.pens.flatMap(({ kind, animals }, speciesIndex) =>
-            animals.map(([x, z], index) => ({
+            animals.slice(0, window.MyHomeFeed.visibleAnimalLimit).map(([x, z], index) => ({
                 kind, index, x, z, phase: speciesIndex * .26 + index * .37,
                 ...(kind === 'chicken' ? chicken() : kind === 'horse' ? horse() : quadruped(kind))
             })));
@@ -222,61 +221,211 @@
             for (const leg of legs) mergeJoint(leg, kind + '-leg');
         }
 
-        const stable = group(root,-28,2,-9);
-        const timber='#74492e';
-        for (const x of [-4.9,-1.65,1.65,4.9]) {
-            for (const z of [-1.4,1.25]) box(stable,timber,x,1.27,z,.19,2.54,.19);
-            box(stable,timber,x,2.44,0,.18,.16,3.1);
+        // The original joints remain pickable for naming. Draw equal meshes together
+        // across each herd instead of issuing a separate draw call per eye and leg.
+        const batches = new Map();
+        for (const animal of flock) {
+            animal.body.traverse(part => {
+                if (!part.isMesh) return;
+                part.visible = false;
+                const source = part.geometry;
+                if (!batches.has(source)) batches.set(source,{ members: [], bounds: new THREE.Box3() });
+                const batch = batches.get(source);
+                batch.members.push({animal,part});
+                batch.bounds.expandByPoint(point.set(animal.x,3,animal.z));
+            });
         }
-        for(let i=0;i<9;i++) box(stable,i%2?'#b47b50':'#a97048',0,.15+i*.246,-1.42,10,.231,.17);
-        for(const side of [-1,1]) {
-            box(stable,timber,0,2.41,side*1.28,10.35,.23,.17);
-            for(let i=0;i<7;i++) box(stable,i%2?'#566673':'#485c68',0,3.19-i*.11,side*(.15+i*.29),10.65,.11,.36).rotation.x=side*.36;
+        for (const [source,batch] of batches) {
+            // Share vertex and index buffers. In r128 bounds for instanced geometry
+            // must cover every transform, independently of the picking geometry.
+            const shape = new THREE.BufferGeometry();
+            shape.setIndex(source.index);
+            for (const [name,attribute] of Object.entries(source.attributes)) shape.setAttribute(name,attribute);
+            shape.boundingSphere = batch.bounds.getBoundingSphere(new THREE.Sphere());
+            shape.boundingSphere.radius += 3;
+            const mesh = new THREE.InstancedMesh(shape,batch.members[0].part.material,batch.members.length);
+            mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+            mesh.frustumCulled = true;
+            mesh.receiveShadow = true;
+            mesh.count = 0;
+            root.add(mesh);
+            batch.mesh = mesh;
         }
-        box(stable,'#34424b',0,3.28,0,10.75,.15,.23);
-        for(const [x,y,z] of [[-4,.26,.36],[-4,.26,-.52],[-4,.78,-.12]]) {
-            box(stable,'#e1b556',x,y,z,1.22,.5,.83);
-            for(const dx of [-.34,.34]) box(stable,'#986a33',x+dx,y,z,.065,.52,.85);
+
+        function updateInstances() {
+            for (const animal of flock) if (animal.body.visible) animal.body.updateMatrixWorld();
+            for (const {mesh,members} of batches.values()) {
+                mesh.count = 0;
+                for (const {animal,part} of members) {
+                    if (animal.body.visible) mesh.setMatrixAt(mesh.count++, part.matrixWorld);
+                }
+                mesh.visible = mesh.count > 0;
+                if (mesh.visible) mesh.instanceMatrix.needsUpdate = true;
+            }
         }
-        box(stable,'#544134',4,.29,0,1.72,.58,.86);
-        box(stable,'#63b2bf',4,.585,0,1.5,.022,.68);
-        for(const x of [3.35,4.65]) box(stable,'#343f46',x,.3,0,.08,.6,.88);
+
+        // Four open bays with continuous pitched roof, braces and standing seams.
+        const stable = group(root,site.stable.x,2,site.stable.z);
+        const timber = '#795238', trim = '#bd895a', iron = '#414942';
+        const pitch = Math.atan(.44);
+        for (const x of site.stable.posts) {
+            for (const z of [-1.38,1.24]) {
+                box(stable,timber,x,1.36,z,.21,2.72,.21);
+                box(stable,'#83827a',x,.16,z,.36,.32,.36);
+                for (const y of [.36,2.42]) box(stable,iron,x,y,z,.24,.08,.24);
+                for (const side of [-1,1]) {
+                    if (Math.abs(x+side) > 6) continue;
+                    box(stable,trim,x+side*.35,2.21,z,.13,.95,.14).rotation.z=-side*.78;
+                }
+            }
+            box(stable,timber,x,2.64,0,.17,.18,3.93);
+            box(stable,trim,x,3,0,.15,.64,.14);
+            for (const side of [-1,1]) {
+                box(stable,timber,x,3.015,side*.97,.18,.15,2.17).rotation.x=side*pitch;
+            }
+        }
+        for (let i=0;i<10;i++) {
+            box(stable,i%2 ? '#b77d52' : '#ae7046',0,.13+i*.247,-1.38,12,.239,.14);
+        }
+        for (const side of [-1,1]) {
+            box(stable,timber,0,2.58,side*1.31,12.32,.22,.18);
+            box(stable,'#465d62',0,3.18,side*.99,12.94,.135,2.17).rotation.x=side*pitch;
+            box(stable,trim,0,2.665,side*1.96,12.98,.2,.12);
+            for (let i=-10; i<=10; i++) {
+                box(stable,'#688082',i*.64,3.26,side*1.01,.047,.056,2.17).rotation.x=side*pitch;
+            }
+            for (const x of [-6.45,6.45]) {
+                box(stable,trim,x,3.135,side*.995,.12,.23,2.23).rotation.x=side*pitch;
+            }
+            for (let i=0; i<5; i++) {
+                box(stable,i%2 ? trim : '#996845',side*6,.13+i*.237,-.08,.11,.222,2.64);
+            }
+            const x=4.5*side;
+            box(stable,iron,x,2.41,1.32,.06,.3,.06);
+            for (const y of [2.28,1.92]) box(stable,iron,x,y,1.32,.31,.059,.31);
+            box(stable,'#ffcc78',x,2.1,1.32,.225,.32,.225);
+        }
+        box(stable,'#35494c',0,3.635,0,13.06,.16,.25);
+        for (const [y,z] of [[.26,.46],[.26,-.48],[.78,-.12]]) {
+            box(stable,'#e1b556',-4.5,y,z,1.27,.5,.86);
+            for(const dx of [-.34,.34]) box(stable,'#986a33',-4.5+dx,y,z,.065,.52,.88);
+        }
+        box(stable,'#544134',4.5,.29,0,1.72,.58,.86);
+        for (const x of [3.85,5.15]) box(stable,iron,x,.295,0,.08,.59,.88);
+        for (const side of [-1,1]) {
+            box(stable,'#885c3b',4.5,.62,side*.385,1.72,.09,.09);
+            box(stable,'#785039',4.5+side*.805,.62,0,.11,.09,.68);
+        }
         mergeJoint(stable,'stable');
+        stable.children[0].castShadow = true;
         const { x, y, z } = site.feeder;
         const feeder = group(root, x, y, z);
-        box(feeder, '#516e70', 0, .27, 0, 2.09, .54, 1.61);
-        box(feeder, '#b88453', 0, 1.02, 0, 1.74, 1.17, 1.29);
-        box(feeder, '#e0b278', 0, 1.71, 0, 1.93, .25, 1.48);
-        box(feeder, '#7c9488', 0, 2.04, 0, 1.52, .44, 1.19);
-        box(feeder, '#516e70', 0, 2.31, 0, 1.72, .12, 1.36);
-        box(feeder, '#d2ae74', 0, 2.42, 0, 1.3, .11, 1.02);
+        feeder.name = 'Gravity hopper feeder';
+        feeder.rotation.y = Math.PI;
+        const steel = '#50656b', edge = '#a7b0a5', ironwork = '#34494e', enamel = '#748e85';
+        const frame = (...args) => box(feeder, ...args);
+        const roundPart = (color, height, top, bottom, depth, sides = 32) => {
+            const mesh = new THREE.Mesh(new THREE.CylinderGeometry(top, bottom, depth, sides), material(color));
+            mesh.position.y = height;
+            feeder.add(mesh);
+            return mesh;
+        };
+        // Galvanised feet, uprights and gussets around an open discharge area.
+        frame('#898e82', 0, .041, .065, 1.91, .082, 1.62);
         for (const side of [-1, 1]) {
-            box(feeder, '#6f5746', side * .77, 1.06, .61, .17, 1.33, .15);
-            box(feeder, '#eac183', side * .53, 1.60, .70, .13, .13, .095);
+            const px = .69 * side;
+            for (const face of [-1, 1]) {
+                const pz = face * .405;
+                frame(ironwork, px, .112, pz, .245, .06, .246);
+                frame(steel, px, .799, pz, .096, 1.326, .096);
+                frame('#81908b', px, .204, pz, .116, .12, .116);
+                frame(steel, side * .544, 1.209, pz, .067, .469, .065).rotation.z = side * .704;
+                for (const bolt of [-1, 1]) {
+                    frame(edge, px + bolt * .083, .154, pz + .061, .032, .027, .032);
+                }
+            }
+            frame(ironwork, px, 1.442, 0, .133, .091, 1.03);
+            frame(steel, px, .336, 0, .066, .069, .832);
+            frame(steel, px, .86, 0, .059, 1.308, .054).rotation.x = side * .638;
+            frame(ironwork, 0, 1.442, side * .406, 1.394, .091, .118);
         }
-        box(feeder, '#615747', 0, .54, .74, .64, .34, .34);
-        box(feeder, '#af845b', 0, .16, .96, 1.18, .29, .61);
-        box(feeder, '#cdb17b', 0, .32, .96, 1.04, .036, .44);
+        // Seamed grain bin, a sloped hopper, rolled seams and a capped fill port.
+        roundPart('#88988c', 1.076, .683, .183, .712);
+        roundPart(enamel, 1.764, .681, .681, .69);
+        for (const h of [1.468, 1.568, 1.996, 2.087]) {
+            roundPart(h === 1.468 ? steel : edge, h, .696, .696, .037);
+        }
+        roundPart('#465e62', 2.196, .209, .73, .184);
+        roundPart(ironwork, 2.105, .735, .735, .043);
+        roundPart(steel, 2.328, .205, .205, .098);
+        roundPart('#c7833b', 2.381, .244, .244, .059);
+        roundPart('#ebac5f', 2.418, .211, .246, .032);
+        for (let i = 0; i < 12; i++) {
+            const a = i * Math.PI / 6;
+            frame('#617c7d', .47 * Math.sin(a), 2.206, .47 * Math.cos(a),
+                .027, .02, .542).rotation.set(.338, a, 0, 'YXZ');
+        }
+        // Metering gate, drive unit and angled chute pointing into the trough.
+        roundPart(ironwork, .698, .211, .211, .104, 20);
+        frame('#cf873b', 0, .608, 0, .425, .193, .371);
+        frame(steel, -.298, .614, 0, .207, .221, .247);
+        for (let i = 0; i < 4; i++) frame(ironwork, -.22 - i * .047, .614, 0, .025, .237, .27);
+        frame('#536668', 0, .472, .152, .302, .194, .522).rotation.x = .557;
+        frame('#28383a', 0, .357, .372, .256, .143, .037).rotation.x = .557;
+        frame(ironwork, 0, .128, .623, 1.57, .074, .709);
         for (const side of [-1, 1]) {
-            box(feeder, '#6b7773', .58 * side, .326, .97, .072, .12, .64);
-            box(feeder, '#92ada3', .71 * side, 1.875, .55, .081, .31, .074);
-            for (let i = 0; i < 4; i++) box(feeder, '#86684e', .55 * side, .63 + .077 * i, .654, .22, .021, .051);
+            frame(steel, 0, .22, .623 + side * .355, 1.585, .191, .051).rotation.x = side * .255;
+            frame(edge, 0, .312, .623 + side * .378, 1.624, .042, .067);
+            frame(steel, side * .793, .213, .623, .06, .195, .796);
+            frame(edge, side * .793, .312, .623, .064, .042, .802);
         }
-        mergeJoint(feeder, 'feeder');
+        for (const side of [-1, 1]) {
+            frame(ironwork, 0, 1.776, side * .555, 1.107, .541, .261);
+            frame('#c99759', 0, 1.776, side * .692, 1.051, .497, .026);
+            frame(steel, 0, 2.061, side * .585, 1.153, .063, .33);
+            for (const px of [-.497, .497]) {
+                for (const py of [1.574, 1.978]) frame(ironwork, px, py, side * .706, .023, .023, .011);
+            }
+        }
+        mergeJoint(feeder, 'feeder', feeder.children.slice());
+        feeder.children[0].castShadow = true;
 
-        const panel = document.createElement('canvas');
-        panel.width = 384;
-        panel.height = 192;
-        const paint = panel.getContext('2d');
-        const texture = new THREE.CanvasTexture(panel);
-        texture.encoding = THREE.sRGBEncoding;
-        texture.generateMipmaps = false;
-        texture.minFilter = THREE.LinearFilter;
-        const screenMaterial = new THREE.MeshBasicMaterial({ map: texture, side: THREE.FrontSide });
-        const screenGeometry = new THREE.PlaneGeometry(1.46, .73);
+        // Three offset layers share one pellet mesh and a single matte finish.
+        // Narrow the rear rows around the posts and crown the pile below the chute.
+        const rows = [[10, 10, 13, 13, 13, 13, 13, 13], [9, 9, 12, 12, 12, 12, 12], [5, 8, 9, 8, 4]];
+        const count = rows.flat().reduce((sum, n) => sum + n, 0);
+        const feed = new THREE.InstancedMesh(new THREE.CylinderGeometry(.5, .5, 1, 8), material('#876044'), count);
+        const pellet = new THREE.Object3D();
+        let index = 0;
+        rows.forEach((layer, level) => {
+            layer.forEach((size, row) => {
+                for (let column = 0; column < size; column++) {
+                    const i = index++;
+                    const px = (column - (size - 1) / 2) * .111;
+                    const pz = (row - (layer.length - 1) / 2) * .068;
+                    const width = .062 + .003 * Math.cos(i * 17);
+                    const length = .101 + .009 * Math.sin(i * 5);
+                    const tilt = (.1 + level * .13) * Math.cos(i);
+                    const yaw = Math.PI / 2 + (.29 + level * .51) * Math.sin(i * 2.4);
+                    const bottom = .165 + .5 * (width * Math.cos(tilt) + length * Math.abs(Math.sin(tilt)));
+                    pellet.position.set(px + .007 * Math.sin(i * 13), level === 0 ? bottom :
+                        .255 + (level - 1) * .052 + .006 * Math.cos(i * 11), .623 + pz + .004 * Math.cos(i * 3));
+                    pellet.scale.set(width, length, width);
+                    pellet.rotation.set(Math.PI / 2 + tilt, yaw, 0, 'YXZ');
+                    pellet.updateMatrix();
+                    feed.setMatrixAt(i, pellet.matrix);
+                }
+            });
+        });
+        feed.receiveShadow = feed.castShadow = true;
+        feeder.add(feed);
+
+        const display=window.createMyHomeDisplay(THREE,'饲料余量');
+        const screenMaterial=display.material;
+        const screenGeometry = new THREE.PlaneGeometry(.946, .451);
         for (const side of [-1, 1]) {
             const screen = new THREE.Mesh(screenGeometry, screenMaterial);
-            screen.position.set(0, 1.18, side * .658);
+            screen.position.set(0, 1.776, side * .708);
             screen.rotation.y = side === 1 ? 0 : Math.PI;
             feeder.add(screen);
         }
@@ -315,21 +464,10 @@
         }
         function refresh(state) {
             if (!state) return;
-            paint.fillStyle = '#244148';
-            paint.fillRect(0, 0, 384, 192);
-            paint.strokeStyle = '#bbad7a';
-            paint.lineWidth = 4;
-            paint.strokeRect(8, 8, 368, 176);
-            paint.textAlign = 'center';
-            paint.fillStyle = '#d5eadc';
-            paint.font = '500 29px sans-serif';
-            paint.fillText('饲料余量', 192, 58);
             const ledger = window.MyHomeFeed;
             const number = ledger.formatFeed(state.feed);
-            paint.fillStyle = '#c7f2b4';
-            paint.font = `700 ${Math.min(76, Math.floor(330 / (number.length * .62)))}px sans-serif`;
-            paint.fillText(number, 192, 144);
-            texture.needsUpdate = true;
+            feed.visible = state.feed > 0;
+            display.set(number);
             for (const animal of flock) {
                 const alive = ledger.living(state, animal.kind);
                 animal.body.visible = animal.index < alive + state.dead[animal.kind];
@@ -339,7 +477,6 @@
         }
 
         function animate(time) {
-            if (!root.visible) return;
             for (const { body, head, legs, kind, x, z, phase, dead } of flock) {
                 if (!body.visible) continue;
                 const t=time+phase*27;
@@ -369,6 +506,7 @@
                     leg.rotation.x = walking ? Math.sin(time * 8.1 + (index === 1 || index === 2 ? Math.PI : 0)) * .32 : 0;
                 });
             }
+            updateInstances();
         }
 
         return { root, refresh, animate, feeder, flock };

@@ -113,12 +113,12 @@
                 phase: ((index * 11) % cloudCount + .5) / cloudCount, cycle: -1 };
         });
 
-        let mode = 'earth', coverage = 0, suns = [], lastTime = 0;
+        let mode = 'earth', coverage = 0, suns = [], lastTime = 0, overview = 0;
         function update(time) {
             lastTime = time;
             for (const cloud of clouds) {
                 const { mesh, uniforms, profile, lane, index } = cloud;
-                if (coverage <= .004) {
+                if (coverage <= .004 || overview >= .998) {
                     mesh.visible = false;
                     continue;
                 }
@@ -155,12 +155,18 @@
                     const heat = Math.max(...suns.map(sun => skyDirection.dot(sun)));
                     humidity = lerp(1, .11, smoothstep(heat, .65, .97));
                 }
-                uniforms.opacity.value = profile.density * coverage * fade * humidity;
+                uniforms.opacity.value = profile.density * coverage * fade * humidity * (1 - overview);
                 mesh.visible = uniforms.opacity.value > .012;
             }
         }
         return {
             update,
+            // Fade cloud volumes before they intersect the overview's near slope.
+            setOverview(amount) {
+                if (overview === amount) return;
+                overview = amount;
+                update(lastTime);
+            },
             setLight(fill, twilight, celestial, directions, towardsSun) {
                 mode = celestial;
                 suns = directions;

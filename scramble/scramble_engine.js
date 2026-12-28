@@ -11,7 +11,7 @@ window.nbScrambleEngine = (() => {
     }
     function getWorker() {
         if (!worker) {
-            worker = new Worker('scramble/scramble_worker.js?v=2.2.0-fto');
+            worker = new Worker('scramble/scramble_worker.js?v=2.32.0-sq1');
             worker.onmessage = ({data}) => {
                 const request = pending.get(data[0]);
                 if (!request) return;

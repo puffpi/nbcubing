@@ -32,6 +32,7 @@ input, textarea, select {
     --border-radius: 12px;
     --transition: all 0.25s ease;
     --border-color: #e2e8f0;
+    --field-hover-border: #bac7d6;
     --dialog-dim: rgba(0, 0, 0, .6);
     --nested-glass-fill: rgba(248, 250, 252, .4);
     --nested-glass-border: #e2e8f0;
@@ -70,6 +71,25 @@ body {
     max-width: 1300px;
     margin: auto;
     line-height: 1.6;
+}
+
+/* Crossfade the composed page, keeping the wallpaper and translucent controls in sync. */
+@media (prefers-reduced-motion: no-preference) {
+    html.theme-switching::view-transition { pointer-events: none; }
+    html.theme-switching::view-transition-group(root),
+    html.theme-switching::view-transition-old(root),
+    html.theme-switching::view-transition-new(root) {
+        animation-duration: 500ms;
+        animation-timing-function: ease-in-out;
+    }
+    html.theme-color-fade body,
+    html.theme-color-fade body::before,
+    html.theme-color-fade .global-nav-header::before,
+    html.theme-color-fade #mobile-site-nav,
+    html.theme-color-fade .page-container.active .card,
+    html.theme-color-fade .page-container.active .card::before {
+        transition: background-color 500ms ease-in-out, color 500ms ease-in-out, border-color 500ms ease-in-out;
+    }
 }
 
 /* Keep wheel and keyboard scrolling without reserving a desktop home gutter. */
@@ -309,7 +329,8 @@ table:where(.smart-analysis-table) tbody tr:where(:not(.table-status-row)):hover
 
 tr:last-child td { border-bottom: none; }
 
-.highlight-score { font-weight: 700; color: #2563eb; font-size: 1.1em; }
+.highlight-score, .news-title span.highlight { font-weight: 700; color: #2563eb; }
+.highlight-score { font-size: 1.1em; }
 .record-holder {
     font-weight: 400;
     color: var(--primary-color);
@@ -869,6 +890,14 @@ table tbody .table-status-row td {
 #timer-history-list:focus { outline: none; }
 #timer-history-list:focus-visible { outline: 1px solid var(--border-color); outline-offset: 1px; border-radius: 4px; }
 #sidebar-view-history .timer-history-header { padding-left: calc(5px + var(--timer-history-side)); padding-right: calc(5px + var(--timer-history-side)); }
+/* Native inertia sets the scroll position; this layer paints only the
+   rows matched to that position, clipped to a single viewport. */
+#timer-history-list .timer-history-viewport {
+    position: sticky;
+    top: 0;
+    contain: strict;
+    will-change: transform;
+}
 #timer-history-list .timer-history-item { height: var(--timer-history-row-height); box-sizing: border-box; }
 #timer-history-list .timer-history-item > span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 #timer-history-scrollbar { position: absolute; top: 0; right: 0; bottom: 0; width: calc(var(--timer-history-side) * 2); z-index: 2; cursor: pointer; border-radius: 7px; touch-action: none !important; }
@@ -892,12 +921,8 @@ table tbody .table-status-row td {
 .col-stat { width: 30%; flex-shrink: 0; text-align: center; color: var(--text-main); font-weight: 600; }
 .timer-pb { color: #f59e0b !important; font-weight: 800 !important; }
 
-/* 可点击的单次成绩交互 */
-.clickable-time {
-    cursor: pointer;
-    transition: color 0.2s;
-}
-.clickable-time:hover { color: #2563eb !important; }
+/* 成绩颜色标识 PB，鼠标悬停和触屏点按时保持原色。 */
+.clickable-time { cursor: pointer; -webkit-tap-highlight-color: transparent; }
 
 /* =========================================
    成绩编辑专属悬浮卡片 (毛玻璃质感)
@@ -998,7 +1023,6 @@ table tbody .table-status-row td {
 .timer-import-external-row{display:flex;align-items:center;justify-content:flex-end;gap:10px;flex-wrap:nowrap;width:100%;min-height:28px;margin:9px 0 12px;box-sizing:border-box;font:400 13px/1.4 'Segoe UI',-apple-system,BlinkMacSystemFont,Roboto,Helvetica,Arial,sans-serif;color:var(--text-muted);}
 .timer-import-external-label{margin-right:auto;white-space:nowrap;}
 .timer-import-switch{display:flex;align-items:center;gap:6px;flex:none;color:var(--text-muted);}
-.timer-import-switch .cs-switch{flex:none;margin:0;}
 
 .timer-import-switch input:disabled + .cs-slider{opacity:.65;}
 #timer-import-status {
@@ -1913,13 +1937,13 @@ table tbody .table-status-row td {
 /* =========================================
    平均成绩卡片专属样式与防挤压滚动条
    ========================================= */
+#avg-score-popup > .edit-score-content { position: relative; }
 .avg-scroll-container {
     width: 100%;
     max-height: 140px;
     overflow-y: auto;
-    padding-right: 8px;
+    padding-right: 16px;
     box-sizing: border-box;
-    scrollbar-gutter: stable;
 }
 
 .avg-detail-item { border-bottom: 1px dashed var(--border-color); padding: 12px 0; text-align: left; }
@@ -2125,14 +2149,10 @@ table tbody .table-status-row td {
 .monthly-week-arrow { flex: none; transition: transform .25s ease; }
 #monthly-ranking-entry-dates { white-space: nowrap; }
 #monthly-ranking-entry-action {
-    flex: none;
-    box-sizing: border-box;
-    min-inline-size: 66px;
     height: 34px;
     transition-property: background-color, color, border-color, transform, box-shadow;
 }
 #monthly-ranking-entry-action.monthly-entry-completed {
-    padding-inline: 0 !important;
     background: var(--bg-color);
     border-color: var(--border-color);
     color: var(--text-muted);
@@ -2239,6 +2259,7 @@ table tbody .table-status-row td {
     font-size: 13px !important;
     border-radius: 20px !important;
 }
+#monthly-ranking-entry-action,
 #monthly-event-list .monthly-event-row > .monthly-btn {
     flex: none;
     box-sizing: border-box;
@@ -2919,10 +2940,6 @@ table.table-historical th:nth-child(8) { width: 42% !important; } /* 比赛与�
     color: #1e293b;
     margin-bottom: 8px;
     line-height: 1.5;
-}
-.news-title span.highlight {
-    color: #2563eb;
-    font-weight: 700;
 }
 .news-desc {
     font-size: 14px;
@@ -3844,7 +3861,7 @@ body:has(> #pk-lookup-loading:not([hidden])) { overflow:hidden; }
 .forum-comment-actions button.liked svg { fill: #dcecff; }
 .forum-comment-actions span { font-size: 14px; font-variant-numeric: tabular-nums; }
 #forum-topic-page { padding-bottom: 180px !important; }
-.forum-new-topic { position: fixed; right: max(24px, calc((100vw - 1200px) / 2)); bottom: max(24px, env(safe-area-inset-bottom)); z-index: 100; border-radius: 999px; box-shadow: 0 8px 24px #33415525; }
+.forum-new-topic { transition: transform .25s ease; position: fixed; right: max(24px, calc((100vw - 1200px) / 2)); bottom: max(24px, env(safe-area-inset-bottom)); z-index: 100; border-radius: 999px; box-shadow: 0 8px 24px #33415525; }
 #forum-page { padding-bottom: 120px !important; }
 .forum-tags { display: flex; flex-wrap: wrap; gap: 6px; }
 #forum-topic-tag { background: none; padding: 0; }
@@ -4251,12 +4268,67 @@ body:has(#forum-developer-page.active) #forum-modal button:is(:hover, :active) {
    ========================================= */
 
 /* 滑动开关 (Toggle Switch) */
-.cs-switch { position: relative; display: inline-block; width: 36px; height: 20px; }
-.cs-switch input { opacity: 0; width: 0; height: 0; }
-.cs-slider { position: absolute; cursor: pointer; top: 0; left: 0; right: 0; bottom: 0; background-color: var(--slider-track-fill); transition: .3s; border-radius: 20px; }
-.cs-slider:before { position: absolute; content: ""; height: 16px; width: 16px; left: 2px; bottom: 2px; background-color: white; transition: .3s; border-radius: 50%; box-shadow: 0 2px 4px rgba(0,0,0,0.1); }
-.cs-switch input:checked + .cs-slider::before { background-color: var(--primary-color); }
-.cs-switch input:checked + .cs-slider:before { transform: translateX(16px); }
+/* Shared binary switch. Thumb travel is the track width minus its height.
+   Keep label padding out of that calculation, including in iOS settings rows. */
+.cs-switch, .ios-setting-group .cs-switch {
+    --switch-width: 44px;
+    --switch-height: 22px;
+    position: relative;
+    display: inline-block;
+    flex: none;
+    box-sizing: border-box;
+    width: var(--switch-width);
+    height: var(--switch-height);
+    min-width: 0;
+    margin: 0;
+    padding: 0;
+}
+:is(.timer-import-switch, #timer-clear-mode) .cs-switch {
+    --switch-width: 36px;
+    --switch-height: 20px;
+}
+.cs-switch input {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    opacity: 0;
+}
+.cs-switch > .cs-slider {
+    position: absolute;
+    inset: 0;
+    box-sizing: border-box;
+    min-width: 0;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    border-radius: 20px;
+    cursor: pointer;
+    background-color: var(--slider-track-fill);
+    transition: background-color 200ms ease;
+}
+.cs-switch > .cs-slider::before {
+    content: "";
+    position: absolute;
+    top: 2px;
+    left: 2px;
+    width: calc(var(--switch-height) - 4px);
+    height: calc(var(--switch-height) - 4px);
+    border-radius: 50%;
+    background: white;
+    box-shadow: 0 2px 4px rgba(0,0,0,.1);
+    transform: translate3d(0, 0, 0);
+    transition: transform 200ms ease;
+}
+.cs-switch input:checked + .cs-slider { background-color: var(--primary-color, #475569); }
+.cs-switch input:checked + .cs-slider::before {
+    transform: translate3d(calc(var(--switch-width) - var(--switch-height)), 0, 0);
+}
+.cs-switch input:focus-visible + .cs-slider { outline: 2px solid #64748b; outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) {
+    .cs-switch > .cs-slider, .cs-switch > .cs-slider::before { transition: none; }
+}
 
 /* Identity comes from the session; composer has only content and publish. */
 .forum-modal-compact .forum-modal-card { width: min(360px, 100%); }
@@ -5287,8 +5359,6 @@ body:has(#forum-developer-page.active) #forum-modal button:is(:hover, :active) {
 /* Override the universal manipulation rule only inside the replay model. */
 #smart-analysis-cube,#smart-analysis-cube *{touch-action:none!important;}
 /* Import mode changes layout immediately; only the switch thumb transitions. */
-#timer-import-mode-toggle + .cs-slider{transition:background-color .16s ease;}
-#timer-import-mode-toggle + .cs-slider:before{transition:transform .16s ease;will-change:transform;backface-visibility:hidden;}
 #timer-import-modal .pk-confirm-card{transition:none!important;}
 .timer-transfer-help{width:100%;font-size:14px;font-weight:400;line-height:1.65;color:var(--timer-score-ink);margin:0 0 14px;text-align:left;}
 .timer-transfer-help p{margin:0 0 7px;}
@@ -5300,7 +5370,6 @@ body:has(#forum-developer-page.active) #forum-modal button:is(:hover, :active) {
 #timer-db-skipped p{margin:7px 0;}
 #timer-db-result-modal .edit-popup-actions{display:flex;width:100%;margin-top:16px;}
 #timer-db-result-modal .edit-btn-confirm{flex:1;}
-@media(prefers-reduced-motion:reduce){#timer-import-mode-toggle + .cs-slider,#timer-import-mode-toggle + .cs-slider:before{transition:none;}}
 /* Segmented control standard: one shared moving thumb, not per-button fills.
    Matches the laboratory's day/week/month control (200ms transform easing). */
 .timer-daily-tabs{--daily-index:0;--segment-index:var(--daily-index);position:relative;isolation:isolate;gap:0;}
@@ -5366,7 +5435,6 @@ body:has(#forum-developer-page.active) #forum-modal button:is(:hover, :active) {
 #timer-clear-modal .pk-confirm-card>p{margin:8px 0 12px!important;line-height:1.6;}
 .timer-clear-choices{width:100%;min-height:0;display:flex;flex-direction:column;margin-bottom:16px;}
 #timer-clear-mode{display:flex;align-items:center;justify-content:flex-end;gap:8px;font-size:13px;color:var(--text-main);margin-bottom:8px;}
-#timer-clear-mode .cs-switch{margin:0;flex:none;}
 #timer-clear-projects{overflow:auto;max-height:min(350px,46dvh);scrollbar-width:none;overscroll-behavior:contain;}
 #timer-clear-projects::-webkit-scrollbar{display:none;}
 .timer-clear-project{display:flex;align-items:center;gap:10px;padding:10px 7px;min-height:42px;box-sizing:border-box;border-radius:8px;cursor:pointer;text-align:left;}
@@ -5377,9 +5445,6 @@ body:has(#forum-developer-page.active) #forum-modal button:is(:hover, :active) {
 .timer-clear-name{flex:1;min-width:0;font-size:14px;font-weight:600;}
 .timer-clear-project small{font-size:12px;color:var(--text-muted);white-space:nowrap;}
 #timer-clear-confirm:disabled{opacity:.45;cursor:default;}
-
-#timer-clear-mode .cs-slider,#timer-clear-mode .cs-slider:before{transition:transform .2s ease,background-color .2s ease;}
-@media(prefers-reduced-motion:reduce){#timer-clear-mode .cs-slider,#timer-clear-mode .cs-slider:before{transition:none;}}
 
 #timer-clear-multiple{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;z-index:1;cursor:pointer;}
 #timer-clear-mode .cs-switch:focus-within{outline:2px solid var(--text-muted);outline-offset:3px;border-radius:20px;}
@@ -5433,7 +5498,7 @@ body:has(#forum-developer-page.active) #forum-modal button:is(:hover, :active) {
 
 /* Scoped to the two counts and three binary controls in NB Timer settings. */
 #sidebar-view-settings :is(#input-stat1-count,#input-stat2-count){height:100%;min-height:0;align-self:stretch;box-sizing:border-box;margin:0;padding:7px 11px!important;border:1px solid var(--border-color);border-radius:10px;background:var(--bg-color);color:var(--text-main);font-family:inherit;font-size:14px;font-weight:500;line-height:20px;text-align:left;outline:none;box-shadow:none;transition:border-color .15s ease,background-color .15s ease;}
-#sidebar-view-settings :is(#input-stat1-count,#input-stat2-count):hover{border-color: #bac7d6;}
+#sidebar-view-settings :is(#input-stat1-count,#input-stat2-count):hover{border-color: var(--field-hover-border);}
 #sidebar-view-settings :is(#input-stat1-count,#input-stat2-count):focus{background:var(--card-bg,#fff);border-color:var(--primary-color);}
 #sidebar-view-settings .nb-settings-pill{--segment-index:0;position:relative;isolation:isolate;box-sizing:border-box;width:110px!important;height:38px;flex:none;display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr));gap:0;padding:3px;border-radius:11px;background:#f2f5f8;}
 #sidebar-view-settings .nb-settings-pill:has(>.ios-segment-btn:last-child.active){--segment-index:1;}
@@ -5446,41 +5511,24 @@ body:has(#forum-developer-page.active) #forum-modal button:is(:hover, :active) {
 #settings-page .cube-appearance-picker>span:last-child{display:inline-flex;align-items:center;justify-content:center;height:22px;line-height:1;}
 #sidebar-view-settings .nb-settings-toggle{display:flex!important;width:auto!important;align-items:center;gap:7px;background:transparent;margin:0;padding:0;color:var(--text-muted);font-size:13px;font-weight:500;}
 #sidebar-view-settings .nb-settings-toggle>.ios-segment-btn,#sidebar-view-settings .nb-settings-toggle>.nb-settings-pill-thumb{display:none!important;}
-#sidebar-view-settings .nb-settings-toggle .cs-switch{width:40px;height:22px;margin:0;flex:none;}
-#sidebar-view-settings .nb-settings-toggle .cs-slider:before{width:18px;height:18px;}
-#sidebar-view-settings .nb-settings-toggle input:checked+.cs-slider:before{transform:translateX(18px);}
-#sidebar-view-settings .nb-settings-toggle .cs-slider,#sidebar-view-settings .nb-settings-toggle .cs-slider:before{transition:transform .2s ease,background-color .2s ease;}
 #sidebar-view-settings .ui-control-right:not(.ui-slider-wrapper):not(.color-wrapper){background:#f4f7fa;border:1px solid var(--border-color);border-radius:9px;box-sizing:border-box;}
 #sidebar-view-settings .ui-control-right:not(.ui-slider-wrapper):not(.color-wrapper)>span:last-child{display:inline-flex;align-items:center;justify-content:center;font-size:23px!important;line-height:1;height:22px;color:#91a0b3!important;}
 #sidebar-view-settings .color-wrapper{min-width:0;}
 #sidebar-view-settings :is(#color-single-hex,#color-avg-hex,#color-font-hex){width:0;min-width:0;flex:1;height:34px;margin:0;box-sizing:border-box;padding:6px 8px!important;border:1px solid var(--border-color);border-radius:10px;background:var(--bg-color);color:var(--text-main);font-family:inherit;font-size:14px;font-weight:500;line-height:20px;text-align:left;outline:none;box-shadow:none;}
 #sidebar-view-settings :is(#color-single-hex,#color-avg-hex,#color-font-hex):focus{background:var(--card-bg,#fff);border-color:var(--primary-color);}
 :is(#nb-timing-options, .timer-sort-options)>button.chal-event-item{border:0;font:inherit;font-size:var(--timer-card-option-size);font-weight:700;}
-@media(prefers-reduced-motion:reduce){#sidebar-view-settings .nb-settings-toggle .cs-slider,#sidebar-view-settings .nb-settings-toggle .cs-slider:before{transition:none;}}
 
 #timer-event-selector{background:#f8fafc;border-radius:8px;}
 #settings-page .cube-appearance-picker>.setting-chevron-wrap,#sidebar-view-settings .ui-control-right>.setting-chevron-wrap{display:flex;align-items:center;justify-content:center;flex:none;width:16px;height:20px;font-size:0!important;line-height:0;}
 .setting-chevron{display:block;flex:none;width:16px;height:16px;fill:none;stroke:#91a0b3;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;}
 
-/* Switch travel follows the actual track width, including inherited sizing. */
-.cs-switch>.cs-slider{box-sizing:border-box;margin:0;padding:0;min-width:0;border:0;}
-.cs-switch input:checked+.cs-slider:before{left:calc(100% - 18px);transform:none;}
-.cs-switch .cs-slider:before{transition:left .16s ease;}
-#sidebar-view-settings .nb-settings-toggle input:checked+.cs-slider:before{left:calc(100% - 20px);transform:none;}
-#sidebar-view-settings .nb-settings-toggle .cs-slider:before,:is(#timer-import-mode-toggle,#timer-export-all)+.cs-slider:before,#timer-clear-mode .cs-slider:before{transition:left .16s ease;}
 #settings-page .setting-chevron-wrap,#sidebar-view-settings .setting-chevron-wrap{transform:translateX(3px);}
 #sidebar-view-settings .nb-average-segment{position:relative;isolation:isolate;background:#f8fafc;gap:0;}
 #sidebar-view-settings .nb-average-thumb{position:absolute;left:3px;top:3px;bottom:3px;width:calc((100% - 6px)/2);background:var(--primary-color);border-radius:7px;box-shadow:0 2px 6px #33415516;z-index:-1;pointer-events:none;}
 #sidebar-view-settings .nb-average-segment:has(>.ios-segment-btn:last-child.active){--segment-index:1;}
 #sidebar-view-settings .nb-average-segment>.ios-segment-btn{background:transparent!important;box-shadow:none!important;transition:color 200ms ease;}
 #sidebar-view-settings .nb-average-segment>.ios-segment-btn.active{color:#fff;}
-@media(prefers-reduced-motion:reduce){.cs-switch .cs-slider:before,#sidebar-view-settings .nb-settings-toggle .cs-slider:before,:is(#timer-import-mode-toggle,#timer-export-all)+.cs-slider:before,#timer-clear-mode .cs-slider:before{transition:none;}}
 
-/* Fixed-size round thumbs, centered independently of inherited line-height. */
-:is(#timer-import-external-row,#timer-export-all-row,#timer-clear-mode) .cs-switch{width:36px;height:20px;box-sizing:border-box;}
-:is(#timer-import-external-row,#timer-export-all-row,#timer-clear-mode) .cs-slider{inset:0;}
-:is(#timer-import-external-row,#timer-export-all-row,#timer-clear-mode) .cs-slider:before{width:16px;height:16px;box-sizing:border-box;top:2px;bottom:auto;left:2px;transform:none;}
-:is(#timer-import-external-row,#timer-export-all-row,#timer-clear-mode) input:checked+.cs-slider:before{left:calc(100% - 18px);transform:none;}
 #sidebar-view-settings .ui-control-right:not(.ui-slider-wrapper):not(.color-wrapper),#settings-page .cube-appearance-picker{background:var(--bg-color);}
 #about-page .about-source-row>span{font-size:14px;font-family:inherit;font-weight:600;}
 
@@ -5516,15 +5564,7 @@ body:has(#forum-developer-page.active) #forum-modal button:is(:hover, :active) {
 :is(#timer-background-import,#site-background-import){display:flex;align-items:center;justify-content:center;text-align:center;background:var(--primary-color);border:1px solid var(--primary-color);color:#fff;font-family:inherit;font-size:14px;font-weight:400;}
 #timer-background-import:hover{background:var(--primary-hover);}
 :is(#timer-background-toggle,#site-background-toggle,#athlete-loop-toggle){display:flex;align-items:center;gap:7px;font-size:13px;color:var(--text-muted);}
-:is(#timer-background-toggle,#site-background-toggle,#athlete-loop-toggle) .cs-switch{margin:0;flex:none;width:40px;height:22px;box-sizing:content-box;}
-:is(#timer-background-toggle,#site-background-toggle,#athlete-loop-toggle) .cs-slider{transition:background-color 200ms ease;}
-:is(#timer-background-toggle,#site-background-toggle,#athlete-loop-toggle) .cs-slider::before{width:18px;height:18px;left:2px;top:2px;bottom:auto;transition:transform 200ms ease;}
-:is(#timer-background-toggle,#site-background-toggle,#athlete-loop-toggle) input:checked + .cs-slider::before{left:2px;transform:translateX(22px);}
 :is(#timer-background-toggle,#site-background-toggle,#athlete-loop-toggle) input:focus-visible + .cs-slider{outline:2px solid var(--primary-color);outline-offset:3px;}
-@media (prefers-reduced-motion: reduce) {
-    :is(#timer-background-toggle,#site-background-toggle,#athlete-loop-toggle) .cs-slider,
-    :is(#timer-background-toggle,#site-background-toggle,#athlete-loop-toggle) .cs-slider::before { transition:none; }
-}
 
 :is(#timer-background-import,#site-background-import){width:98px;min-width:0;max-width:100%;height:34px;min-height:34px;padding:6px 8px;font-family:inherit;font-size:13px;font-weight:500;line-height:20px;text-align:center;flex:none;}
 
@@ -5946,6 +5986,8 @@ html[data-theme] { --timer-score-ink: var(--text-main); }
 :is(#edit-score-popup, #favorite-solve-dialog, #avg-score-popup, #avg-details-popup) :is(#edit-index, #edit-time, #edit-timestamp, #edit-scramble, #avg-index-range, #avg-main-value, #avg-timestamp, .avg-detail-time, .avg-detail-date, .avg-detail-scramble) {
     color: var(--timer-score-ink) !important;
 }
+#edit-score-popup #edit-time.is-pb { --timer-score-ink: var(--pb-single-color); }
+#avg-main-value.is-pb { --timer-score-ink: var(--pb-avg-color); }
 #timer-page .smart-result-card { --text-main: #334155; --text-muted: #334155; color: var(--text-main); }
 
 
@@ -6511,7 +6553,7 @@ body:has(#timer-event-popup[style*="display: flex"]) > .global-nav-header{z-inde
 html[data-theme] #home-page.home-modern .home-intro {
     isolation: isolate;
     --home-intro-tint: rgba(145, 184, 223, .28);
-    --home-intro-side-tint: linear-gradient(140deg, #adc9e22b, #91b6d7bc);
+    --home-intro-side-tint: linear-gradient(140deg, rgb(211 227 242 / 32%), rgb(230 239 248 / 65%));
     --home-glass-caption: #486582;
 }
 html[data-theme] #home-page.home-modern .home-intro::before {
@@ -7661,16 +7703,22 @@ html[data-theme] .challenge-smart-stats { color: #111; }
     font-weight: 500;
     outline: none;
     box-shadow: none;
-    transition: var(--settings-input-transition, border-color .15s ease, background-color .15s ease);
+    transition: var(--settings-input-transition, none);
 }
 .settings-text-input::placeholder { color: var(--text-muted); font-weight: 400; }
-:is(.settings-text-input, #directory-filters #directory-name-b.settings-text-input):hover { border-color: #bac7d6; }
+:is(.settings-text-input, #directory-filters #directory-name-b.settings-text-input):hover { border-color: var(--field-hover-border); }
 :is(.settings-text-input, #directory-filters #directory-name-b.settings-text-input):focus {
     background: var(--card-bg, #fff);
     border-color: var(--primary-color);
 }
-@media (prefers-reduced-motion: reduce) {
-    .settings-text-input { --settings-input-transition: none; }
+/* A hidden, cached page can defer a theme transition until it becomes visible.
+   Animate intentional field interaction only, never the palette on page entry. */
+@media (prefers-reduced-motion: no-preference) {
+    .settings-text-input:is(:hover, :focus) { --settings-input-transition: border-color .15s ease; }
+}
+#site-background-hex,
+html[data-theme] :is(.nav-warm, #settings-page) :is(.pk-start-btn, .page-btn):not(:hover, :focus-visible) {
+    transition-duration: 0s;
 }
 
 @media (max-width: 768px), (pointer: coarse) and (max-width: 1400px) {
@@ -8168,7 +8216,7 @@ html[data-theme] :is(.page-container, #person-page) table > tbody > tr.table-row
     border-radius: 10px;
     box-shadow: none;
 }
-#timer-page #sidebar-view-settings input.settings-text-input:hover { border-color: #bac7d6 !important; }
+#timer-page #sidebar-view-settings input.settings-text-input:hover { border-color: var(--field-hover-border) !important; }
 #timer-page #sidebar-view-settings input.settings-text-input:focus { border-color: var(--primary-color) !important; }
 #sidebar-view-settings :is(#input-stat1-count, #input-stat2-count) { appearance: textfield; }
 #sidebar-view-settings :is(#input-stat1-count, #input-stat2-count)::-webkit-inner-spin-button,
@@ -8333,19 +8381,11 @@ html[data-theme] #avg-details-popup > .edit-score-content {
 /* Keep the WebView backdrop stationary when switching from More to Clear. */
 html body #timer-clear-modal { animation:none !important; will-change:auto; transform:none !important; transition:none !important; }
 
-html body .cs-switch input:checked + .cs-slider { background: var(--primary-color, #475569) !important; }
-html body .cs-switch input:checked + .cs-slider::before { background: white !important; }
 .home-pill, #sidebar-view-settings .gesture-row { display:flex; align-items:center; gap:7px; }
 .home-pill { white-space:nowrap; font:inherit; }
 .home-pill:has(:disabled) { opacity:.5; }
 #sidebar-view-settings .custom-ui-group.gesture-row { min-height:38px; margin-bottom:6px; }
 #sidebar-view-settings .gesture-row > span:nth-child(2) { margin-left:auto; text-align:right; }
-:is(.home-pill, .gesture-row) .cs-switch { flex:none; box-sizing:border-box; width:44px; min-width:0; padding:0; height:22px; margin:0; }
-:is(.home-pill, .gesture-row) .cs-switch input { position:absolute; inset:0; width:100%; height:100%; opacity:0; }
-:is(.home-pill, .gesture-row) .cs-switch .cs-slider::before { width:18px; height:18px; left:2px; top:2px; transform:none; transition:transform 200ms ease; }
-:is(.home-pill, .gesture-row) .cs-switch input:checked + .cs-slider::before { left:2px; transform:translateX(22px); }
-.cs-switch input:focus-visible + .cs-slider { outline:2px solid #64748b; outline-offset:2px; }
-@media(prefers-reduced-motion:reduce){ .cs-switch .cs-slider, .cs-switch .cs-slider::before {transition:none!important} }
 
 #timer-page #sidebar-view-settings .custom-ui-group.gesture-row > span,
 #timer-page #sidebar-view-settings :is(.desktop-prompt,.mobile-prompt) .custom-ui-group > span {
@@ -8353,11 +8393,6 @@ html body .cs-switch input:checked + .cs-slider::before { background: white !imp
 }
 #account-login-form .account-actions {display:flex;gap:12px}
 #account-login-form .account-actions button {flex:1}
-
-@media (prefers-reduced-motion:no-preference) {
-    html body .cs-switch .cs-slider { transition:background-color 200ms ease!important }
-    html body .cs-switch .cs-slider::before { transition:left 200ms ease,transform 200ms ease!important }
-}
 
 :root { --dialog-heading-inset:24px; }
 @media(max-width:768px),(pointer:coarse) and (max-width:1400px) {
@@ -8456,6 +8491,11 @@ html body .vertical-scroll-track, #my-home-page .my-home-help .vertical-scroll-t
 }
 .vertical-scroll-track > i {position:absolute;inset:0 4px 0 auto;width:6px;border-radius:4px;background:var(--site-scroll-thumb);pointer-events:none}
 .vertical-scroll-track.dragging > i {background:var(--site-scroll-thumb-active)}
+.vertical-scroll-track.auto-hide > i {opacity:0;transition:opacity .14s ease-out}
+.vertical-scroll-track.auto-hide:is(.scrolling,.dragging) > i {opacity:1;transition:none}
+@media (prefers-reduced-motion:reduce) {
+    .vertical-scroll-track.auto-hide > i {transition:none}
+}
 
 
 html[data-theme] body :is(#home-athlete-dialog,#timer-goal-dialog,.discovery-page .d-dialog,.timer-bluetooth-card,.timer-battery-notice-card,.pk-confirm-card,.forum-modal-card,.smart-result-card) {
@@ -8475,3 +8515,17 @@ html[data-theme] body #home-athlete-dialog {scrollbar-width:none;border-radius:v
 /* Let the flight cover the whole card. Padding keeps the detail layout stable. */
 #home-athlete-dialog.is-morphing {border:0;padding:1px}
 #home-athlete-dialog.is-morphing::after {content:"";position:absolute;inset:0;border-radius:inherit;box-shadow:inset 0 0 0 1px rgba(255,255,255,.82);pointer-events:none;z-index:2}
+
+/* Theme choices share the existing appearance dialog. */
+#cube-appearance-options:has([data-theme-choice]) {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 8px;
+}
+#cube-appearance-modal .cube-appearance-option[data-theme-choice] {
+    flex-direction: column;
+    justify-content: center;
+    gap: 9px;
+    padding: 10px 2px;
+    font-size: 14px;
+    white-space: nowrap;
+}

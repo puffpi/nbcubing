@@ -2,7 +2,7 @@
     'use strict';
 
     window.createMyHomeManagement = (page, act) => {
-        const { catalog, animals, animalKinds, rewardRules, formatMoney, formatFeed, living } = window.MyHomeFeed;
+        const { catalog, crops, animals, animalKinds, animalLimit, purchaseLimit, rewardRules, formatMoney, formatFeed, living } = window.MyHomeFeed;
         const ui = selector => page.querySelector(selector);
         const fundsButton = ui('.my-home-funds-button');
         const cleanup = ui('[data-my-home-cleanup]');
@@ -111,11 +111,14 @@
             shopDialog.querySelector('[data-management-status]').hidden = true;
         }
         browse();
-        const icons = {horse:'🐎', sheep:'🐑', pig:'🐖', chicken:'🐓', feed:'🌽'};
+        const icons = {horse:'🐎', sheep:'🐑', pig:'🐖', chicken:'🐓'};
 
         const shop = Object.entries(catalog).map(([id, { name, price }]) => {
-            const icon = icons[id] || catalog[id].icon;
-            const tile = make('button', icon);
+            const tile = make('button');
+            const icon = make('span', icons[id]);
+            if (!icons[id]) icon.dataset.homeItem = id;
+            icon.setAttribute('aria-hidden', 'true');
+            tile.append(icon);
             tile.type = 'button';
             tile.title = name;
             tile.setAttribute('aria-label', name);
@@ -157,31 +160,38 @@
                 button.type = 'button';
                 button.setAttribute('aria-label', label + name + '购买数量');
                 bindStep(button, amount => {
-                    quantity = Math.max(1, Math.min(Number.MAX_SAFE_INTEGER, quantity + delta * amount));
+                    quantity += delta * amount;
                     refresh();
                 });
             }
             stepper.append(minus, readout, plus);
-            header.append(make('span',icon),stepper);
-            const available = () => Boolean(state) && quantity <= Math.floor(state.cash / price);
+            header.append(icon.cloneNode(true),stepper);
+            const available = () => state && quantity > 0 && quantity <= purchaseLimit(state, id) &&
+                quantity <= Math.floor(state.cash / price);
             row.button.setAttribute('aria-label', '购买' + name);
             row.button.addEventListener('click', () => {
                 if (available()) void request('shop', 'buy', id, quantity, row.button);
             });
             const refresh = () => {
+                const limit = state ? purchaseLimit(state, id) : Number.MAX_SAFE_INTEGER;
+                quantity = Math.min(limit, Math.max(1, quantity));
                 if (state) {
                     const owned = animals[id] ? living(state,id) : id === 'feed' ? formatFeed(state.feed) : state.seeds[id];
                     const unit = animals[id] ? '只' : id === 'feed' ? '袋' : '粒';
-                    const tip = animals[id] ? '每天需要吃 '+formatFeed(animals[id].ration)+' 袋饲料'
-                        : id === 'feed' ? '用于自动投喂动物' : '播种后次日起收获';
-                    note.textContent = name+'，当前拥有 '+owned+' '+unit+'。\n'+tip+'，单价 '+formatMoney(price)+'。';
-                    row.button.textContent = '购买 · '+formatMoney(price*quantity);
+                    const cap = animals[id] ? '，上限 ' + animalLimit + ' 只' : '';
+                    if (crops[id]) {
+                        note.textContent = `${name}，当前拥有 ${owned} 粒，单价 ${formatMoney(price)}。\n播种后次日起，每株每天收获一份，售价 ${formatMoney(crops[id].sale)}。`;
+                    } else {
+                        const tip = animals[id] ? '每天需要吃 '+formatFeed(animals[id].ration)+' 袋饲料' : '用于自动投喂动物';
+                        note.textContent = name+'，当前拥有 '+owned+' '+unit+cap+'。\n'+tip+'，单价 '+formatMoney(price)+'。';
+                    }
+                    row.button.textContent = limit ? '购买 · '+formatMoney(price*quantity) : '已达上限';
                 }
                 const text = String(quantity);
                 if (readout.value !== text) readout.value = text;
                 row.button.disabled = !available();
-                minus.disabled = quantity === 1;
-                plus.disabled = quantity === Number.MAX_SAFE_INTEGER;
+                minus.disabled = quantity <= 1;
+                plus.disabled = quantity >= limit;
             };
             refresh();
             return {

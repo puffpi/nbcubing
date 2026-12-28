@@ -1,77 +1,54 @@
 (() => {
     'use strict';
 
-    window.createMyHomeWater = (THREE, scene, terrain, noise, coarse) => {
-        const { water, cascades, lights, trees } = terrain;
-        const level = water[0].y;
-        const waterKeys = new Set(water.map(({ x, z }) => `${x},${z}`));
-        const surfacePoints = [], fallPoints = [], plants = [], plantColors = [], streamBounds = new THREE.Box3();
+    window.createMyHomeWater = (THREE, scene, terrain, noise, coarse, climate, weather, valley) => {
+        const { water, lights, trees, river, lake, bridges, boardwalk, pavilion } = terrain;
+        const level = river.level;
+        const surfacePoints = [], streamBounds = new THREE.Box3();
         const point = new THREE.Vector3();
-        const appendQuad = (positions, a, b, c, d) => positions.push(...a, ...b, ...c, ...a, ...c, ...d);
+        const depths = [], triangles = [];
+        function gridVertex(x, y, z, distance, i, j, stride = 3) {
+            const v = depths.length;
+            // Cull dry basin cells and leave the edge slightly under the bank.
+            if (i && j && (y!==level || Math.max(distance,depths[v-1],depths[v-stride],depths[v-stride-1])>-.36)) {
+                const a=v-stride-1, b=v-stride;
+                if (i === j) triangles.push(a, v-1, v, a, v, b);
+                else triangles.push(a, v-1, b, v-1, v, b);
+            }
+            surfacePoints.push(x, y, z);
+            if (y === level) streamBounds.expandByPoint(point.set(x, y, z));
+            depths.push(distance);
+        }
 
-        function addWaterPlant(x, y, z, scale, seed) {
-            const tone = new THREE.Color();
-            const shades = ['#49634d', '#678054', '#7e8c59', '#4a735f'];
-            for (let i = 0; i < 7; i++) {
-                const angle = i * 2.399 + seed * 6, dx = Math.cos(angle), dz = Math.sin(angle);
-                const height = scale * (.43 + noise(i, Math.floor(seed * 100), 4) * .52);
-                const width = scale * (.046 + noise(i, 83, 2) * .022);
-                const bend = .16 + noise(i, 19, 14) * .34;
-                const strand = [];
-                for (let j = 0; j <= 5; j++) {
-                    const t = j / 5;
-                    const sweep = bend * t ** 2;
-                    const sway = Math.sin(t * Math.PI * 1.16) * .095 * scale;
-                    const cx = x + dx * (.042 + sweep) - dz * sway;
-                    const cz = z + dz * (.042 + sweep) + dx * sway;
-                    const cy = y + height * (t - Math.max(0, t - .78) ** 2 * 1.56);
-                    const span = width * Math.sin(t * Math.PI) ** .58 + .007 * (1 - t);
-                    strand.push([[cx - dz * span, cy, cz + dx * span], [cx + dx * span * .33, cy, cz + dz * span * .33],
-                        [cx + dz * span, cy, cz - dx * span]]);
+        // A ribbon follows the same profiles used to cut the valley floor.
+        // Its edges extend under the grass, so the water meets the sloping
+        // gravel without seams. Subdivide only the plunge pool for the impact.
+        const cols=24;
+        let rowIndex=0;
+        for (let j=0;j<river.rows.length;j++) {
+            const row=river.rows[j];
+            const steps=j>0 && row.z<=river.start+2 ? 2 : 1;
+            for (let n=1;n<=steps;n++) {
+                const p=n===steps ? row : river.rows[j-1];
+                const left=(p.left+row.left)*.5-.38, right=(p.right+row.right)*.5+.38;
+                const v=(p.z+row.z)*.5;
+                for (let i=0;i<=cols;i++) {
+                    const u=left+(right-left)*i/cols;
+                    const d=(river.depth(u,p)+river.depth(u,row))*.5;
+                    gridVertex(u,level,v,d,i,rowIndex,cols+1);
                 }
-                for (let j = 1; j < strand.length; j++) {
-                    for (let side = 0; side < 2; side++) {
-                        appendQuad(plants, strand[j - 1][side], strand[j][side], strand[j][side + 1], strand[j - 1][side + 1]);
-                        tone.set(shades[(i + Math.floor(seed * 9)) % shades.length]).convertSRGBToLinear()
-                            .multiplyScalar((.60 + j * .075) * (side ? .85 : 1.12));
-                        for (let n = 0; n < 6; n++) plantColors.push(tone.r, tone.g, tone.b);
-                    }
-                }
+                rowIndex++;
             }
         }
-
-        for (const { x, y, z } of water) {
-            const a = [x, y, z], b = [x, y, z + 1], c = [x + 1, y, z + 1], d = [x + 1, y, z];
-            appendQuad(surfacePoints, a, b, c, d);
-            streamBounds.expandByPoint(point.set(...a));
-            streamBounds.expandByPoint(point.set(...c));
-            const seed = noise(x, 37, z);
-            if (seed > .77 && !terrain.blocks.has(`${x},0,${z}`)) {
-                addWaterPlant(x + .27 + seed * .31, .05, z + .23 + noise(x, 49, z) * .48, 1.05 + seed * .42, seed);
+        // Reuse the stream surface, shader and reflection target. The ground
+        // cuts the water out around the island, including below the boardwalk.
+        const lakeCols=(lake.east-lake.west)/lake.step;
+        for (let j=0; j<=(lake.south-lake.north)/lake.step; j++) {
+            for (let i=0; i<=lakeCols; i++) {
+                const x=lake.west+i*lake.step, z=lake.north+j*lake.step;
+                gridVertex(x,level,z,lake.depth(x,z),i,j,lakeCols+1);
             }
         }
-        for (const { x, y, z, width, drop } of cascades) {
-            // Two broad, slightly staggered sheets. Surface motion lives in the shader.
-            for (let i = 0; i < 2; i++) {
-                const left = x + width * i * .49, right = left + width * .50;
-                const base = y - drop + i * .8;
-                appendQuad(fallPoints, [left, y, z], [left + .035, base, z + .16],
-                    [right, base + .39, z + .19], [right, y, z]);
-            }
-        }
-
-        function mesh(points, material) {
-            const geometry = new THREE.BufferGeometry();
-            geometry.setAttribute('position', new THREE.Float32BufferAttribute(points, 3));
-            geometry.computeVertexNormals();
-            return new THREE.Mesh(geometry, material);
-        }
-        const weeds = mesh(plants, new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }));
-        weeds.name = 'Underwater ribbon plants';
-        weeds.geometry.setAttribute('color', new THREE.Float32BufferAttribute(plantColors, 3));
-        weeds.receiveShadow = true;
-        scene.add(weeds);
-
         const reflectionScene = new THREE.Scene();
         const mirrored = new THREE.Group();
         mirrored.scale.y = -1;
@@ -94,6 +71,31 @@
             batches.get(material).pieces.push({ x, y, z, width, height, depth });
             reflectedObjects++;
         }
+        for (const {start,end,z,deck,halfWidth} of bridges) {
+            for (const side of [-1,1]) {
+                const rail=z+side*(halfWidth-.095);
+                for (let j=0;j<6;j++) {
+                    const w=(end-start)/6, x=start+w*(j+.5);
+                    proxy(block,materials.bark,x,deck(x)-.14,rail,w,.29,.2);
+                    proxy(block,materials.bark,x,deck(x)+.84,rail,w,.13,.18);
+                }
+            }
+        }
+        const walkLength=boardwalk.end-boardwalk.start, middle=(boardwalk.start+boardwalk.end)*.5;
+        proxy(block,materials.bark,boardwalk.x,boardwalk.top-.09,middle,boardwalk.halfWidth*2,.18,walkLength);
+        for (const side of [-1,1]) {
+            const x=boardwalk.x+side*(boardwalk.halfWidth-.098);
+            proxy(block,materials.bark,x,boardwalk.top+.85,middle,.15,.13,walkLength);
+            for (const end of [-1,1]) {
+                const h=pavilion.postHeight;
+                proxy(block,materials.bark,pavilion.x+side*pavilion.postX,2+h*.5,pavilion.z+end*pavilion.postZ,.21,h,.21);
+            }
+        }
+        for (const row of pavilion.roof) {
+            proxy(block,materials.bark,pavilion.x,2+row.y,pavilion.z+row.z,row.width,row.thickness,row.depth);
+        }
+        const lamp=pavilion.lamp;
+        proxy(block,materials.glow,lamp.x,lamp.y,lamp.z,lamp.width,lamp.height,lamp.depth);
         for (const light of lights.filter(item => (item.street || item.bridgeLight) && closeToWater(item.x, item.z, 7))) {
             const { x, y, z, width, height, depth, street } = light;
             const postHeight = street ? 2.65 : 1;
@@ -124,8 +126,49 @@
             batch.frustumCulled = false;
             mirrored.add(batch);
         }
-        const reflection = new THREE.WebGLRenderTarget(coarse ? 128 : 224, coarse ? 96 : 160);
+        // One seamless 256 KiB tile packs two wave slopes, cell edges and
+        // gravel relief. The shader can advect, bend and refocus the same
+        // field at several scales instead of searching cells per fragment.
+        function rippleMap() {
+            const size = 256, cells = 8;
+            const data = new Uint8Array(size * size * 4);
+            const seeds = [];
+            for (let z = 0; z < cells; z++) for (let x = 0; x < cells; x++) {
+                seeds.push([.07 + .86 * noise(x, 58, z), .07 + .86 * noise(x, 83, z), noise(x, 28, z)]);
+            }
+            for (let j = 0; j < size; j++) for (let i = 0; i < size; i++) {
+                const u = i * cells / size, v = j * cells / size;
+                const cx = Math.floor(u), cz = Math.floor(v);
+                let first = 9, second = 9, grain = 0;
+                for (let z = cz - 1; z <= cz + 1; z++) for (let x = cx - 1; x <= cx + 1; x++) {
+                    const p = seeds[((z + cells) % cells) * cells + (x + cells) % cells];
+                    const d = (x + p[0] - u) ** 2 + (z + p[1] - v) ** 2;
+                    if (d < first) {
+                        second = first;
+                        first = d;
+                        grain = p[2];
+                    } else if (d < second) second = d;
+                }
+                const a = i * Math.PI * 2 / size, b = j * Math.PI * 2 / size;
+                const k = (j * size + i) * 4;
+                data[k] = 127 + 65 * Math.sin(a * 3 + b * 4) + 39 * Math.sin(a * 7 - b * 3) + 22 * Math.sin(a * 13 + b * 9);
+                data[k + 1] = 127 + 63 * Math.sin(a * 3 + b * 4) - 29 * Math.sin(a * 7 - b * 3) + 34 * Math.sin(b * 11 - a * 2);
+                const edge = Math.sqrt(second) - Math.sqrt(first);
+                data[k + 2] = 255 * Math.max(0, 1 - edge * 5.4);
+                data[k + 3] = 255 * Math.min(1, edge * 7) * (.25 + .75 * grain) * Math.max(0, 1 - first);
+            }
+            const map = new THREE.DataTexture(data, size, size, THREE.RGBAFormat);
+            map.wrapS = map.wrapT = THREE.RepeatWrapping;
+            map.magFilter = THREE.LinearFilter;
+            map.minFilter = THREE.LinearMipmapLinearFilter;
+            map.generateMipmaps = true;
+            map.needsUpdate = true;
+            return map;
+        }
+        const reflection = new THREE.WebGLRenderTarget(coarse ? 192 : 352, coarse ? 144 : 256);
         const uniforms = {
+            climate, weather, ripples: { value: rippleMap() },
+            impact: { value: new THREE.Vector2(...terrain.spring.impact) },
             rippleTime: { value: 0 }, reflection: { value: reflection.texture },
             reflectFrom: { value: new THREE.Matrix4() }, reflected: { value: 0 },
             skyTone: { value: new THREE.Color('#b0d5c7') }, lightDirection: { value: new THREE.Vector3(0, 1, 0) },
@@ -135,11 +178,32 @@
         const vertexShader = `
             varying vec3 world;
             uniform mat4 reflectFrom;
+            uniform vec2 impact, climate;
+            uniform float rippleTime;
+            attribute float bank;
+            varying float shore;
             varying vec4 mirrorUV;
             void main() {
+                shore = bank;
                 world = position;
+                // Wind-driven capillary swell. Pin the shoreline and shared
+                // inlet seam; constructed channels retain their exact lip height.
+                if (position.y < 2.) {
+                    float lake = smoothstep(14.,20.,position.z);
+                    float run = sin(dot(position.xz,vec2(.92,2.56))-1.93*rippleTime);
+                    float crosswind = sin(dot(position.xz,vec2(2.09,-1.25))-.98*rippleTime);
+                    float mask = smoothstep(.01,.83,bank)*smoothstep(.0,.9,abs(position.z-14.));
+                    world.y += mask*(.014+.009*lake)*(run+.49*crosswind)*(1.-smoothstep(.12,.82,climate.y));
+                }
+                vec2 d = (position.xz-impact)*vec2(.612,1.64);
+                float r = length(d);
+                if (r < .97) {
+                    float curl = sin(18.*r-5.6*rippleTime+sin(22.*d.x+3.*rippleTime));
+                    float chop = sin(31.*d.x+5.*rippleTime)*sin(22.*d.y-4.*rippleTime);
+                    world.y += (.128+.036*curl+.051*chop)*(1.-smoothstep(.35,.97,r))*(1.-climate.y);
+                }
                 mirrorUV = reflectFrom * vec4(world, 1.);
-                gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.);
+                gl_Position = projectionMatrix * modelViewMatrix * vec4(world, 1.);
             }`;
         const surfaceMaterial = new THREE.ShaderMaterial({
             uniforms, vertexShader, transparent: true, depthWrite: false, side: THREE.DoubleSide,
@@ -147,67 +211,243 @@
                 uniform float rippleTime, darkness, reflected, overview;
                 uniform vec3 skyTone, lightDirection, eyeDirection;
                 uniform sampler2D reflection;
+                uniform vec2 climate, impact;
                 varying vec3 world;
                 varying vec4 mirrorUV;
 
+                varying float shore;
+                uniform vec3 weather;
+                uniform sampler2D ripples;
+
                 void main() {
                     vec2 xz = world.xz;
-                    float a = sin(xz.x * 6.1 + xz.y * 4.8 - rippleTime * 2.5);
-                    float b = cos(xz.y * 9.3 - xz.x * 3.5 - rippleTime * 3.);
-                    vec3 n = normalize(vec3(a * .053 + b * .025, 1., b * .047));
-                    vec3 e = normalize(mix(cameraPosition - world, -eyeDirection * 80., overview));
+                    bool channel = world.y > 2.;
+                    bool branch = world.x > 7.74 && world.z < -29.43 && channel;
+                    bool trough = world.y > 2.5 && !branch;
+                    float sun = (1. - darkness) * (1. - .55 * weather.x) * (trough ? .61 : 1.);
+                    float shallow = 1. - smoothstep(.02, channel ? .36 : 1.33, shore);
+                    float tailrace = (1. - smoothstep(.7, 2.4, abs(xz.x + .53))) * (1. - smoothstep(.39, .62, abs(xz.y + 29.7)));
+                    vec3 view = mix(cameraPosition - world, -eyeDirection * 80., overview);
+                    vec3 e = normalize(view);
+                    float nearEye = 1. - smoothstep(5., 19., length(view));
+
+                    // Drift downstream in the brook and west with the wheel.
+                    // Blend the samples, not the phases, so long sessions
+                    // never stretch the transition at the edge of the wake.
+                    // Vary the wavefront across long fetches without a second texture.
+                    float basin = smoothstep(14.,19.,world.z);
+                    vec2 drift = vec2(0.);
+                    if (basin > 0.) {
+                        drift = texture2D(ripples, xz * mat2(.019,.035,-.035,.019) + rippleTime * vec2(.006,-.009)).rg - .5;
+                    }
+                    vec4 swell = texture2D(ripples, xz * .27 + .26 * basin * drift + rippleTime * vec2(.0243, -.0432));
+                    if (channel && !trough) {
+                        // Blend three moving samples at bends. The race travels
+                        // west, the side runs south and both feeder sets inward.
+                        float bend = smoothstep(7.15, 7.53, abs(xz.x));
+                        float header = 1. - smoothstep(-29.76, -29.31, xz.y);
+                        vec4 race = texture2D(ripples, xz * .27 + vec2(rippleTime * .115, 0.));
+                        vec4 side = texture2D(ripples, xz * .27 - vec2(0., rippleTime * .08));
+                        vec4 feeder = texture2D(ripples, xz * .27 + vec2(sign(xz.x) * rippleTime * .065, 0.));
+                        if (branch) {
+                            float turn = smoothstep(-36.99,-35.26,xz.y) * (1.-smoothstep(-31.4,-29.74,xz.y));
+                            swell = mix(race, side, turn);
+                        } else {
+                            swell = mix(mix(feeder, side, bend), race, header * (1. - .5 * bend));
+                        }
+                    }
+                    vec4 chop = texture2D(ripples, xz.yx * vec2(.59, -.41) + (swell.rg - .5) * .055 - rippleTime * .039);
+                    vec2 slope = (swell.rg - .5) * 1.62 + (chop.gr - .5) * .76;
+                    float openLake = smoothstep(15.,22.,world.z) * smoothstep(.18,3.8,shore);
+                    slope = mix(slope, (.26 + .26*nearEye)*slope + .55*drift + .53*(chop.rg-.5), basin);
+                    if (!channel) {
+                        vec2 wave = texture2D(ripples,xz*vec2(.42,.87)+drift*.09+
+                            vec2(.021,-.132)*rippleTime+.036*chop.rg).rg-.5;
+                        vec2 tilt=vec2(cos(dot(xz,vec2(.92,2.56))-1.93*rippleTime),
+                                       cos(dot(xz,vec2(2.09,-1.25))-.98*rippleTime));
+                        slope += wave*.84 - vec2(.16*tilt.x+.17*tilt.y,.55*tilt.x-.13*tilt.y);
+                    }
+                    vec2 source = xz - impact;
+                    float surge = 0.;
+                    if (dot(source, source) < 5.34) {
+                        float d = length(source*vec2(.78,1.));
+                        surge = sin(25. * d - 4.3 * rippleTime + .47 * slope.y) * (1. - smoothstep(.0, 1.8, d));
+                        slope += source * (surge / (.16 + d));
+                    }
+                    float drop = 0.;
+                    if (weather.y > .001 && !trough && nearEye > .0) {
+                        vec2 cell = xz * 1.8;
+                        float seed = fract(sin(dot(floor(cell), vec2(12.99, 78.23))) * 4317.27);
+                        vec2 offset = fract(cell) - .5 + .16 * (fract(vec2(seed * 17., seed * 31.)) - .5);
+                        float age = fract(rippleTime * 1.37 + seed);
+                        float wave = length(offset) - .39 * age;
+                        drop = (1. - smoothstep(.0, .038, abs(wave))) * (1. - age) * weather.y * nearEye;
+                        slope += offset * (drop * 13.);
+                    }
+                    vec3 n = normalize(vec3(slope.x, 10. - tailrace * 4., slope.y));
                     float fresnel = pow(1. - clamp(abs(dot(e, n)), 0., 1.), 3.);
-                    float gloss = pow(max(0., dot(n, normalize(e + lightDirection))), 62.);
-                    vec3 waterTone = mix(vec3(.115, .40, .43), vec3(.082, .207, .29), darkness);
-                    vec3 shade = mix(waterTone, skyTone, .16 + .42 * fresnel);
-                    shade += (vec3(.11, .18, .19) * a + vec3(.06, .10, .11) * b) * (.31 - .19 * darkness);
-                    float ripple = smoothstep(.55, 1., sin(xz.y * 12.5 - rippleTime * 2.9 + a * 1.35));
-                    shade += vec3(.11, .20, .21) * ripple * (.54 - darkness * .33);
-                    shade += gloss * mix(vec3(.61, .64, .52), vec3(.16, .21, .29), darkness);
-                    vec2 uv = mirrorUV.xy / max(.0001, mirrorUV.w) * .5 + .5 + vec2(a * .006, b * .008);
+                    float gloss = pow(clamp(dot(n, normalize(e + lightDirection)), 0., 1.), 108.);
+                    gloss *= 1. - basin * (.69 - .31 * nearEye);
+
+                    // Project highlights and the pebble pattern below the
+                    // surface, so their apparent position shifts with the eye.
+                    vec2 bottom = xz - e.xz * (channel ? .055 : mix(.09,2.72,openLake)*.64 + .79*(1.-shallow)) + slope * .035;
+                    vec4 gravel = texture2D(ripples, bottom * .72);
+                    vec4 lens = texture2D(ripples, bottom * .225 + slope * .062 + rippleTime * vec2(.014, -.017));
+                    float caustic = lens.b * (.28 + chop.b * .6 + swell.r * .38) + .25 * chop.b;
+                    vec3 depth = mix(vec3(.073,.224,.264), vec3(.11,.52,.58), sun);
+                    depth = mix(depth, mix(vec3(.041,.153,.211),vec3(.081,.372,.486),sun),openLake);
+                    vec3 shade = depth * (.83 + .17 * shallow + .10 * slope.x + .074 * slope.y);
+                    shade += vec3(.18,.18,.06) * shallow * (.25 + .75 * sun);
+                    shade += vec3(.135,.145,.12) * (gravel.a - .32) * (.35 + shallow) * sun * nearEye;
+                    shade += vec3(.17,.275,.24) * caustic * (.16 + .84 * sun) * (.24 + .76 * nearEye);
+                    if (!channel) {
+                        float crest=smoothstep(.91,1.61,slope.y+.38*slope.x);
+                        shade+=vec3(.17,.24,.25)*crest*(.54+.46*sun)*(.45+.55*nearEye);
+                    }
+                    shade = mix(shade, skyTone, .095 + .52 * fresnel);
+
+                    vec2 uv = mirrorUV.xy / max(.0001, mirrorUV.w) * .5 + .5 + slope * vec2(.009, .017);
                     vec2 edge = smoothstep(vec2(0.), vec2(.04), uv) * smoothstep(vec2(0.), vec2(.04), 1. - uv);
                     vec4 echo = texture2D(reflection, clamp(uv, 0., 1.));
-                    float mirrorStrength = reflected * step(.0001, mirrorUV.w) * edge.x * edge.y * echo.a * (.51 + .31 * fresnel);
-                    gl_FragColor = vec4(mix(shade, echo.rgb, mirrorStrength),
-                        clamp(.50 + fresnel * .30 + mirrorStrength * .21, 0., .91));
+                    float mirrorStrength = channel ? 0. : reflected * step(.0001, mirrorUV.w) * edge.x * edge.y * echo.a * (.48 + .31 * fresnel);
+                    vec3 color = mix(shade, echo.rgb, mirrorStrength);
+                    float alpha = clamp((channel ? .63 : .47) + .19 * openLake + fresnel * .32 + mirrorStrength * .19, 0., .94);
+
+                    // Break the thin edge glints into moving fragments. The
+                    // wheel leaves stronger whitewater on its downstream side.
+                    float rim = (channel ? .035 : .087) * (.84 + slope.x * .39);
+                    float foam = (1. - smoothstep(.0, rim, shore)) * (.08 + .71 * chop.b + .45 * swell.r);
+                    foam += .27 * smoothstep(.34,.88,surge);
+                    vec2 churn = source * vec2(.55, 1.48);
+                    float froth = 1. - smoothstep(.29,.91,length(churn)+.19*slope.x+.09*slope.y);
+                    foam += froth * (.29+.45*swell.a+.30*chop.b);
+                    color=mix(color,vec3(.58,.75,.76)*(.43+.57*sun),froth*.65);
+                    alpha+=.38*froth;
+                    foam += tailrace * smoothstep(.32, .91, swell.b + .55 * chop.a + .25 * slope.x);
+                    float light = .39 + .61 * sun;
+                    color += vec3(.53,.60,.54) * light * (.64 * foam + .58 * drop);
+                    float sparkle = smoothstep(.77, 1.08, slope.y) * smoothstep(.34, .83, chop.b);
+                    gloss += sparkle * sun * nearEye * .62;
+                    color += mix(vec3(.16,.21,.29), vec3(.74,.71,.58), sun) * gloss;
+                    alpha = min(.97, alpha + .25 * (foam + drop + gloss));
+                    if (climate.y > 0.) {
+                        // Ice grows in stationary patches. The fine white veins
+                        // follow the same spatial field during freezing and thawing.
+                        vec2 q = xz + .062 * sin(xz.yx * 3.43) + .023 * sin(xz * 7.1);
+                        float pane = sin(q.x*1.1 + q.y*.54) * cos(q.y*1.8 - q.x*.84);
+                        float vein = 1. - smoothstep(.0, .052, abs(pane + .13*sin(q.x*6.)));
+                        float crystal = .03 * sin(q.x*48. + q.y*21.) * cos(q.x*23. - q.y*37.);
+                        float frozen = smoothstep(.025, .91, climate.y * 1.24 - .28 * (.5 + .5*pane));
+                        vec3 ice = mix(vec3(.54,.79,.87), vec3(.87,.95,1.), .48 + .21*pane + .25*fresnel + crystal);
+                        ice *= mix(vec3(1.), vec3(.53,.63,.81), darkness);
+                        color = mix(color, ice + (.13 + .07 * pane) * vein, frozen);
+                        alpha = mix(alpha, .975, frozen);
+                    }
+                    gl_FragColor = vec4(color, alpha);
                 }`
         });
-        // Irrigation channels share the stream shader, reflection pass and clock.
-        function channel(x,z,w,d) {
-            const y=2.074, l=x-w/2,r=x+w/2,a=z-d/2,b=z+d/2;
-            appendQuad(surfacePoints,[l,y,a],[l,y,b],[r,y,b],[r,y,a]);
-            streamBounds.expandByPoint(point.set(l,y,a));
-            streamBounds.expandByPoint(point.set(r,y,b));
+        // Share the field layout and measure bank distance only to real banks.
+        // Contiguous cells have identical edge samples at every T-junction.
+        const {cells, banks: channelBanks} = window.myHomeIrrigation;
+        for (const [x0,z0,x1,z1] of cells) {
+            for (let j = 0; j <= 2; j++) for (let i = 0; i <= 2; i++) {
+                const x = x0 + (x1 - x0) * i * .5, z = z0 + (z1 - z0) * j * .5;
+                let distance = 1;
+                for (const [cx,cz,w,d] of channelBanks) {
+                    const dx = Math.max(0, Math.abs(x - cx) - w);
+                    const dz = Math.max(0, Math.abs(z - cz) - d);
+                    distance = Math.min(distance, dx * dx + dz * dz);
+                }
+                gridVertex(x, 2.074, z, Math.sqrt(distance), i, j);
+            }
         }
-        for (const side of [-1,1]) {
-            channel(side*7.34,-25.9,.48,7.96);
-            for (let row=0;row<3;row++) channel(side*4,-23.29-row*2.65,6.2,.36);
+        const spring = window.createMyHomeSpring(THREE, scene, terrain.spring, uniforms);
+        const {branch}=spring;
+        const firstRaceTriangle=triangles.length;
+        for (let i=0; i<branch.length; i++) {
+            const row=branch[i];
+            for (let j=0; j<row.length; j++) {
+                const k=depths.length;
+                surfacePoints.push(...row[j]);
+                depths.push(j === 1 ? .26 : 0);
+                if (i && j) triangles.push(k-4,k-1,k, k-4,k,k-3);
+            }
         }
-        channel(0,-29.7,14.2,.52);
-        const surface = mesh(surfacePoints, surfaceMaterial);
+        // Index only the narrow, inclined ice sheets. Store plane
+        // coefficients from the rendered triangles, including the bend of
+        // the waterfall and the mitred corners of the irrigation feeder.
+        const slopes=new Map();
+        const bucket=(x,z)=>Math.floor(x*2)+64*Math.floor(z*2);
+        function record(points,faces,first) {
+            for(let i=first;i<faces.length;i+=3) {
+                const a=faces[i]*3,b=faces[i+1]*3,c=faces[i+2]*3;
+                const x=points[a], y=points[a+1], z=points[a+2];
+                const u=points[b]-x,v=points[b+2]-z,s=points[c]-x,t=points[c+2]-z;
+                const det=u*t-v*s;
+                if(Math.abs(det)<1e-8) continue;
+                const triangle={x,y,z,ux:t/det,uz:-s/det,vx:-v/det,vz:u/det,dy:points[b+1]-y,ey:points[c+1]-y};
+                for(let j=Math.floor(2*(z+Math.min(0,v,t))); j<=2*(z+Math.max(0,v,t)); j++)
+                    for(let k=Math.floor(2*(x+Math.min(0,u,s))); k<=2*(x+Math.max(0,u,s)); k++) {
+                        const id=k+64*j;
+                        if(!slopes.has(id)) slopes.set(id,[]);
+                        slopes.get(id).push(triangle);
+                    }
+            }
+        }
+        record(spring.vertices,spring.indices,0);
+        record(surfacePoints,triangles,firstRaceTriangle);
+        function slopedHeight(x,z) {
+            const list=slopes.get(bucket(x,z));
+            if(!list) return -Infinity;
+            let h=-Infinity;
+            for(const p of list) {
+                const u=(x-p.x)*p.ux+(z-p.z)*p.uz;
+                const v=(x-p.x)*p.vx+(z-p.z)*p.vz;
+                if(u>=-1e-6 && v>=-1e-6 && u+v<=1.000001) h=Math.max(h,p.y+u*p.dy+v*p.ey);
+            }
+            return h;
+        }
+        const stable = terrain.ranch.stable;
+        for (let j = 0; j <= 2; j++) for (let i = 0; i <= 2; i++) {
+            gridVertex(stable.x + 4.5 + (i - 1) * .75, 2.596, stable.z + (j - 1) * .34,
+                i === 1 && j === 1 ? .34 : 0, i, j);
+        }
+        const cullPlants=window.createMyHomeAquatics(THREE,scene,terrain,valley,noise,uniforms);
+        const surfaceGeometry = new THREE.BufferGeometry();
+        surfaceGeometry.setAttribute('position', new THREE.Float32BufferAttribute(surfacePoints, 3));
+        surfaceGeometry.setAttribute('bank', new THREE.Float32BufferAttribute(depths, 1));
+        surfaceGeometry.setIndex(triangles);
+        const surface = new THREE.Mesh(surfaceGeometry, surfaceMaterial);
         surface.renderOrder = 1;
         scene.add(surface);
-        const falls = mesh(fallPoints, new THREE.ShaderMaterial({
-            uniforms, vertexShader, transparent: true, depthWrite: false, side: THREE.DoubleSide,
-            fragmentShader: `
-                uniform float rippleTime, darkness;
-                varying vec3 world;
-                void main() {
-                    float thread = sin(world.x * 61. + sin(world.y * 3. + rippleTime * 5.) * 1.3);
-                    float flow = sin(world.y * 8. + world.x * 32. + rippleTime * 9.);
-                    float foam = smoothstep(.6, 1., thread) * (.6 + flow * .4);
-                    vec3 tint = mix(vec3(.45, .68, .70), vec3(.20, .33, .41), darkness);
-                    gl_FragColor = vec4(tint * (.77 + foam * .74), .43 + foam * .28);
-                }`
-        }));
-        falls.renderOrder = 2;
-        scene.add(falls);
 
         const nextView = new THREE.Matrix4();
         let nextReflection = 0, reflectedDarkness = -1;
         return {
-            supports(x, y, z) {
-                return y < .77 && y > -.5 && waterKeys.has(`${Math.floor(x)},${Math.floor(z)}`);
+            floorAt(x,z) {
+                // Keep the original wading height in liquid water, even
+                // above the deeper hollows. The valley still supplies the
+                // actual shore, deck and obstacle heights.
+                const frozen = climate.value.y >= .82;
+                if (frozen && z < -29.43 && x >= 7.7) {
+                    const slope=slopedHeight(x,z);
+                    if (Number.isFinite(slope)) return slope;
+                }
+                if (z >= river.start && z < lake.south &&
+                    (z < lake.north ? x>4 && x<20 : x>lake.west && x<lake.east)) {
+                    const bed = valley.bedAt(x,z);
+                    if (bed < level) return frozen ? level : .77;
+                }
+                const pool=terrain.fountain;
+                const r2=(x-pool.x)**2+(z-pool.z)**2;
+                if(r2<2.02**2) return r2>1.38**2 ? 2.754 : frozen ? 2.552 : 2.51;
+                const dx=Math.abs(x-stable.x-4.5), dz=Math.abs(z-stable.z);
+                if(dx<1.12 && dz<.69) return dx>.75 || dz>.34 ? 2.665 : frozen ? 2.596 : 2.58;
+                if (!frozen) return -Infinity;
+                if (z <= -21 && z >= -30.34 && Math.abs(x) <= 7.74 &&
+                    cells.some(([a,b,c,d]) => x>=a && x<=c && z>=b && z<=d)) return 2.074;
+                return -Infinity;
             },
             setLight(sky, direction, darkness) {
                 uniforms.skyTone.value.copy(sky);
@@ -216,11 +456,12 @@
                 materials.glow.color.set('#fbc779').multiplyScalar(.56 + darkness * .72);
             },
             update(renderer, camera, frustum, time, waves, overhead, touchCameraMoving) {
+                cullPlants(frustum);
                 uniforms.rippleTime.value = waves;
                 uniforms.overview.value = overhead;
                 camera.getWorldDirection(uniforms.eyeDirection.value);
                 // Reuse the last projected reflection during touch drags while ripples keep moving.
-                if (touchCameraMoving || time < nextReflection || !frustum.intersectsBox(streamBounds) || camera.position.y <= level) return;
+                if (climate.value.y >= .99 || touchCameraMoving || time < nextReflection || !frustum.intersectsBox(streamBounds) || camera.position.y <= level) return;
                 nextView.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
                 if (uniforms.reflected.value && nextView.equals(uniforms.reflectFrom.value) &&
                     Math.abs(uniforms.darkness.value - reflectedDarkness) < .04) return;

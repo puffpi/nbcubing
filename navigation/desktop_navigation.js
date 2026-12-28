@@ -46,7 +46,8 @@
 
     function tabs(selector, labels = {}) {
         return Array.from(document.querySelectorAll(selector + ' button'), tab => ({
-            label: labels[tab.dataset.profileTab] || tab.textContent,
+            label: labels[tab.dataset.profileTab] || tab.firstChild.textContent,
+            unread: tab.querySelector('[data-chat-unread]'),
             page: tab.dataset.page || 'account-page',
             open: () => tab.dataset.profileTab ? tab.click() : MobileNavigation.openPage(tab.dataset.page)
         }));
@@ -104,7 +105,7 @@
         const trigger = document.createElement('button');
         trigger.type = 'button';
         trigger.textContent = headings[section] || source.getAttribute('aria-label');
-        if (section === 'system') trigger.append(source.querySelector('[data-chat-unread]').cloneNode());
+        if (section === 'system') trigger.append(source.querySelector('[data-chat-unread]').cloneNode(true));
         trigger.insertAdjacentHTML('beforeend', '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>');
         const list = document.createElement('div');
         list.id = 'desktop-menu-' + section;
@@ -123,6 +124,7 @@
             } else {
                 link.textContent = entry.label;
             }
+            if (entry.unread) link.append(entry.unread.cloneNode(true));
             link.addEventListener('click', event => {
                 event.preventDefault();
                 close();

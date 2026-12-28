@@ -620,8 +620,7 @@
             if (!alreadyHandled) schedule();
         });
     }
-    homeTabs.addEventListener('click', event => {
-        const selected = event.target.closest('[data-home-view]');
+    function selectHomeTab(selected) {
         if (!selected || selected.hasAttribute('aria-current')) return;
         if (currentPage === 'news-page') {
             homePage.dataset.homeView = 'home';
@@ -634,7 +633,17 @@
         if (selected.dataset.homeView === 'news') window.loadHomeNews?.();
         positionSectionIndicator(homeTabs);
         window.scrollTo({ top: 0, behavior: 'instant' });
-    });
+    }
+    homeTabs.addEventListener('click', event => selectHomeTab(event.target.closest('[data-home-view]')));
+
+    // 资讯 is a view inside the home page. 全部动态 has a separate page and history entry.
+    function backFromHomeNews() {
+        if (desktop.matches || currentPage !== homePage.id || homePage.dataset.homeView !== 'news') return false;
+        stopScrollContinuation();
+        expandDock();
+        selectHomeTab(homeTabs.querySelector('[data-home-view="home"]'));
+        return true;
+    }
 
     // The dock already commits on pointerdown. Do not replay a second click on release.
     for (const bar of (window.PointerEvent ? [sectionHeader] : [actions, sectionHeader])) {
@@ -825,7 +834,15 @@
         );
     }
 
-    function renderHomeSummary() {
+    async function renderHomeSummary() {
+        if (homeSummary.hidden) return;
+        try {
+            await loadHomeLedger();
+        } catch (error) {
+            if (!homeSummary.hidden) homeSummary.querySelector('[data-home-cash]').textContent = '暂时无法载入';
+            return;
+        }
+        if (homeSummary.hidden) return;
         const ledger = window.MyHomeFeed;
         const state = ledger.preview();
         homeSummary.querySelector('[data-home-cash]').textContent = ledger.formatMoney(state.cash);
@@ -936,7 +953,7 @@
             pageChanged(currentPage);
         }
     });
-    window.MobileNavigation = { openPage, pageChanged, isMobileOnlyHub, preservesParent, replacesPage, transitionPracticeDock };
+    window.MobileNavigation = { openPage, pageChanged, backFromHomeNews, isMobileOnlyHub, preservesParent, replacesPage, transitionPracticeDock };
     reducedMotion.addEventListener('change', () => {
         if (!reducedMotion.matches) return;
         finishSideMotion();
@@ -946,7 +963,7 @@
         if (!document.hidden && !homeSummary.hidden) renderHomeSummary();
     });
     window.addEventListener('storage', event => {
-        if (!homeSummary.hidden && (event.key === window.MyHomeFeed.key || event.key === null)) renderHomeSummary();
+        if (!homeSummary.hidden && (event.key === window.TimerRewards?.key || event.key === null)) renderHomeSummary();
     });
     mountToolCards();
     pageChanged(document.querySelector('.page-container.active')?.id || homePage.id);

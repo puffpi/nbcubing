@@ -326,34 +326,82 @@ function sliceSquare1(top, bottom) {
     return [nextTop, nextBottom];
 }
 
-function getSquare1Scramble() {
-    let top = [0, 0, 8, 1, 1, 9, 2, 2, 10, 3, 3, 11];
-    let bottom = [4, 4, 12, 5, 5, 13, 6, 6, 14, 7, 7, 15];
-    const moves = [];
-    const length=12+randomInt(5);let variedOpeningMoves=0;
+// 相同角、棱轮廓即视作同形。忽略各层独立转角和上下层互换，保留镜像差异。
+function square1Outline(layer) {
+    let mask = 0;
+    for (let i = 0; i < 12; i++) {
+        if (layer[i] === layer[(i + 1) % 12]) mask |= 1 << i;
+    }
+    let best = mask;
+    for (let shift = 1; shift < 12; shift++) {
+        best = Math.min(best, ((mask << shift) | (mask >>> (12 - shift))) & 0xfff);
+    }
+    return best;
+}
 
-    for (let step = 0; step < length; step++) {
+function square1Shape(top, bottom) {
+    const a = square1Outline(top), b = square1Outline(bottom);
+    return (Math.min(a, b) << 12) | Math.max(a, b);
+}
+
+function square1Turns(layer, direction) {
+    const turns = [];
+    for (let amount = -5; amount <= 6; amount++) {
+        const ring = rotateSquare1Layer(layer, direction * amount);
+        if (canSliceSquare1(ring)) turns.push({ amount, ring });
+    }
+    return turns;
+}
+
+// 同一 Worker 按请求顺序填充预生成队列，缓存跨批次保留。
+const recentSquare1Shapes = [];
+function getSquare1Scramble() {
+    const moves = [], length = 12 + randomInt(5);
+
+    function extend(top, bottom, varied) {
+        const step = moves.length, final = step === length - 1;
         const candidates = [];
-        for (let upper = -5; upper <= 6; upper++) {
-            for (let lower = -5; lower <= 6; lower++) {
+        const upperTurns = square1Turns(top, 1), lowerTurns = square1Turns(bottom, -1);
+        let total = 0;
+        for (const { amount: upper, ring: a } of upperTurns) {
+            for (const { amount: lower, ring: b } of lowerTurns) {
                 if (upper === 0 && lower === 0) continue;
-                const nextTop = rotateSquare1Layer(top, upper);
-                const nextBottom = rotateSquare1Layer(bottom, -lower);
-                if (!canSliceSquare1(nextTop) || !canSliceSquare1(nextBottom)) continue;
-                const [slicedTop, slicedBottom] = sliceSquare1(nextTop, nextBottom);
- if(step<5&&(!hasSquare1CubeShape(slicedTop)||!hasSquare1CubeShape(slicedBottom)))continue;
- const isVaried=upper%3!==0||lower%3!==0;
- if(step<5&&step>=3&&variedOpeningMoves<2&&!isVaried)continue;
- if (moves.length && moves[moves.length - 1] === `(${upper},${lower})`) continue;
-                candidates.push({ upper, lower, slicedTop, slicedBottom, isVaried });
+                const text = `(${upper},${lower})`;
+                if (text === moves[step - 1]) continue;
+                const isVaried = upper % 3 !== 0 || lower % 3 !== 0;
+                if (step >= 3 && step < 5 && varied < 2 && !isVaried) continue;
+                const [nextTop, nextBottom] = sliceSquare1(a, b);
+                if (step < 5 && (!hasSquare1CubeShape(nextTop) || !hasSquare1CubeShape(nextBottom))) continue;
+                const shape = final ? square1Shape(nextTop, nextBottom) : null;
+                if (final && recentSquare1Shapes.includes(shape)) continue;
+                // 斜切后半圈总能再切。降低每个 6 的权重，使其总体占比接近 1/12。
+                const weight = (upper === 6 ? 4 : 9) * (lower === 6 ? 4 : 9);
+                total += weight;
+                candidates.push({ text, nextTop, nextBottom, isVaried, shape, weight });
             }
         }
-        const move = candidates[Math.floor(randomUnit() * candidates.length)];
-        if (!move) throw new Error('SQ1 无法生成合法的后续斜切');
-        moves.push(`(${move.upper},${move.lower})`);
-        if(step<5&&move.isVaried)variedOpeningMoves++;top = move.slicedTop;
-        bottom = move.slicedBottom;
+        // 末步所有合法终形都撞到近期记录时，退一步换条路径，保留抽到的长度。
+        while (total > 0) {
+            let ticket = randomInt(total);
+            const index = candidates.findIndex(move => (ticket -= move.weight) < 0);
+            const move = candidates[index];
+            moves.push(move.text);
+            if (final) {
+                recentSquare1Shapes.push(move.shape);
+                if (recentSquare1Shapes.length > 5) recentSquare1Shapes.shift();
+                return true;
+            }
+            if (extend(move.nextTop, move.nextBottom, varied + Number(move.isVaried))) return true;
+            moves.pop();
+            candidates.splice(index, 1);
+            total -= move.weight;
+        }
+        return false;
     }
+
+    const top = [0, 0, 8, 1, 1, 9, 2, 2, 10, 3, 3, 11];
+    const bottom = [4, 4, 12, 5, 5, 13, 6, 6, 14, 7, 7, 15];
+    if (!extend(top, bottom, 0)) throw new Error('SQ1 无法生成合法的后续斜切');
     return moves.join(' / ') + ' /';
 }
 

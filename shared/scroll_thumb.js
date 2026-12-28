@@ -2,11 +2,11 @@
 (() => {
     // Explicit internal scroll areas. Never infer opt-in from overflow:auto.
     // Page pickers, the document and the timer history (its own thumb) stay out.
+    const menus = '.inline-picker-menu, .autocomplete-list, .directory-filter-options, .directory-pk-suggestions';
     const candidates = [
-        '.autocomplete-list', '.inline-picker-menu', '.directory-filter-options',
-        '.directory-pk-suggestions', '#pk-modal-list', '#pk-confirm-modal > .pk-confirm-card',
+        menus, '#pk-modal-list', '#pk-confirm-modal > .pk-confirm-card',
         '.competition-detail-people-list', '.monthly-entry-loading',
-        '.discovery-page .d-dialog', '#d-lab-input',
+        '.discovery-page .d-dialog',
         '.avg-scroll-container', '.dist-chart-container',
         '.timer-daily-card', '#timer-sort-dialog',
         '#timer-practice-panel', '#timer-goal-dialog', '#timer-db-skipped',
@@ -24,8 +24,10 @@
         '.my-home-settings-layout [data-my-home-settings-panel]', '#my-home-page dialog.my-home-funds[open]'
     ].join(',');
     const settingsPanel = '[data-my-home-settings-panel]';
+    const fixedLane = settingsPanel + ', .avg-scroll-container';
+    const localAreas = menus + ', .avg-scroll-container';
     const tracks = new Map();
-    let frame, discovery;
+    let frame, discovery, needsScrollLayout = false;
     const dirty = new Set();
     const queue = (root = null) => {
         if (!root) {
@@ -37,14 +39,28 @@
         if (!discovery) discovery = requestAnimationFrame(() => setTimeout(discover, 0));
     };
     const resize = new ResizeObserver(()=>queue());
-    function attach(el, host) {
+    function moveThumb(el, item) {
+        const offset = Math.max(0, Math.min(1, el.scrollTop / item.range)) * item.travel;
+        item.track.style.transform = 'translateY(' + offset + 'px)';
+    }
+    function reveal(item) {
+        if (!item.autoHide) return;
+        if (!item.hideTimer) item.track.classList.add('scrolling');
+        clearTimeout(item.hideTimer);
+        item.hideTimer = setTimeout(() => {
+            item.track.classList.remove('scrolling');
+            item.hideTimer = 0;
+        }, 700);
+    }
+    function attach(el, host, local) {
         const track = document.createElement('div');
         const thumb = document.createElement('i');
         track.className = 'vertical-scroll-track';
         track.setAttribute('aria-hidden','true');
         track.append(thumb);
         host.append(track);
-        const item = {track,thumb,host};
+        const item = {track, local, autoHide: el.matches('.avg-scroll-container')};
+        if (item.autoHide) track.classList.add('auto-hide');
         tracks.set(el,item);
         el.classList.add('custom-scroll-y');
         let drag;
@@ -58,10 +74,11 @@
             track.classList.add('dragging');
         };
         track.onpointermove = e => {
+            if (e.pointerType === 'mouse') reveal(item);
             if (drag?.id !== e.pointerId) return;
             e.stopPropagation();
             el.scrollTop = drag.top + (axis(e)-drag.start)*drag.ratio;
-            queue();
+            moveThumb(el, item);
         };
         track.onpointerup = track.onpointercancel = track.onlostpointercapture = e => {
             if (drag?.id !== e.pointerId) return;
@@ -80,7 +97,7 @@
     function watch(el) {
         if (watched.has(el) || el.matches('html,body,.page-container,#ce-history')) return;
         // Reserve the same text width even on the first paint after a tab switch.
-        if (el.matches(settingsPanel)) el.classList.add('custom-scroll-y');
+        if (el.matches(fixedLane)) el.classList.add('custom-scroll-y');
         resize.observe(el);
         watched.add(el);
     }
@@ -106,6 +123,7 @@
     }
     function layout() {
         frame = 0;
+        needsScrollLayout = false;
         const visible = new Set();
         for (const el of watched) {
             if (el.closest('.page-container:not(.active)')) continue;
@@ -122,43 +140,72 @@
                 el.classList.add('scroll-lane');
             }
             if (el.scrollHeight <= height+1) continue;
-            if (!tracks.has(el) && !el.matches(settingsPanel)) {
+            if (!tracks.has(el) && !el.matches(fixedLane)) {
                 const bar = getComputedStyle(el,'::-webkit-scrollbar');
                 if (bar.display === 'none' || bar.width === '0px') continue;
             }
-            const host = el.closest('dialog[open]') || document.body;
-            const modal = host !== document.body;
-            const rotated = modal && !!host.closest('#my-home-page[data-rotated]');
-            const rect = el.getBoundingClientRect();
-            const base = modal && host.getBoundingClientRect();
-            const y = modal ? (rotated ? base.right-rect.right : rect.top-base.top) + host.scrollTop-host.clientTop : rect.top;
-            const x = modal ? (rotated ? rect.bottom-base.top : rect.right-base.left)-host.clientLeft : rect.right;
-            if (!modal && (y+height<0 || y>innerHeight)) continue;
-            const item = tracks.get(el) || attach(el,host);
+            // Menus and their thumbs share a positioning context. Native scroll chaining
+            // moves both in the same frame, even when the page scrolls on the compositor.
+            const local = el.matches(localAreas);
+            const dialog = el.closest('dialog[open]');
+            const host = local ? el.parentElement : dialog || document.body;
+            const rotated = !!dialog?.closest('#my-home-page[data-rotated]');
+            let x, y;
+            if (local) {
+                x = el.offsetLeft + el.offsetWidth;
+                y = el.offsetTop;
+            } else {
+                needsScrollLayout = true;
+                const rect = el.getBoundingClientRect();
+                const base = dialog?.getBoundingClientRect();
+                y = dialog ? (rotated ? base.right-rect.right : rect.top-base.top) + dialog.scrollTop-dialog.clientTop : rect.top;
+                x = dialog ? (rotated ? rect.bottom-base.top : rect.right-base.left)-dialog.clientLeft : rect.right;
+                if (!dialog && (y+height<0 || y>innerHeight)) continue;
+            }
+            const item = tracks.get(el) || attach(el, host, local);
+            if (item.track.parentElement !== host) host.append(item.track);
             visible.add(el);
             const size = Math.max(24,(height-8)*height/el.scrollHeight);
             item.range = el.scrollHeight-height;
             item.travel = Math.max(0,height-8-size);
             item.rotated = rotated;
-            const offset = Math.max(0,Math.min(1,el.scrollTop/item.range))*item.travel;
-            Object.assign(item.track.style,{position:modal?'absolute':'fixed',left:(x-16)+'px',top:(y+4+offset)+'px',height:size+'px'});
+            Object.assign(item.track.style, {
+                position: local || dialog ? 'absolute' : 'fixed',
+                left: (x-16)+'px', top: (y+4)+'px', height: size+'px'
+            });
+            moveThumb(el, item);
         }
         for (const [el,item] of tracks) if (!visible.has(el)) {
+            clearTimeout(item.hideTimer);
             item.track.remove();
-            if (!el.matches(settingsPanel)) el.classList.remove('custom-scroll-y');
+            if (!el.matches(fixedLane)) el.classList.remove('custom-scroll-y');
             tracks.delete(el);
         }
     }
     new MutationObserver(records=>{
-        let settingsChanged = false;
+        let measureBeforePaint = false;
         for (const change of records) {
             const target = change.target;
-            if (target.closest?.('.vertical-scroll-track')) continue;
+            // History recycles its own rows and thumb. Scanning them on every
+            // fling would schedule a separate site-wide scrollbar layout pass.
+            if (target.closest?.('.vertical-scroll-track, #timer-history-list')) continue;
+            // Average text and popup visibility change in one task. Mount the thumb
+            // inside the card before the native scrollbar can appear for a frame.
+            if (change.type === 'childList' && target.id === 'avg-time-list') {
+                watch(target.parentElement);
+                measureBeforePaint = true;
+                continue;
+            }
             // 'hidden' changes on both panels in one task. Measure the new one before paint,
             // without waiting for the deferred discovery pass or a second ResizeObserver frame.
             if (change.attributeName === 'hidden' && target.matches(settingsPanel)) {
                 watch(target);
-                settingsChanged = true;
+                measureBeforePaint = true;
+                continue;
+            }
+            if (change.attributeName === 'hidden' && target.matches(menus)) {
+                watch(target);
+                queue();
                 continue;
             }
             if (change.type === 'childList') {
@@ -171,12 +218,17 @@
                 queue(target);
             } else if (watched.has(target)) queue();
         }
-        if (settingsChanged) {
+        if (measureBeforePaint) {
             cancelAnimationFrame(frame);
             layout();
         }
     }).observe(document.body,{childList:true,subtree:true,attributes:true,attributeFilter:['open','hidden','class']});
-    document.addEventListener('scroll',()=>queue(),true);
+    document.addEventListener('scroll', event => {
+        const item = tracks.get(event.target);
+        if (item) reveal(item);
+        if (item?.local) moveThumb(event.target, item);
+        else if (needsScrollLayout) queue();
+    }, true);
     document.addEventListener('input',()=>queue(),true);
     window.addEventListener('resize',()=>queue(document));
     queue(document);

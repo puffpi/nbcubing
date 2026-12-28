@@ -3,7 +3,7 @@
  'use strict';
  const finite=Number.isFinite,clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
  function effective(record){return record.penalty==='DNF'||record.penalty==='DNS'||record.smartAborted?Infinity:record.rawMs+(record.penalty==='+2'?2000:0);}
- function record(value){if(!value||typeof value!=='object')return null;const penalty=['DNF','DNS','+2'].includes(value.penalty)?value.penalty:'';let rawMs=Number(value.rawMs);if(!finite(rawMs)&&['DNF','DNS'].includes(penalty))rawMs=0;if(!finite(rawMs)||rawMs<0||rawMs>86400000||(!rawMs&&!['DNF','DNS'].includes(penalty)))return null;return{rawMs,penalty,smartAborted:!!value.smartAborted,timestamp:typeof value.timestamp==='string'?value.timestamp.slice(0,40):''};}
+ function record(value){if(!value||typeof value!=='object')return null;const penalty=['DNF','DNS','+2'].includes(value.penalty)?value.penalty:'';let rawMs=Number(value.rawMs);if(!finite(rawMs)&&['DNF','DNS'].includes(penalty))rawMs=0;if(!finite(rawMs)||rawMs<0||rawMs>86400000||(!rawMs&&!['DNF','DNS'].includes(penalty)))return null;return{rawMs,penalty,smartAborted:!!value.smartAborted,cube:typeof value.cube==='string'&&value.cube||typeof value.cubeName==='string'&&value.cubeName||'',timestamp:typeof value.timestamp==='string'?value.timestamp.slice(0,40):''};}
  function parseTimes(text){
   if(typeof text!=='string'||text.length>1500000)throw Error('输入内容过长，请分批导入。');text=text.trim();if(!text)return[];
   if(/^(?:\ufeff)?["']?(?:序号|原始秒数|成绩秒数|rawMs|seconds|time)(?=["',\s])/i.test(text)&&text.includes(','))return parseCSV(text);
@@ -71,29 +71,195 @@ if(typeof window!=='undefined'&&typeof document!=='undefined'){
  const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
  const time=v=>v==null?'—':!Number.isFinite(v)?'DNF':v>=60000?Math.floor(v/60000)+':'+((v%60000)/1000).toFixed(2).padStart(5,'0'):(v/1000).toFixed(2);
  const lab={records:[],source:'尚未载入成绩',key:'',page:0,selection:0,compareMode:'all',compareDate:new Date(),averages:[{type:'ao',count:5},{type:'ao',count:12}],period:'day',visible:[true,true,true],series:[],stats:null,active:false};
- try{const old=JSON.parse(localStorage.getItem(KEY)||'null');if(Array.isArray(old?.draft?.records)&&old.draft.records.length<=20000){lab.records=old.draft.records.map(C.record).filter(Boolean);lab.source=old.draft.source||'上次载入的成绩';lab.key=old.draft.key||'';if(Array.isArray(old.averages)&&old.averages.length===2&&old.averages.every(v=>['ao','mo'].includes(v.type)&&Number.isInteger(v.count)&&v.count>=(v.type==='ao'?3:1)&&v.count<=10000))lab.averages=old.averages;}}catch{}
- function save(){try{const old=JSON.parse(localStorage.getItem(KEY)||'null')||{};localStorage.setItem(KEY,JSON.stringify({...old,version:1,averages:lab.averages,draft:{records:lab.records,source:lab.source,key:lab.key}}));}catch{notice('浏览器空间不足，本次读取仍可分析，但暂未保存。',true);}}
+ let dataset=null, draft=null, readRevision=0, pendingRead=false, lastLocalKey='';
+ try {
+  const old=JSON.parse(localStorage.getItem(KEY)||'null');
+  draft=old?.draft;
+  if(Array.isArray(old?.averages)&&old.averages.length===2&&old.averages.every(v=>['ao','mo'].includes(v.type)&&Number.isInteger(v.count)&&v.count>=(v.type==='ao'?3:1)&&v.count<=10000))lab.averages=old.averages;
+ }catch{}
+ function save(){
+  try {
+   // Store a pointer for local data, never a second copy of the whole timer.
+   // Keep small uploaded drafts intact. A partial draft would produce a partial PB workbook.
+   let saved=null;
+   if(dataset?.local)saved={local:true,key:lab.key};
+   else if(dataset&&dataset.groups.reduce((n,g)=>n+g.records.length,0)<=20000)saved={...dataset,key:lab.key};
+   localStorage.setItem(KEY,JSON.stringify({version:2,averages:lab.averages,draft:saved}));
+  }catch{notice('浏览器空间不足，本次读取仍可分析，但暂未保存。',true);}
+ }
+ function restoreDraft(){
+  const saved=draft;
+  draft=null;
+  if(!saved)return false;
+  if(saved.local||saved.key&&Array.isArray(saved.records)){
+   lab.key=saved.key;
+   readSource(saved.key);
+   return true;
+  }
+  try{
+   // Older drafts saved a single unnamed set of records.
+   const data=Array.isArray(saved.records)?window.AnalysisSources.single(saved.records):saved;
+   if(saved.source?.startsWith('文件 · '))data.filename=saved.source.slice(5);
+   if(!Array.isArray(data.groups)||!data.groups.length)return false;
+   const groups=data.groups.map(({key,records})=>{
+    if(typeof key!=='string'||!records.length||records.length>20000)throw Error();
+    return {key,records:records.map(C.record).filter(Boolean)};
+   });
+   lab.key=saved.key||'';
+   activate({...data,groups},lab.key);
+   return true;
+  }catch{return false;}
+ }
  function notice(text,error=false){$('d-lab-notice').textContent=text;$('d-lab-notice').classList.toggle('is-error',error);}
- function timerSources(){if(typeof timerHistoryData!=='undefined'&&timerHistoryData&&Object.values(timerHistoryData).some(a=>Array.isArray(a)&&a.length))return timerHistoryData;let data={};try{const p=JSON.parse(localStorage.getItem('nbTimerConfig')||'null');if(p?.historyCompressed&&window.LZString)p.history=JSON.parse(LZString.decompressFromUTF16(p.historyCompressed));if(p?.history&&typeof p.history==='object')data=p.history;}catch{}if(typeof timerHistoryData!=='undefined'&&timerHistoryData&&Object.values(timerHistoryData).some(a=>Array.isArray(a)&&a.length))data=timerHistoryData;return data;}
- function eventName(key){const practice=window.getFtoPracticeProject?.(key);if(practice)return practice.name;const smart=key.startsWith('smart-'),id=key.replace(/^smart-/,'');const found=[...(typeof eventDict!=='undefined'?eventDict:[]),...(typeof timerOtherEvents!=='undefined'?timerOtherEvents:[])].find(e=>e.id===id);return(smart?'智能 · ':'')+(found?.name||id);}
+ function timerSources(fresh=false){
+  const live=typeof timerHistoryData!=='undefined'?timerHistoryData:{};
+  // A pending asynchronous save may have newer solves than localStorage.
+  if(!fresh||(typeof timerStoragePending!=='undefined'&&timerStoragePending))return live;
+  const config=JSON.parse(localStorage.getItem('nbTimerConfig')||'null');
+  if(config?.historyCompressed)return JSON.parse(LZString.decompressFromUTF16(config.historyCompressed));
+  return config?.history||live;
+ }
+ function eventName(key){
+  if(!key)return '未指定项目';
+  const practice=window.getFtoPracticeProject?.(key);
+  if(practice)return practice.name;
+  const id=key.replace(/^smart-/,'');
+  const found=[...eventDict,...timerOtherEvents].find(e=>e.id===id);
+  return (key.startsWith('smart-')?'智能 · ':'')+(found?.name||id);
+ }
+ function sourceIcon(key){
+  const id=window.getFtoPracticeProject?.(key)?.id||key.replace(/^smart-/,'');
+  const other=timerOtherEvents.find(e=>e.id===id);
+  // Mini GC shares the timer navigation glyph. The full challenge has no icon.
+  let glyph=other?.iconClass;
+  if(!glyph&&id==='mini-guildford')glyph='unofficial-miniguild';
+  if(!glyph&&eventDict.some(e=>e.id===id))glyph='event-'+(id==='mbf'?'333mbo':id);
+  if(!glyph&&!other?.icon)return null;
+  const icon=document.createElement('span');
+  icon.className=glyph?'cubing-icon '+glyph:'d-source-symbol';
+  if(!glyph)icon.textContent=other.icon;
+  icon.setAttribute('aria-hidden','true');
+  return icon;
+ }
+ function ordered(groups){
+  const order=new Map(timerClearProjects().map((p,i)=>[p.key,i]));
+  return groups.map(g=>({...g,name:eventName(g.key)})).sort((a,b)=>(order.get(a.key)??order.size)-(order.get(b.key)??order.size));
+ }
+ function sourceEntries(){
+  if(dataset)return dataset.groups;
+  return ordered(Object.entries(timerSources()).filter(([,rows])=>Array.isArray(rows)&&rows.length)
+   .map(([key,records])=>({key,records})));
+ }
+ function chooseSource(key){
+  if(!dataset)return readSource(key);
+  // A file without an event is relabeled only in the analysis snapshot.
+  if(dataset.assignable)dataset.groups[0].key=key;
+  activate(dataset,key);
+ }
+ function cancelRead(){
+  ++readRevision;
+  if(pendingRead){
+   pendingRead=false;
+   page.querySelector('[data-action="pb"]').disabled=false;
+   notice('');
+  }
+ }
+ function activate(data,wanted){
+  cancelRead();
+  setInlinePickerOpen($('d-lab-source'),false);
+  data.groups=ordered(data.groups);
+  dataset=data;
+  const group=data.groups.find(g=>g.key===wanted)||data.groups[0];
+  const key=group?.key||'';
+  if(data.local)lastLocalKey=key;
+  $('d-lab-title').textContent=data.filename?'载入数据 · '+data.filename:'载入数据';
+  const origin=data.local?'NB Timer':data.filename?'文件':'历史草稿';
+  sources(group?.key);
+  load(group?.records||[],origin+(group?' · '+group.name:''),key);
+  if($('d-lab-notice').classList.contains('is-error'))return;
+  if(!group||!group.records.length)notice(group?'当前项目暂无成绩。':'暂无本地计时成绩。');
+  else if(data.assignable&&!key)notice('未提供项目名称，可在上方选择项目。');
+  else if(data.skipped)notice('已读取 '+data.groups.length+' 个项目，跳过 '+data.skipped+' 个不支持的分组。');
+  else if(data.groups.length>1)notice('已读取 '+data.groups.length+' 个项目，可切换项目查看分析。');
+  else notice('已读取 '+group.records.length+' 次，原计时记录没有改变。');
+ }
+ function readSource(key,explicit=false){
+  cancelRead();
+  try{
+   const groups=window.AnalysisSources.fromHistory(timerSources(true),C);
+   if(explicit&&!groups.some(g=>g.key===key))groups.push({key,records:[]});
+   activate({local:true,groups},key);
+  }catch(e){notice('读取本地数据失败。'+e.message,true);}
+ }
 
- function sourceIcon(key){const id=window.getFtoPracticeProject?.(key)?.id||key.replace(/^smart-/,''),other=typeof timerOtherEvents!=='undefined'?timerOtherEvents.find(e=>e.id===id):null;const icon=document.createElement('span');if(other?.iconClass)icon.className='cubing-icon '+other.iconClass;else if(other?.icon){icon.className='d-source-symbol';icon.textContent=other.icon;}else icon.className='cubing-icon event-'+id;icon.setAttribute('aria-hidden','true');return icon;}
- function sourceEntries(){const order=[...(typeof eventDict!=='undefined'?eventDict:[]).map(e=>e.id),...(typeof timerOtherEvents!=='undefined'?timerOtherEvents:[]).map(e=>e.id)];const rank=key=>{const smart=key.startsWith('smart-'),id=key.replace(/^smart-/,'');const i=order.indexOf(id);return (smart?order.length:0)+(i<0?order.length:i);};return Object.entries(timerSources()).filter(([,rows])=>Array.isArray(rows)&&rows.length).sort(([a],[b])=>rank(a)-rank(b)||a.localeCompare(b));}
  function defaultAverages(key){const id=key.replace(/^smart-/,'');return[{type:['666','777','333bf','444bf','555bf','333fm'].includes(id)?'mo':'ao',count:['666','777','333bf','444bf','555bf','333fm'].includes(id)?3:5},{type:'ao',count:12}];}
- function sources(wanted){const button=$('d-lab-source'),entries=sourceEntries(),key=wanted??(button.value||lab.key);let entry=entries.find(([id])=>id===key)||entries[0];if(wanted!==undefined&&!entries.some(([id])=>id===wanted))entry=[wanted,[]];button.replaceChildren();button.value=entry?.[0]||'';button.disabled=!entry;if(entry){button.append(sourceIcon(entry[0]));const name=document.createElement('span');name.textContent=eventName(entry[0]);button.append(name);const count=document.createElement('small');count.textContent=entry[1].length+' 次';button.append(count);const arrow=document.createElement('span');arrow.className='setting-chevron-wrap';arrow.setAttribute('aria-hidden','true');arrow.innerHTML='<svg class="setting-chevron" viewBox="0 0 20 20" width="16" height="16"><path d="m8 5 5 5-5 5"/></svg>';button.append(arrow);}else button.textContent='暂无本地计时成绩';}
- function openSources(){const trigger=$('d-lab-source'),list=$('d-source-list');if(!list.hidden)return setInlinePickerOpen(trigger,false);list.replaceChildren();for(const [key,rows]of sourceEntries()){const button=document.createElement('button');button.type='button';button.className='d-source-option';button.setAttribute('aria-pressed',String($('d-lab-source').value===key));button.append(sourceIcon(key));const name=document.createElement('span');name.textContent=eventName(key);const count=document.createElement('small');count.textContent=rows.length+' 次';button.append(name,count);button.onclick=()=>{sources(key);setInlinePickerOpen(trigger,false);trigger.focus();};list.append(button);}if(!list.children.length){const empty=document.createElement('p');empty.className='d-muted';empty.textContent='暂无本地计时成绩';list.append(empty);}setInlinePickerOpen(trigger,true);}
- function readSource(key){const rows=timerSources()[key]||[];if(!Array.isArray(rows))return;load(rows.slice().reverse().map(C.record).filter(Boolean),'NB Timer · '+eventName(key),key);sources(key);notice('已读取 '+lab.records.length+' 次，原计时记录没有改变。');}
+ function sourceLabel(button,group){
+  const name=document.createElement('span');
+  name.className='d-source-name';
+  name.textContent=group.name;
+  const icon=sourceIcon(group.key);
+  if(icon)button.append(icon);
+  button.append(name);
+  if(group.records){
+   const count=document.createElement('small');
+   count.textContent=group.records.length+' 次';
+   button.append(count);
+  }
+ }
+ function sources(wanted=lab.key){
+  const button=$('d-lab-source'),entries=sourceEntries();
+  const entry=entries.find(g=>g.key===wanted)||entries[0];
+  button.replaceChildren();
+  button.value=entry?.key||'';
+  button.disabled=!entry;
+  if(!entry){
+   button.textContent='暂无本地计时成绩';
+   return;
+  }
+  sourceLabel(button,entry);
+  const arrow=document.createElement('span');
+  arrow.className='setting-chevron-wrap';
+  arrow.setAttribute('aria-hidden','true');
+  arrow.innerHTML='<svg class="setting-chevron" viewBox="0 0 20 20" width="16" height="16"><path d="m8 5 5 5-5 5"/></svg>';
+  button.append(arrow);
+ }
+ function openSources(){
+  const trigger=$('d-lab-source'),list=$('d-source-list');
+  if(!list.hidden)return setInlinePickerOpen(trigger,false);
+  list.replaceChildren();
+  const options=dataset?.assignable?timerClearProjects().map(({key})=>({key,name:eventName(key)})):sourceEntries();
+  for(const group of options){
+   const button=document.createElement('button');
+   button.type='button';
+   button.className='d-source-option';
+   button.setAttribute('aria-pressed',String(trigger.value===group.key));
+   sourceLabel(button,group);
+   button.onclick=()=>{
+    setInlinePickerOpen(trigger,false);
+    chooseSource(group.key);
+    trigger.focus();
+   };
+   list.append(button);
+  }
+  if(!list.children.length){
+   const empty=document.createElement('p');
+   empty.className='d-muted';
+   empty.textContent='暂无本地计时成绩';
+   list.append(empty);
+  }
+  setInlinePickerOpen(trigger,true);
+ }
 
  const page=document.createElement('div');page.id='insight-page';page.className='page-container discovery-page';page.innerHTML=`<div class="d-shell">
 
- <div class="d-grid d-lab-top"><section class="d-card"><div class="d-heading"><h3>载入数据</h3></div><div class="d-input-row"><div class="inline-picker event-inline-picker"><button type="button" id="d-lab-source" class="d-source-picker inline-picker-trigger" data-action="choose-source" aria-expanded="false" aria-label="选择 NB Timer 项目分组"></button><div id="d-source-list" class="inline-picker-menu" hidden></div></div><button class="d-btn pk-cancel-btn" data-action="timer">读取成绩</button></div><div class="d-actions d-source-tools"><button class="d-btn pk-start-btn" data-action="paste">粘贴成绩</button><button type="button" class="d-btn pk-start-btn" data-action="file">打开文件</button><input id="d-lab-file" type="file" accept=".txt,.csv,.json" hidden><button class="d-btn pk-start-btn" data-action="sources">刷新项目</button></div><p id="d-lab-origin" class="d-muted"></p><div id="d-lab-notice" role="status" aria-live="polite"></div></section>
+ <div class="d-grid d-lab-top"><section class="d-card"><div class="d-heading"><h3 id="d-lab-title">载入数据</h3></div><div class="d-input-row"><div class="inline-picker event-inline-picker"><button type="button" id="d-lab-source" class="d-source-picker inline-picker-trigger" data-action="choose-source" aria-expanded="false" aria-label="选择成绩分析项目"></button><div id="d-source-list" class="inline-picker-menu" hidden></div></div></div><div class="d-actions d-source-tools"><button type="button" class="d-btn pk-cancel-btn" data-action="timer">读取本地数据</button><button type="button" class="d-btn pk-start-btn" data-action="file">上传文件</button><input id="d-lab-file" type="file" accept=".txt,.db,.sqlite,.sqlite3,.csv,.json" hidden><button class="d-btn pk-start-btn" data-action="pb" title="导出当前数据源全部项目的个人最好成绩和历史记录">PB Generater</button></div><p id="d-lab-origin" class="d-muted"></p><div id="d-lab-notice" role="status" aria-live="polite"></div></section>
  <section class="d-card d-summary"><div class="d-heading"><h3>成绩概览</h3></div><div id="d-lab-metrics" class="d-metrics"></div></section></div>
  <div class="d-grid d-lab-charts"><section class="d-card"><div class="d-heading"><h3>练习轨迹</h3><div id="d-lab-legend" class="d-legend">${names.map((n,i)=>`<button type="button" data-line="${i}" aria-pressed="true" style="--series:${colors[i]}"><i></i>${n}</button>`).join('')}</div></div><div id="d-lab-trend" class="d-chart"></div><div class="d-probe-row"><label for="d-lab-probe">查看单次</label><input id="d-lab-probe" type="range" min="0" max="0" value="0"></div><div id="d-lab-readout" class="d-readout"></div><p id="d-lab-time" class="d-muted"></p></section>
  <section class="d-card"><div class="d-heading"><h3>成绩分布</h3></div><div id="d-lab-hist" class="d-chart"></div><p id="d-lab-dnf" class="d-muted"></p></section></div>
  <div class="d-grid d-lab-bottom"><section class="d-card"><div class="d-heading"><h3>前后半程</h3><div class="d-segment d-segment-two" id="d-compare-switch" role="group" aria-label="前后半程范围"><span class="d-segment-thumb"></span><button data-compare="all" aria-pressed="true">全部</button><button data-compare="day" aria-pressed="false">按日</button></div></div><div id="d-lab-compare"></div></section>
  <section class="d-card d-changes-card"><div class="d-heading"><h3>成绩变化</h3><div class="d-segment" role="group" aria-label="统计周期"><span class="d-segment-thumb"></span><button data-period="day" aria-pressed="true">按日</button><button data-period="week" aria-pressed="false">按周</button><button data-period="month" aria-pressed="false">按月</button></div></div><div id="d-lab-change" class="d-chart"></div><p id="d-lab-change-note" class="d-muted"></p></section></div>
  <section class="d-card"><div class="d-heading"><h3>逐次明细</h3></div><div class="d-table-wrap"><table class="d-table"><thead><tr><th>序号</th><th>成绩</th><th id="d-table-stat1">ao5</th><th id="d-table-stat2">ao12</th><th>备注</th></tr></thead><tbody id="d-lab-rows"></tbody></table></div></section><div class="pagination-controls"><button class="d-text" data-action="prev">上一页</button><span id="d-lab-page" class="d-muted" role="button" tabindex="0" aria-label="选择逐次明细页码"></span><button class="d-text" data-action="next">下一页</button></div>
- <dialog id="d-lab-dialog" class="d-dialog"><div class="d-heading"><h3>粘贴成绩</h3><button class="d-icon" data-action="close" aria-label="关闭">×</button></div><p class="d-muted">按时间顺序排列，以空格、逗号或换行分隔。支持 12.34、1:02.50、DNF、12.34+（含 +2）。</p><textarea id="d-lab-input" rows="8" aria-label="成绩数据"></textarea><p id="d-lab-import-error" class="d-muted" role="alert"></p><button class="d-btn primary" data-action="apply">载入成绩</button></dialog><dialog id="d-average-dialog" class="d-dialog d-average-dialog"><div class="d-heading"><h3>平均成绩设置</h3><button class="d-icon" data-action="average-close" aria-label="关闭平均设置">×</button></div><section class="d-average-section"><div class="d-average-label">平均类型-1</div><div class="d-average-row"><div id="d-average-type" data-type="ao" class="d-segment d-segment-two" role="group" aria-label="平均类型-1"><span class="d-segment-thumb"></span><button type="button" data-average-type="ao" aria-pressed="true">Average</button><button type="button" data-average-type="mo" aria-pressed="false">Mean</button></div><input id="d-average-count" type="number" min="3" max="10000" step="1" aria-label="平均次数-1"></div></section><section class="d-average-section"><div class="d-average-label">平均类型-2</div><div class="d-average-row"><div id="d-average-type-2" data-type="ao" class="d-segment d-segment-two" role="group" aria-label="平均类型-2"><span class="d-segment-thumb"></span><button type="button" data-average-type="ao" aria-pressed="true">Average</button><button type="button" data-average-type="mo" aria-pressed="false">Mean</button></div><input id="d-average-count-2" type="number" min="3" max="10000" step="1" aria-label="平均次数-2"></div></section><p id="d-average-error" class="d-muted" role="alert"></p></dialog></div>`;
+ <dialog id="d-average-dialog" class="d-dialog d-average-dialog"><div class="d-heading"><h3>平均成绩设置</h3><button class="d-icon" data-action="average-close" aria-label="关闭平均设置">×</button></div><section class="d-average-section"><div class="d-average-label">平均类型-1</div><div class="d-average-row"><div id="d-average-type" data-type="ao" class="d-segment d-segment-two" role="group" aria-label="平均类型-1"><span class="d-segment-thumb"></span><button type="button" data-average-type="ao" aria-pressed="true">Average</button><button type="button" data-average-type="mo" aria-pressed="false">Mean</button></div><input id="d-average-count" type="number" min="3" max="10000" step="1" aria-label="平均次数-1"></div></section><section class="d-average-section"><div class="d-average-label">平均类型-2</div><div class="d-average-row"><div id="d-average-type-2" data-type="ao" class="d-segment d-segment-two" role="group" aria-label="平均类型-2"><span class="d-segment-thumb"></span><button type="button" data-average-type="ao" aria-pressed="true">Average</button><button type="button" data-average-type="mo" aria-pressed="false">Mean</button></div><input id="d-average-count-2" type="number" min="3" max="10000" step="1" aria-label="平均次数-2"></div></section><p id="d-average-error" class="d-muted" role="alert"></p></dialog></div>`;
  document.body.append(page);
  function load(records,source,key=''){if(key!==lab.key)lab.averages=defaultAverages(key);lab.records=records;lab.source=source;lab.key=key;lab.page=0;lab.compareMode='all';lab.compareDate=new Date();page.querySelectorAll('[data-compare]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.compare==='all'));$('d-compare-switch').style.setProperty('--index',0);lab.selection=0;notice('');save();render();}
  function render(){const rows=lab.records;lab.stats=C.summarize(rows);lab.series=[rows.map(C.effective),...lab.averages.map(setting=>C.rolling(rows,setting))];names[1]=lab.averages[0].type+lab.averages[0].count;names[2]=lab.averages[1].type+lab.averages[1].count;page.querySelectorAll('[data-line]').forEach((b,i)=>{b.innerHTML='<i></i>'+names[i];});$('d-table-stat1').textContent=names[1];$('d-table-stat2').textContent=names[2];
@@ -108,7 +274,7 @@ if(typeof window!=='undefined'&&typeof document!=='undefined'){
  function trend(){const n=lab.records.length,coords=plot(lab.series,n);lab.coords=coords;if(!coords){$('d-lab-trend').innerHTML='<div class="d-empty">载入有效成绩后展示练习轨迹。</div>';return;}
   $('d-lab-trend').innerHTML=`<svg viewBox="0 0 720 230" role="img" aria-label="单次、ao5、ao12 折线图">${coords.grid}${lab.series.map((values,i)=>`<path data-series="${i}" d="${line(values,coords)}" fill="none" stroke="${colors[i]}" stroke-width="1.6" vector-effect="non-scaling-stroke" style="display:${lab.visible[i]?'':'none'}"/>`).join('')}${colors.map((color,i)=>`<circle id="d-cursor-${i}" r="4" fill="${color}" stroke="var(--d-surface)" stroke-width="1.5"/>`).join('')}<text x="48" y="226">#1</text><text x="702" y="226" text-anchor="end">#${n}</text></svg>`;
  }
- function probe(index){lab.selection=index;$('d-lab-probe').value=index;globalThis.syncRangeTrack?.($('d-lab-probe'));const r=lab.records[index];if(!r){$('d-lab-readout').textContent='读取或粘贴成绩后开始分析。';$('d-lab-time').textContent='';return;}
+ function probe(index){lab.selection=index;$('d-lab-probe').value=index;globalThis.syncRangeTrack?.($('d-lab-probe'));const r=lab.records[index];if(!r){$('d-lab-readout').textContent='读取本地数据或上传文件后开始分析。';$('d-lab-time').textContent='';return;}
   $('d-lab-readout').innerHTML=`<span>#${index+1}</span>${names.map((name,i)=>`<span class="d-score" style="color:${colors[i]}">${i?name+' ':''}${i===0&&r.penalty==='DNS'?'DNS':time(lab.series[i][index])}</span>`).join('')}`;
   $('d-lab-time').textContent=(r.penalty==='+2'?'单次已计入 +2。 ':'')+(r.timestamp||'');
   colors.forEach((_,i)=>{const node=$('d-cursor-'+i),v=lab.series[i][index];if(!node)return;node.style.display=lab.visible[i]&&Number.isFinite(v)?'':'none';if(Number.isFinite(v)){node.setAttribute('cx',lab.coords.x(index));node.setAttribute('cy',lab.coords.y(v));}});
@@ -150,13 +316,14 @@ if(typeof window!=='undefined'&&typeof document!=='undefined'){
   const action=button.dataset.action;
   if(action==='file')$('d-lab-file').click();
   if(action==='compare-prev'||action==='compare-next'){const next=new Date(lab.compareDate);next.setDate(next.getDate()+(action==='compare-prev'?-1:1));if(next<=new Date()){lab.compareDate=next;compare();}return;}
-  if(action==='timer')readSource($('d-lab-source').value);
+  if(action==='timer')readSource(lastLocalKey||$('d-lab-source').value);
   if(action==='choose-source')openSources();
-  if(action==='sources')sources();
-  if(action==='paste'){$('d-lab-import-error').textContent='';$('d-lab-dialog').showModal();}
+  if(action==='pb'){
+   // A first export can use local data directly. Keep imported data separate from timer history.
+   if(!dataset)readSource($('d-lab-source').value);
+   if(dataset)window.PersonalBest.exportFile(window.Discovery.getGroups(),notice);
+  }
   if(action==='average-close'){if(applyAverage())$('d-average-dialog').close();}
-  if(action==='close')$('d-lab-dialog').close();
-  if(action==='apply'){try{const rows=C.parseTimes($('d-lab-input').value);if(!rows.length)throw Error('请先粘贴成绩。');load(rows,'手动粘贴');$('d-lab-dialog').close();}catch(e){$('d-lab-import-error').textContent=e.message;}}
   if(action==='prev'||action==='next'){lab.page+=action==='next'?1:-1;table();}
 
  }catch(e){notice(e.message,true);}});
@@ -171,10 +338,37 @@ if(typeof window!=='undefined'&&typeof document!=='undefined'){
  let changeFrame=0;if(typeof ResizeObserver!=='undefined')new ResizeObserver(()=>{cancelAnimationFrame(changeFrame);changeFrame=requestAnimationFrame(()=>{if(lab.active)changes();});}).observe($('d-lab-change'));
  $('d-lab-probe').oninput=()=>probe(+$('d-lab-probe').value);
 
- $('d-lab-file').onchange=async()=>{const file=$('d-lab-file').files[0];if(!file)return;try{if(file.size>1500000)throw Error('文件过大，请分批导入。');const rows=C.parseTimes(await file.text());if(!rows.length)throw Error('文件内没有成绩。');load(rows,'文件 · '+file.name);}catch(e){notice(e.message,true);}finally{$('d-lab-file').value='';}};
+ $('d-lab-file').onchange=async event=>{
+  const input=event.target,file=input.files[0];
+  if(!file)return;
+  input.value='';
+  const revision=++readRevision,isCancelled=()=>revision!==readRevision;
+  const pb=page.querySelector('[data-action="pb"]');
+  pendingRead=true;
+  pb.disabled=true;
+  notice('正在读取文件…');
+  try{
+   const data=await window.AnalysisSources.readFile(file,C,window.DcTimerImport,isCancelled);
+   if(!isCancelled())activate(data);
+  }catch(e){if(!isCancelled())notice(e.message,true);}
+  finally{if(!isCancelled()){pendingRead=false;pb.disabled=false;}}
+ };
  let requestedKey=null;
- function enter(id){if(id!=='insight-page')return;lab.active=true;if(requestedKey!==null){const key=requestedKey;requestedKey=null;readSource(key);}else{sources();render();}}
- function leave(){lab.active=false;if($('d-average-dialog').open){applyAverage();$('d-average-dialog').close();}if($('d-lab-dialog').open)$('d-lab-dialog').close();setInlinePickerOpen($('d-lab-source'),false);}
- window.Discovery={open(kind,options={}){if(kind!=='insight')return;requestedKey=typeof options.historyKey==='string'?options.historyKey:null;navigateTo('insight-page',true);if(requestedKey!==null&&lab.active)enter('insight-page');},enter,leave,inspect:()=>({count:lab.records.length,selection:lab.selection,compareMode:lab.compareMode,averages:lab.averages.map(v=>({...v})),period:lab.period,visible:lab.visible.slice(),source:lab.source})};
+ function enter(id){
+  if(id!=='insight-page')return;
+  lab.active=true;
+  if(requestedKey!==null){
+   const key=requestedKey;
+   draft=null;
+   requestedKey=null;
+   readSource(key,true);
+  }else if(dataset||!restoreDraft()){
+   sources();
+   render();
+  }
+ }
+
+ function leave(){lab.active=false;cancelRead();if($('d-average-dialog').open){applyAverage();$('d-average-dialog').close();}setInlinePickerOpen($('d-lab-source'),false);}
+ window.Discovery={open(kind,options={}){if(kind!=='insight')return;requestedKey=typeof options.historyKey==='string'?options.historyKey:null;navigateTo('insight-page',true);if(requestedKey!==null&&lab.active)enter('insight-page');},enter,leave,getGroups:()=>dataset?.groups.filter(g=>g.records.length)||[],inspect:()=>({count:lab.records.length,selection:lab.selection,compareMode:lab.compareMode,averages:lab.averages.map(v=>({...v})),period:lab.period,visible:lab.visible.slice(),source:lab.source})};
 })();
 }

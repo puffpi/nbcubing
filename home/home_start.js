@@ -51,7 +51,8 @@
         resume?.();
     }, {once:true});
     home.classList.add('active');
-    window.finishBootMeter();
+    // A cached document may predate the theme controller.
+    Promise.resolve(window.siteTheme?.ready).then(window.finishBootMeter, window.finishBootMeter);
 
     // Start feature downloads after the browser has had a chance to paint the homepage.
     function loadFeatures() {
@@ -76,7 +77,7 @@
                     resolve();
                 };
                 node.onerror = () => {
-                    if (source === controller || source.getAttribute('href')?.startsWith('style.css')) failed = true;
+                    if (source.hasAttribute("data-required") || source === controller || source.getAttribute('href')?.startsWith('style.css')) failed = true;
                     console.warn('资源加载失败', source.getAttribute(style ? 'href' : 'src'));
                     resolve();
                 };
