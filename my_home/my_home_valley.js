@@ -2,7 +2,7 @@
     'use strict';
 
     // Deterministic scenery, independent of farm state and the house model.
-    window.createMyHomeValley = (THREE, scene, terrain, sun, ambient, touch, paths, weather, climate, railway, train) => {
+    window.createMyHomeValley = (THREE, scene, terrain, sun, ambient, touch, paths, weather, climate, railway, train, thermal) => {
         const root = new THREE.Group();
         root.name = 'Alpine meadow';
         let seed = 297053;
@@ -372,6 +372,7 @@
         grain.generateMipmaps = true;
         grain.needsUpdate = true;
         const uniforms = {
+            ...thermal.lighting, bedGrain: { value: null },
             focusOffset: { value: 0 }, weather, climate, lightDir: { value: sun.position }, tint: { value: sun.color }, mist: { value: scene.fog.color },
             skyLight: { value: ambient.color }, energy: { value: new THREE.Vector2() }, grain: { value: grain }, pathMap: { value: paths.texture }
         };
@@ -423,6 +424,9 @@
         const fragmentShader = common + `
             uniform vec3 weather;
             uniform vec2 climate;
+            ${thermal.glsl}
+            ${thermal.glow}
+            uniform sampler2D bedGrain;
             uniform sampler2D grain, pathMap;
             #ifdef MEADOW
                 #include <common>
@@ -481,27 +485,48 @@
                         vec3 ice = mix(vec3(.71,.804,.92), vec3(1.), .54 + .46*dot(n,sun) + strata*.42);
                         albedo = mix(albedo, mix(shale, ice, snow), cliff);
                     }
-                    if (weather.z > 0.) {
-                        float blanket = .84 + .21 * mark + .32 * stain;
-                        float snowCover = smoothstep(.04, .32, n.y + stain * .4);
-                        // Trodden paths and the feet of the trees show through.
-                        float settling = smoothstep(.0, 1., weather.z + weather.z * (1. - weather.z) * (stain + mark));
-                        float weight = settling * mix(1., .48, trail) * smoothstep(.28, .60, vColor.g);
-                        vec3 snow = mix(vec3(.71,.81,.92), vec3(.96,.99,1.), n.y + .09 * stain);
-                        albedo = mix(albedo, snow, clamp(blanket * snowCover * weight, 0., .99));
-                    }
                     if (climate.x > 0.) {
                         float sunBaked = climate.x * (1. - smoothstep(6., 18., p.y));
                         float straw = clamp(.73 + .58 * stain + .32 * mark, .0, 1.);
                         albedo = mix(albedo, vec3(.89,.66,.32) * (.94 + .22 * mark + .26 * stain),
                             sunBaked * straw * (1. - .63 * trail));
                     }
+                    // Reuse the water's cellular texture for dried sediment.
+                    // Cross-fade from silt to the original deep bed below the surface.
+                    // At the shoreline only the drying cracks change, never a painted outline.
+                    float exposedBed = 0.;
+                    if (basin.x < 1. && p.y < 1.61) {
+                        float uncovered = p.y - basinLevel(p.z);
+                        float exposed = smoothstep(-.42,-.055,uncovered+.022*stain)
+                            * (1.-smoothstep(1.39,1.61,p.y)) * smoothstep(0.,.12,1.-basin.x);
+                        float dry = smoothstep(.025,.40,uncovered+.082*mark);
+                        vec2 patchUV = p.xz * mat2(.26,.13,-.15,.32) + vec2(stain,mark)*.011;
+                        float ridge = texture2D(bedGrain, patchUV).b;
+                        float crack = smoothstep(.31,.86,ridge) * (.8+.4*stain);
+                        float parched = 1. - smoothstep(.40,.98,basin.x) * (1.-basin.y);
+                        vec3 clay = mix(vec3(.68,.56,.398), vec3(.736,.531,.344),parched);
+                        clay *= 1. + .18*mark + .22*stain - .42*parched*dry*crack - .05*basin.y*(1.-dry);
+                        albedo = mix(albedo,clay,exposed);
+                        // Silt is dark even when dry. Exclude the underwater part
+                        // of its blend and settle snow over the exposed surface.
+                        exposedBed = exposed * smoothstep(-.02, .055, uncovered + .016 * stain);
+                    }
+                    if (weather.z > 0.) {
+                        float blanket = .84 + .21 * mark + .32 * stain;
+                        float snowCover = smoothstep(.04, .32, n.y + stain * .4);
+                        // Trodden paths and the feet of the trees show through.
+                        float settling = smoothstep(.0, 1., weather.z + weather.z * (1. - weather.z) * (stain + mark));
+                        float cover = max(smoothstep(.28, .60, vColor.g), exposedBed);
+                        float weight = settling * mix(1., .48, trail) * cover;
+                        vec3 snow = mix(vec3(.71,.81,.92), vec3(.96,.99,1.), n.y + .09 * stain);
+                        albedo = mix(albedo, snow, clamp(blanket * snowCover * weight, 0., .99));
+                    }
                     if (weather.y > 0.) {
                         // Moist earth darkens before water collects in shallow depressions.
                         float wet = weather.y * (1. - weather.z);
                         albedo *= mix(vec3(1.), vec3(.66,.72,.78) * (1. - .13 * trail), wet);
-                        float basin = stain + .22 * mark - (1. - wet) * .44;
-                        float puddle = smoothstep(.055, .22, basin) * smoothstep(.89, .99, n.y);
+                        float puddleField = stain + .22 * mark - (1. - wet) * .44;
+                        float puddle = smoothstep(.055, .22, puddleField) * smoothstep(.89, .99, n.y);
                         vec3 eye = normalize(cameraPosition - p);
                         float angle = 1. - clamp(dot(eye, n), 0., 1.);
                         albedo = mix(albedo, mist, wet * trail * (.05 + .91 * puddle * angle * angle));
@@ -549,6 +574,7 @@
                 float clearing = 1. - smoothstep(17., 49., length(p.xz));
                 vec3 turf = sqrt(.91 * (skyLight * (.39 + .44 * day) + tint * energy.y * beam));
                 lit = mix(lit, albedo * turf, clearing);
+                lit += vec3(.43,.126,.011) * localFire(p);
                 // Blue aerial perspective in the distance, warm reflected light at dusk.
                 float haze = smoothstep(15. - 9. * weather.x, 142. - 45. * weather.x, vRange);
                 vec3 air = mix(mist, skyLight, .27) * mix(vec3(.45,.54,.68), vec3(.82,.91,1.), day);
@@ -597,6 +623,8 @@
             for (const patch of patches) {
                 if (!patch.length) continue;
                 const mesh = new THREE.InstancedMesh(geometry, surface, patch.length);
+                if (group === trees || group === woods) mesh.userData.fuel = 'pine';
+                if (group === grass || group === blooms) mesh.userData.fuel = 'meadow';
                 const bounds = new THREE.Box3();
                 patch.forEach(([transform, tint], i) => {
                     mesh.setMatrixAt(i, transform);
@@ -937,7 +965,7 @@
         root.add(ground);
         scene.add(root);
         return {
-            root, heightAt,
+            root, heightAt, bedGrain: uniforms.bedGrain,
             bedAt(x,z) {
                 const patch=inCut(x,z) ? stream : inBasin(x,z) ? basin : null;
                 return groundSample(x,z,patch);
@@ -952,7 +980,7 @@
                 if (x*x + z*z > 49*49 && !railway.onApproach(x,y,z)) return true;
                 if (y < heightAt(x,z,y)) return true;
                 const nearby = trunks.get(index(floor(x), floor(z)));
-                return !!nearby && nearby.some(p => y < p.top && (!p.race || climate.value.y < .82) && y + 1.66 > p.bottom && (x-p.x)**2 + (z-p.z)**2 < p.radius*p.radius);
+                return !!nearby && nearby.some(p => y < p.top && (!p.race || climate.value.y < .82 || thermal.spring < .45) && y + 1.66 > p.bottom && (x-p.x)**2 + (z-p.z)**2 < p.radius*p.radius);
             }
         };
     };

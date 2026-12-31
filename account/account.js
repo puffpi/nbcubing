@@ -3,7 +3,6 @@ const accountDeviceStorage = 'nbAccountDeviceProfile';
 let accountProfile = readAccountDeviceProfile(), accountMonthly = new Map(), accountActiveEntry = null;
 let accountAuthClient = null, accountRefreshSequence = 0, accountSaveBusy = false;
 let accountRefreshTask = null, accountIdentityRevision = 0, accountDeveloperCheck = null;
-let accountNicknameTimer = null;
 let accountPageDestination = {page:'account'};
 const accountEl = id => document.getElementById(id);
 function readAccountDeviceProfile() {
@@ -24,8 +23,7 @@ function showAccountIdentity(notify = true) {
     accountEl('account-login-form').hidden = Boolean(profile);
     if (typeof syncAccountQuestionView === 'function') syncAccountQuestionView();
     if (profile) accountEl('account-profile-title').textContent = accountWelcome();
-    const wca = accountEl('setting-wcaid');
-    if (wca) wca.textContent = profile?.wca_id?.startsWith('GST_') ? '游客' : profile?.wca_id || '未登录';
+    if (typeof syncAccountSettings === 'function') syncAccountSettings();
     if (typeof loadAccountDashboard === 'function' && accountEl('account-page').classList.contains('active')) loadAccountDashboard();
     if (notify) window.dispatchEvent(new Event('account-identity-changed'));
 }
@@ -175,7 +173,6 @@ async function refreshAccountOnce(revision) {
     } catch (error) { console.warn('月赛离线身份保存失败',error); }
     if(profile) {
         uiSettings.username=profile.nickname;uiSettings.wcaId=profile.wca_id.startsWith('GST_')?'':profile.wca_id;saveTimerData();
-        const name=accountEl('setting-username'),wca=accountEl('setting-wcaid');if(name)name.value=profile.nickname;if(wca)wca.textContent=profile.wca_id.startsWith('GST_')?'游客':profile.wca_id;
         localStorage.removeItem('forumGuestName');
     }
     renderMonthlyRankingEntry();
@@ -295,10 +292,21 @@ async function accountSignOut(){
         accountEl('account-status').textContent='已退出登录。';
     } catch(error) { accountEl('account-status').textContent=accountError(error); }
 }
-async function updateAccountNickname(value){
-    if(!accountProfile)return;clearTimeout(accountNicknameTimer);
-    const owner=accountProfile.user_id,nickname=value.trim() || `用户${accountProfile.user_id.replace(/-/g,'').slice(0,6)}`;
-    accountNicknameTimer=setTimeout(async()=>{try{if(accountProfile?.user_id!==owner)return;const client=await accountClient();const {error}=await client.from('account_profiles').update({nickname}).eq('user_id',owner);if(error)throw error;accountProfile.nickname=nickname;}catch(error){console.warn('昵称同步失败',error);}},600);
+async function updateAccountNickname(value) {
+    const owner = accountProfile.user_id;
+    const nickname = value || `用户${owner.replace(/-/g, '').slice(0, 6)}`;
+    if (nickname === accountProfile.nickname) return nickname;
+    const client = await accountClient();
+    if (accountProfile?.user_id !== owner) throw new Error('账号已切换');
+    const {error, count} = await client.from('account_profiles')
+        .update({nickname}, {count:'exact'}).eq('user_id', owner);
+    if (error) throw error;
+    if (count === 0 || accountProfile?.user_id !== owner) throw new Error('账号不可用');
+    // Ignore a profile refresh which read the old nickname before this write completed.
+    ++accountIdentityRevision;
+    accountProfile.nickname = nickname;
+    saveAccountDeviceProfile(accountProfile);
+    return nickname;
 }
 
 // Local settings are a view of authenticated records, not a source of eligibility.
@@ -327,12 +335,16 @@ function syncCachedMonthlyTimerHistory() {
     const {owner, entries} = readMonthlyOffline();
     if (!owner || !timerDataLoaded) return;
     let changed = false;
+    const settlements = [];
     for (const row of Object.values(entries)) {
         if (row.user_id !== owner || timerMonthlyRoundIds.has(row.id)) continue;
         const attempts = monthlyTimerRoundAttempts(row);
         if (!attempts) continue;
         const history = timerHistoryData[row.event_id] ??= [];
         if (!history.some(record => record.monthlyRoundId === row.id)) {
+            // Only a complete local round reaches Timer. Upload retries never pay per attempt.
+            const settlement = window.TimerRewards.recordMonthly(timerHistoryData, row, attempts);
+            if (settlement) settlements.push(settlement);
             const roundDate = timerDailyTimestamp(row.updated_at || row.created_at);
             attempts.forEach((attempt, index) => {
                 const timestamp = row.timerAttemptTimestamps?.[index] || (roundDate ? getNowFormatted(roundDate) : '');
@@ -351,6 +363,7 @@ function syncCachedMonthlyTimerHistory() {
         changed = true;
     }
     if (changed) saveTimerData();
+    if (settlements.length) return Promise.all(settlements).catch(error => console.warn('月赛奖励入账失败', error));
 }
 function currentMonthlyAccountEntry(eventId) {
     return accountMonthly.get(eventId + ':' + getCurrentWeekKey());
@@ -766,7 +779,7 @@ async function accountAppendAttempt(rawMs,penalty,modalId){
         if (monthlyAttempts.length === row.attempt_count) {
             monthlyHasFinished = true;
             loadTimerData();
-            syncCachedMonthlyTimerHistory();
+            await syncCachedMonthlyTimerHistory();
             renderMonthlyRankingEntry();
             void renderMonthlyList();
             showMonthlyFinishAlert();
@@ -936,6 +949,7 @@ function renderAccountDashboard(){
   }grid.append(card);
  }section.append(grid);root.append(section);
  if(root.dataset.layout==='dense')renderAccountDense(section,records,history,p);
+ window.renderProfileOverall?.(root,p.person);
  renderAccountHealth(root,records);
  if (history) renderAccountLegacyHistory(root,history);
  else {

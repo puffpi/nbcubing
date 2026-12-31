@@ -49,18 +49,22 @@
         keep.addEventListener('change', () => {
             try { localStorage.setItem(storageKey, String(keep.checked)); } catch {}
         });
-        dialog.addEventListener('click', event => {
-            const next = event.target.closest('button[data-sort]')?.dataset.sort;
-            if (!next) return;
-            dialog.close();
+        function select(next) {
+            if (dialog.open) dialog.close();
             if (next !== mode) {
                 mode = next;
                 onChange();
             }
+        }
+        dialog.addEventListener('click', event => {
+            const next = event.target.closest('button[data-sort]')?.dataset.sort;
+            if (next) select(next);
         });
 
         return {
             get mode() { return mode; },
+            // The keep option applies only to group changes within one visit.
+            reset() { select('default'); },
             setGroup(key) {
                 if (key !== group && !keep.checked) mode = 'default';
                 group = key;

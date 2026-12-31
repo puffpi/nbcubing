@@ -8,7 +8,7 @@
     const minutesPerHour = 60000;
     const wrapHour = value => (value % 24 + 24) % 24;
 
-    const weatherLabels = new Map([['random', '随机'], ['sunny', '晴天'], ['cloudy', '多云'], ['rain', '雨天'], ['snow', '雪天']]);
+    const weatherLabels = new Map([['random', '自动'], ['sunny', '晴天'], ['cloudy', '多云'], ['rain', '雨天'], ['snow', '雪天']]);
     const luminosity = [1, .81, .66];
 
     function readSettings() {
@@ -78,7 +78,7 @@
             }
             fixedPicker.disabled = fixedSky || settings.cycle;
             weatherPicker.disabled = settings.celestial === 'three';
-            if (weatherPicker.disabled) weatherValue.textContent = '自动';
+            if (weatherPicker.disabled) weatherValue.textContent = weatherLabels.get('random');
             for (const [trigger, labels, option] of pickers) {
                 const key = trigger === weatherPicker ? manualWeather() : option;
                 if (trigger !== weatherPicker || !trigger.disabled) trigger.querySelector('span').textContent = labels.get(settings[key]);
@@ -132,7 +132,9 @@
             const intensity = .065 + 1.1 * (1 - Math.exp(-2.65 * flux));
             lightValley({ direct, fill, ground, fog, horizon, direction, twilight, daylight, nightLight, intensity });
             skyRenderer.setLight(sky, horizon, glow, direction, stars * (1 - .75 * weather.state.value.x), false, 0);
-            if (force || sun.position.dot(direction) < 85 * .9995) {
+            // Keep direct light in phase with the moving suns. Schedule the
+            // more expensive shadow pass separately from this direction update.
+            if (force || sun.position.dot(direction) < 85 - 1e-10) {
                 sun.position.copy(direction).multiplyScalar(85);
                 invalidateShadows();
             }
@@ -284,6 +286,10 @@
         });
         syncControls();
         update(true);
-        return { update, isTransitioning: () => Boolean(timeShift) || weather.isFading() };
+        return {
+            update,
+            get movingSuns() { return inOrbit && !reducedMotion.matches; },
+            isTransitioning: () => Boolean(timeShift) || weather.isFading()
+        };
     };
 })();

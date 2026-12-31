@@ -23,6 +23,18 @@
     const homeSummary = document.getElementById('mobile-home-summary');
     const messages = document.getElementById('profile-messages');
     const enterHome = profilePanel.querySelector('.mobile-enter-home');
+    // The browser remembers the same choice without entering fullscreen.
+    // Android reads it when its runtime starts and on each subsequent change.
+    const hideStatusBar = document.getElementById('hide-status-bar');
+    if (hideStatusBar) {
+        const key = 'nbHideStatusBar';
+        try { hideStatusBar.checked = localStorage.getItem(key) === '1'; } catch {}
+        hideStatusBar.addEventListener('change', () => {
+            try { localStorage.setItem(key, hideStatusBar.checked ? '1' : '0'); } catch {}
+            window.androidTheme?.();
+        });
+        window.androidTheme?.();
+    }
     const profileButtons = [...profileTabs.querySelectorAll('button')];
     const profilePages = new Map(['favorites', 'settings'].map(tab => {
         const page = document.getElementById(tab === 'favorites' ? 'formula-favorites-page' : 'settings-page');
@@ -846,12 +858,11 @@
         const ledger = window.MyHomeFeed;
         const state = ledger.preview();
         homeSummary.querySelector('[data-home-cash]').textContent = ledger.formatMoney(state.cash);
-        homeSummary.querySelector('[data-home-income]').textContent = ledger.formatMoney(state.animalIncome + state.cropIncome);
+        const {practice, monthly} = state.timerIncome;
+        const income = state.animalIncome + state.cropIncome + practice + monthly;
+        homeSummary.querySelector('[data-home-income]').textContent = ledger.formatMoney(income);
         homeSummary.querySelector('[data-home-feed]').textContent = ledger.formatFeed(state.feed) + ' 袋';
-        function list(selector, entries, income, empty) {
-            const rows = entries.filter(([, n]) => n > 0).map(([name, n, unit]) => [name, n + unit]);
-            if (!rows.length) rows.push([empty, '']);
-            rows.push(['收益', ledger.formatMoney(income)]);
+        function renderRows(selector, rows) {
             homeSummary.querySelector(selector).replaceChildren(...rows.map(([name, value]) => {
                 const row = document.createElement('li');
                 const quantity = document.createElement('strong');
@@ -860,11 +871,21 @@
                 return row;
             }));
         }
+        function list(selector, entries, income, empty) {
+            const rows = entries.filter(([, n]) => n > 0).map(([name, n, unit]) => [name, n + unit]);
+            if (!rows.length) rows.push([empty, '']);
+            rows.push(['收益', ledger.formatMoney(income)]);
+            renderRows(selector, rows);
+        }
         list('.mobile-home-animals', ledger.animalKinds.map(id =>
             [ledger.animals[id].name, ledger.living(state, id), ' 只']), state.animalIncome, '目前没有饲养动物');
         list('.mobile-home-crops', Object.entries(ledger.crops).map(([id, crop]) =>
             [crop.name, state.plots.reduce((n, p) => n + (p?.id === id && p.dry < 3 ? p.size : 0), 0), ' 株']),
             state.cropIncome, '目前没有种植农作物');
+        renderRows('.mobile-home-other', [
+            ['练习', ledger.formatMoney(practice)],
+            ['月赛', ledger.formatMoney(monthly)]
+        ]);
     }
 
     function afterTabPaint(work) {

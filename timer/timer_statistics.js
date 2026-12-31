@@ -450,8 +450,15 @@ function openTimerGroupStats() {
         const median = samples.length === timerRankSampleSize ? (samples[middle - 1] + samples[middle]) / 2 : NaN;
         row.insertCell().textContent = formatTimerGroupTime(median);
         const rank = row.insertCell();
-        rank.textContent = '—';
-        if (isWcaProject && Number.isFinite(median)) rankings.push({ rank, kind, ms: median });
+        if (isWcaProject && Number.isFinite(median)) {
+            showLoadingStatus(rank, '');
+            const status = rank.firstElementChild;
+            status.style.justifyContent = 'center';
+            status.setAttribute('aria-label', '正在载入排名');
+            rankings.push({ rank, kind, ms: median });
+        } else {
+            rank.textContent = '—';
+        }
         return row;
     }));
     const popup = document.getElementById('timer-group-stats-popup');
@@ -460,8 +467,7 @@ function openTimerGroupStats() {
     if (rankings.length) void loadTimerChinaRanks().then(data => {
         for (const { rank, kind, ms } of rankings) {
             const times = data?.[kind]?.[key];
-            if (!times?.length) continue;
-            rank.textContent = `NR ${findTimerChinaRank(times, ms, kind)}`;
+            rank.textContent = times?.length ? `NR ${findTimerChinaRank(times, ms, kind)}` : '—';
         }
     });
 }

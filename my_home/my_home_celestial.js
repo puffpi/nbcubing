@@ -9,21 +9,22 @@
         );
         // The entrance opens toward +Z, so all three modes are framed from the front of the house.
         const blackHole = direction(-.025, .516);
-        const originalSuns = [direction(.418, .399), direction(.006, .54), direction(-.293, .428)];
+        const originalSuns = [direction(.339, .604), direction(.035, .70), direction(-.264, .513)];
         const suns = originalSuns.map(sun => sun.clone());
         const sunScale = new Float32Array([1, 1, 1]);
         const modes = { earth: 0, gargantua: 1, three: 2 };
         const uniforms = {
             celestialMode: { value: modes.earth },
             skyTime: { value: 0 },
-            blackHoleDirection: { value: blackHole },
+            holeRadius: { value: new THREE.Vector2(1, 1) },
             threeSunDirection: { value: suns },
             threeSunScale: { value: sunScale }
         };
         const fragmentShader = `
             uniform int celestialMode;
             uniform float skyTime, threeSunScale[3];
-            uniform vec3 blackHoleDirection, threeSunDirection[3];
+            uniform vec3 threeSunDirection[3];
+            uniform vec2 holeRadius;
 
             vec2 viewPlane(vec3 ray, vec3 direction) {
                 vec3 horizontal = abs(direction.y) > .99999 ? vec3(1., 0., 0.)
@@ -31,43 +32,24 @@
                 return vec2(dot(ray, horizontal), dot(ray, cross(direction, horizontal)));
             }
 
-            const float blackHoleSize = .160;
-            const float overviewBlackHoleSize = .138;
-
-            // Project the center in camera space. Measure both disc axes in
-            // screen units so the outer wing cannot stretch while turning the camera.
-            mat2 blackHoleBasis(vec2 center) {
-                vec3 direction = blackHoleDirection;
-                vec3 horizontal = cross(vec3(0., 1., 0.), direction);
-                vec2 axis = normalize(vec2(dot(horizontal, rotation[0]), dot(horizontal, rotation[1]))
-                    + center * dot(horizontal, rotation[2]));
-                return mat2(axis, vec2(axis.y, -axis.x));
-            }
-
-            vec2 blackHoleCenter() {
-                vec3 d = blackHoleDirection * rotation;
-                return d.xy / max(.001, -d.z);
-            }
-
-            float blackHoleScale() {
-                return mix(blackHoleSize, overviewBlackHoleSize, skyOverview);
-            }
-
+            // The direction used for the disc and gravitational lens lives on
+            // the same sphere as the star field, independent of the observer.
             vec2 blackHolePlane(vec3 ray) {
-                if (dot(blackHoleDirection, rotation[2]) >= 0.) return vec2(5.);
-                vec2 center = blackHoleCenter();
-                vec3 view = ray * rotation;
-                vec2 offset = view.xy / -view.z - center;
-                return (offset * blackHoleBasis(center)) / blackHoleScale();
+                // Wrapped longitude and latitude relative to the fixed direction.
+                // No camera position, projected centre or screen-space roll.
+                float east = ray.x * celestial.z - ray.z * celestial.x;
+                float longitude = atan(east, dot(ray.xz, celestial.xz));
+                vec2 lat = vec2(length(ray.xz), ray.y);
+                vec2 base = vec2(length(celestial.xz), celestial.y);
+                float latitude = atan(dot(lat, vec2(-base.y, base.x)), dot(lat, base));
+                return vec2(longitude, latitude) / holeRadius;
             }
 
             vec3 lensStars(vec3 ray, vec2 point) {
                 float r = length(point);
                 if (r < .82 || r > 2.25) return ray;
                 float strength = .21 * (1. - smoothstep(.84, 2.25, r)) / r;
-                vec2 shift = blackHoleBasis(blackHoleCenter()) * point * strength;
-                vec3 worldShift = rotation * vec3(shift, 0.) * blackHoleScale() * dot(ray, -rotation[2]);
-                return normalize(ray - worldShift);
+                return normalize(mix(ray, celestial, strength));
             }
 
             float skyHash(vec2 p) {
@@ -119,7 +101,7 @@
                 float boost = mix(.943, 1.057, approach);
                 vec3 light = vec3(0.);
 
-                // The screen basis reflects X. Undo that reflection once, after
+                // Positive azimuth runs to the left. Undo that reflection once, after
                 // the tilt, so increasing orbital phase looks counterclockwise.
                 p.x = -p.x;
                 float turns = fract(skyTime / 40.);

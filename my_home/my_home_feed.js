@@ -2,7 +2,7 @@
     'use strict';
 
     const rewards = window.TimerRewards;
-    const { key, baseStartingCash, rewardRules, count, add, localDay, historyValue, read } = rewards;
+    const { key, baseStartingCash, rewardRules, count, add, localDay, read } = rewards;
     // Money and feed use integer half-yuan and half-bag units.
     const animals = {
         horse: { name: '马', price: 400, ration: 10 },
@@ -25,6 +25,7 @@
     const animalKinds = Object.keys(animals);
     const animalLimit = 100;
     const visibleAnimalLimit = 8;
+    const visibleDeadLimit = 4;
     const total = values => values.reduce(add, 0);
     const numbers = value => Object.fromEntries(animalKinds.map(id => [id, count(value?.[id])]));
     const formatMoney = value => '¥' + (value / 2).toLocaleString('zh-CN', { maximumFractionDigits: 1 });
@@ -49,6 +50,8 @@
                     ? { id:p.id, size:Math.min(9,count(p.size)||9), mature:Math.min(9,count(p.size)||9,count(p.mature ?? 9)), dry: Math.min(3, count(p.dry)), watered: p.watered === true } : null;
             }),
             feed: count(saved?.feed),
+            autoFeed: saved?.autoFeed === true,
+            autoFeedDay: Number.isSafeInteger(saved?.autoFeedDay) ? saved.autoFeedDay : null,
             day: Number.isSafeInteger(saved?.day) && Math.abs(saved.day) < 100_000_000 ? saved.day : null,
             waiting: Object.fromEntries(animalKinds.map(id => [id, saved
                 ? [0, 1, 2].map(i => count(saved.waiting?.[id]?.[i])) : [id === 'horse' ? 0 : 1, 0, 0]])),
@@ -71,7 +74,22 @@
         return Object.hasOwn(animals, id) ? Math.max(0, animalLimit - living(state, id)) : Number.MAX_SAFE_INTEGER;
     }
 
+    // Only the unfed cohorts are due. A whole bag supplies two half-rations.
+    // Keep today's payout available for the player, not another automatic
+    // purchase when a card is reopened or a practice credit is replayed.
+    function restock(state) {
+        if (!state.autoFeed || state.autoFeedDay === state.day) return;
+        const need = total(animalKinds.map(id => total(state.waiting[id]) * animals[id].ration));
+        if (need <= state.feed) return;
+        const price = catalog.feed.price;
+        const bags = Math.min(Math.ceil((need - state.feed) / 2), Math.floor(state.cash / price));
+        state.autoFeedDay = state.day;
+        state.cash -= bags * price;
+        state.feed = add(state.feed, bags * 2);
+    }
+
     function feedToday(state) {
+        restock(state);
         const first = (state.day % animalKinds.length + animalKinds.length) % animalKinds.length;
         for (let missed = 2; missed >= 0; missed--) {
             for (let n = 0; n < animalKinds.length; n++) {
@@ -135,7 +153,7 @@
 
     // Replay credits after settling each preceding day. A preview never
     // consumes them, while a committed update saves the new balance atomically.
-    function withPractice(saved, startingCash) {
+    function withPractice(saved, startingCash, today) {
         const state = saved?.practiceBase == null
             ? restore(saved, startingCash) : restore(null, count(saved.practiceBase));
         let migrate = !saved?.plots;
@@ -148,20 +166,24 @@
         }
         // A death shifts name slots. Refill them just as a saved farm
         // would be restored on the next visit.
-        return saved?.practiceCredits ? restore(state, 0) : state;
+        const result = saved?.practiceCredits ? restore(state, 0) : state;
+        // The first Timer credit can precede the first day of animal husbandry.
+        result.timerIncome = rewards.incomeForDay(saved, today);
+        result.paidMonthlyRounds = saved?.paidMonthlyRounds ?? [];
+        result.expandedRewardsSettled = saved?.expandedRewardsSettled === true;
+        return result;
     }
 
     function transact(history, now, change, activate = false) {
         const today = localDay(now);
-        return rewards.update(() => {
-            const saved = read();
-            const state = withPractice(saved, saved ? 0 : add(baseStartingCash, historyValue(history)));
+        return rewards.settleHistory(history, now, (saved, migrated) => {
+            const state = withPractice(saved, baseStartingCash, today);
             const before = JSON.stringify(state);
             if (activate && state.day === null) state.day = today;
             settle(state, today, !saved?.plots && !saved?.practiceCredits);
             const result = change(state);
             if (state.day === today) feedToday(state);
-            if (rewards.dirty || !saved || saved.practiceCredits || before !== JSON.stringify(state)) {
+            if (rewards.dirty || migrated || saved.practiceCredits || before !== JSON.stringify(state)) {
                 rewards.write(state);
             }
             return { ...state, nextDayAt: nextDayAt(now), message: result };
@@ -169,6 +191,10 @@
     }
 
     function trade(state, action, id, quantity) {
+        if (action === 'auto-feed') {
+            state.autoFeed = quantity === true;
+            return '';
+        }
         if (action === 'rename') {
             const {slot,name} = quantity;
             if (!animalKinds.includes(id) || !Number.isInteger(slot) || slot<0 || slot >= Math.min(visibleAnimalLimit, living(state, id))) return '动物已离开';
@@ -247,11 +273,12 @@
     }
 
     window.MyHomeFeed = {
-        key, animals, crops, catalog, animalKinds, animalLimit, visibleAnimalLimit, purchaseLimit, rewardRules, formatMoney, formatFeed, living,
+        key, animals, crops, catalog, animalKinds, animalLimit, visibleAnimalLimit, visibleDeadLimit, purchaseLimit, rewardRules, formatMoney, formatFeed, living,
         preview(now = Date.now()) {
             const saved = read();
-            const state = withPractice(saved, baseStartingCash);
-            settle(state, localDay(now), !saved?.plots && !saved?.practiceCredits);
+            const today = localDay(now);
+            const state = withPractice(saved, baseStartingCash, today);
+            settle(state, today, !saved?.plots && !saved?.practiceCredits);
             return state;
         },
         open(history, now = Date.now()) {

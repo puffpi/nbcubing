@@ -21,7 +21,7 @@ const ProfileContacts = (() => {
     }
 
     function self() {
-        return {nickname:accountProfile?.nickname || '我', wca_id:accountProfile?.wca_id || ''};
+        return {user_id:accountProfile?.user_id, nickname:accountProfile?.nickname || '我', wca_id:accountProfile?.wca_id || ''};
     }
 
     function avatar(person) {
@@ -32,6 +32,7 @@ const ProfileContacts = (() => {
             icon.decoding = 'async';
         }
         icon.src = person.robot ? 'image/xiaofang-avatar.png' : 'image/chat_default_avatar.svg';
+        if (!person.robot) window.ProfileAvatar?.bind(icon, person.user_id || person.peer);
         return icon;
     }
 
@@ -85,41 +86,53 @@ const ProfileContacts = (() => {
         identity.append(wrap);
     }
 
-    async function showProfile(person, conversation = person) {
-        const request = ++profileRequest;
+    function renderIdentity(container, person) {
         const guestId = person.wca_id?.startsWith('GST_') ? person.wca_id : null;
-        if(guestId) person = {...person,wca_id:'',name:'载入中…'};
+        const wca = guestId ? '' : person.wca_id;
         const details = node('div');
-        const name = node('p', '', '姓名：' + (person.name || (person.wca_id ? '载入中…' : '未知')));
-        const id = node(person.wca_id ? 'button' : 'span', '', person.wca_id || '无');
-        if (person.wca_id) id.onclick = () => showPerson(person.wca_id);
+        const name = node('p', '', '姓名：' + (person.name || (guestId || wca ? '载入中…' : '未知')));
+        const id = node(wca ? 'button' : 'span', '', wca || '无');
+        if (wca) {
+            id.type = 'button';
+            id.onclick = () => showPerson(wca);
+        }
         const line = node('p', '', 'WCA ID：');
         line.append(id);
         details.append(node('strong', '', person.nickname), name, line);
-        identity.replaceChildren(avatar(person), details);
+        container.replaceChildren(avatar(person), details);
+        // Each lookup only owns its original node, even if the view or account changes.
+        if (guestId) {
+            rpc('chat_guest_name', {guest_id:guestId}).catch(() => null).then(original => {
+                name.textContent = '姓名：' + (original || '暂无');
+            });
+        } else if (wca) {
+            void resolveName(name, wca, person.name, container === identity);
+        }
+        return wca;
+    }
+
+    async function resolveName(label, wca, known, refresh) {
+        try {
+            await ensureLocalPlayers();
+        } catch { /* The official lookup can still provide the profile. */ }
+        const fallback = allCubersData.find(row => row.person?.wca_id === wca);
+        let value = fallback?.person?.name || known;
+        if (value) label.textContent = '姓名：' + localName(value);
+        if (value && !refresh) return;
+        try { value = (await loadCurrentWcaPlayer(wca, fallback))?.person?.name || value; }
+        catch { /* Keep the local name when offline. */ }
+        label.textContent = '姓名：' + localName(value);
+    }
+
+    async function showProfile(person, conversation = person) {
+        const request = ++profileRequest;
+        const wca = renderIdentity(identity, person);
         attachClearMenu(conversation);
         const month = getCurrentMonthKey();
         scores.previousElementSibling.textContent = '巅峰月赛（' + formatMonthlyDateRange(month) + '）';
-        scores.textContent = person.wca_id ? '载入中…' : '暂无成绩';
+        scores.textContent = wca ? '载入中…' : '暂无成绩';
         navigateTo('profile-chat-person-page', true);
-        if(guestId) {
-            const original = await rpc('chat_guest_name',{guest_id:guestId}).catch(()=>null);
-            if(request===profileRequest) name.textContent='姓名：'+(original||'暂无');
-            return;
-        }
-        if (!person.wca_id) return;
-        void (async () => {
-            try {
-                await ensureLocalPlayers();
-            } catch { /* The official lookup can still provide the profile. */ }
-            const fallback = allCubersData.find(row => row.person?.wca_id === person.wca_id);
-            try {
-                const player = await loadCurrentWcaPlayer(person.wca_id, fallback);
-                if (request === profileRequest) name.textContent = '姓名：' + localName(player?.person?.name);
-            } catch {
-                if (request === profileRequest) name.textContent = '姓名：未知';
-            }
-        })();
+        if (!wca) return;
         try {
             const {data, error} = await loadMonthlyLobby(month);
             if (error) throw error;
@@ -471,5 +484,5 @@ const ProfileContacts = (() => {
     });
     window.addEventListener('online', () => channel ? catchUp() : void connect());
     void connect();
-    return {removeMessage, robot, self, avatar, showProfile, send, refresh, cached, openThread};
+    return {localName, removeMessage, robot, self, avatar, renderIdentity, showProfile, send, refresh, cached, openThread};
 })();

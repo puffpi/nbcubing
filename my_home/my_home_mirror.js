@@ -45,14 +45,14 @@
                 y + (1.091 - y) * t < 2.16;
         }
 
-        return (renderer, camera, frustum, time, busy, avatarMoving) => {
+        return (renderer, camera, frustum, time, busy) => {
             const p = camera.position;
             if (!visible(p, frustum)) return;
             // A stationary viewer still sees every frame of a moving door,
             // including the final angle and instant reduced-motion changes.
             const angle = door.rotation.y;
             const still = last.distanceToSquared(p) < .000004 && lastLook.angleTo(camera.quaternion) < .001;
-            if (!avatarMoving && angle === lastAngle &&
+            if (angle === lastAngle &&
                 time - lastUpdate < (still ? 420 : busy ? 64 : 32)) return;
             lastAngle = angle;
             lastLook.copy(camera.quaternion);

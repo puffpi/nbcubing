@@ -6,6 +6,7 @@
         const ui = selector => page.querySelector(selector);
         const fundsButton = ui('.my-home-funds-button');
         const cleanup = ui('[data-my-home-cleanup]');
+        const autoFeed = ui('[data-my-home-auto-feed]');
         const shopDialog = ui('.my-home-shop');
         const make = (tag, text = '') => {
             const element = document.createElement(tag);
@@ -15,12 +16,15 @@
         let state;
         let shopVisit = 0;
         let hold;
+        let savingAutoFeed = false;
 
         async function request(section, action, id, quantity, button) {
             const status = ui(`.my-home-${section} [data-management-status]`);
             const visit = shopVisit;
             let message;
-            button.disabled = true;
+            // Disabling this input also fades its whole 否 / 是 label mid-slide.
+            if (button === autoFeed) savingAutoFeed = true;
+            else button.disabled = true;
             try {
                 message = await act(action, id, quantity);
             } catch {
@@ -28,7 +32,12 @@
             }
             if (status.closest('dialog').open && (section !== 'shop' || visit === shopVisit)) {
                 status.textContent = message;
-                status.hidden = /^(已购买|已出售|购买成功|出售成功)/.test(message);
+                status.hidden = !message || /^(已购买|已出售|购买成功|出售成功)/.test(message);
+            }
+            if (button === autoFeed) {
+                // Serialize saves, keeping the most recent choice on quick taps.
+                if (autoFeed.checked !== quantity) return request(section, action, id, autoFeed.checked, button);
+                savingAutoFeed = false;
             }
             if (state) update(state);
         }
@@ -95,6 +104,9 @@
             row.button.setAttribute('aria-label', '出售 1 只' + name);
             row.button.addEventListener('click', () => void request('farm', 'sell', id, 1, row.button));
             return { id, ...row };
+        });
+        autoFeed.addEventListener('change', () => {
+            if (!savingAutoFeed) void request('farm', 'auto-feed', null, autoFeed.checked, autoFeed);
         });
         cleanup.addEventListener('click', () => void request('farm', 'clear-dead', null, 0, cleanup));
         const list = ui('[data-my-home-shop]');
@@ -202,39 +214,52 @@
                 }
             };
         });
-        const farm = ui('.my-home-farm');
-        const pager = make('div');
-        pager.className = 'farm-pages';
-        const countLabel = make('span');
-        let current = 0;
-        function layout(delta = 0) {
-            if (!farm.open) return;
-            const h = page.hasAttribute('data-rotated') ? innerWidth : innerHeight;
-            const size = h >= 525 ? 4 : h >= 390 ? 3 : h >= 335 ? 2 : 1;
-            const pages = Math.ceil(pens.length / size);
-            current = (current + delta + pages) % pages;
-            const container = ui('[data-my-home-pens]');
-            container.style.minHeight = '';
-            pens.forEach((pen,i) => pen.controls.parentElement.hidden = i >= size);
-            if (pages > 1) {
-                container.style.minHeight = (container.offsetHeight + 1) + 'px';
-                pens.forEach((pen,i) => pen.controls.parentElement.hidden = Math.floor(i / size) !== current);
+        // Measure after opening, including the rotated phone layout. Keep complete
+        // grid rows together and leave the arrows at a fixed height on the last page.
+        function attachPager(dialog, container) {
+            const items = Array.from(container.children);
+            const pager = make('div');
+            pager.className = 'farm-pages';
+            const countLabel = make('span');
+            let current = 0, size = items.length;
+            function showPage(delta = 0) {
+                const pages = Math.ceil(items.length / size);
+                current = (current + delta + pages) % pages;
+                items.forEach((item, i) => item.hidden = Math.floor(i / size) !== current);
+                countLabel.textContent = (current + 1) + ' / ' + pages;
             }
-            pager.hidden = pages <= 1;
-            countLabel.textContent = (current+1)+' / '+pages;
+            function layout() {
+                if (!dialog.open) return;
+                container.style.minHeight = '';
+                pager.hidden = true;
+                for (const item of items) item.hidden = false;
+                size = items.length;
+                if (dialog.scrollHeight > dialog.clientHeight + 1) {
+                    pager.hidden = false;
+                    const columns = getComputedStyle(container).gridTemplateColumns.split(' ').length;
+                    while (size > columns && dialog.scrollHeight > dialog.clientHeight + 1) {
+                        const end = Math.floor((size - 1) / columns) * columns;
+                        while (size > end) items[--size].hidden = true;
+                    }
+                    container.style.minHeight = container.offsetHeight + 'px';
+                }
+                showPage();
+            }
+            function arrow(delta) {
+                const b = make('button', delta < 0 ? '‹' : '›');
+                b.type = 'button';
+                b.setAttribute('aria-label', delta < 0 ? '上一页' : '下一页');
+                b.onclick = () => showPage(delta);
+                return b;
+            }
+            pager.append(arrow(-1), countLabel, arrow(1));
+            dialog.append(pager);
+            new MutationObserver(layout).observe(dialog, {attributes:true, attributeFilter:['open']});
+            dialog.addEventListener('close', () => { current = 0; });
+            window.addEventListener('resize', layout);
+            return layout;
         }
-        function arrow(delta) {
-            const b = make('button',delta<0?'‹':'›');
-            b.type='button';
-            b.setAttribute('aria-label', delta<0?'上一页':'下一页');
-            b.onclick=()=>layout(delta);
-            return b;
-        }
-        pager.append(arrow(-1),countLabel,arrow(1));
-        farm.append(pager);
-        new MutationObserver(()=>layout()).observe(farm,{attributes:true,attributeFilter:['open']});
-        farm.addEventListener('close',()=>{current=0});
-        window.addEventListener('resize',()=>layout());
+        const layoutFarm = attachPager(ui('.my-home-farm'), ui('[data-my-home-pens]'));
         shopDialog.addEventListener('close', browse);
         shopDialog.addEventListener('close', () => {
 
@@ -254,6 +279,7 @@
             row.append(make('dt', name), make('dd', formatMoney(amount)));
             moneyRules.append(row);
         }
+        const layoutFunds = attachPager(ui('.my-home-funds'), moneyRules);
 
         function update(nextState) {
             state = nextState;
@@ -268,6 +294,7 @@
             const dead = animalKinds.reduce((sum, id) => sum + state.dead[id], 0);
             ui('[data-feed-alive]').textContent = count(alive);
             ui('[data-feed-dead]').textContent = count(dead);
+            if (!savingAutoFeed && autoFeed.checked !== state.autoFeed) autoFeed.checked = state.autoFeed;
             cleanup.disabled = dead === 0;
             cleanup.hidden = dead === 0;
             for (const { id, description, button } of pens) {
@@ -276,6 +303,8 @@
                 button.disabled = population === 0;
             }
             for (const item of shop) item.refresh();
+            layoutFarm();
+            layoutFunds();
         }
 
         return { update, browse };

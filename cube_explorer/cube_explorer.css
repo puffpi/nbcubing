@@ -3,7 +3,7 @@
 .ce-shell{max-width:1160px;margin:auto;}
 /* Title spacing inherits the same .page-header/.formula-header rules as the formula page. */
 .ce-workspace{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.06fr);gap:20px;height:calc(100dvh - 161px);min-height:0;}
-:is(.ce-workspace,.ce-visual-card)>.card{margin:0;padding:18px;border:1px solid var(--border-color);border-radius:18px;box-sizing:border-box;box-shadow:0 6px 24px #33415506;min-width:0;min-height:0;}
+:is(.ce-workspace,.ce-visual-card)>.card{margin:0;padding:var(--dialog-heading-inset);border:1px solid var(--border-color);border-radius:18px;box-sizing:border-box;box-shadow:0 6px 24px #33415506;min-width:0;min-height:0;}
 .ce-section-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:26px;}
 .ce-section-heading h3{margin:0;text-align:left;font-size:17px;line-height:1.5;}
 .ce-text-button{border:0;background:none;color:var(--text-muted);font:600 13px/1.5 'Segoe UI',-apple-system,BlinkMacSystemFont,Roboto,Helvetica,Arial,sans-serif;padding:4px 0;cursor:pointer;white-space:nowrap;}
@@ -16,7 +16,10 @@
 #ce-model:active{cursor:grabbing;}
 #ce-model canvas{display:block;position:absolute;inset:0;width:100%;height:100%;}
 
-.ce-net-heading{margin-bottom:0;}
+/* Keep outer titles and action text on one line without counting button hit padding twice. */
+.ce-model-section > .ce-section-heading,
+.ce-net-heading,
+.ce-scramble-section > .ce-section-heading { margin-block:-6px 6px; }
 .ce-color-tools{position:relative;flex:none;display:flex;gap:14px;}
 .ce-net-frame{flex:1;min-width:0;min-height:0;display:flex;align-items:center;justify-content:center;padding:8px 0;box-sizing:border-box;}
 .ce-net{--ce-face-size:82px;display:grid;grid-template-columns:repeat(4,var(--ce-face-size));grid-template-rows:repeat(3,var(--ce-face-size));gap:5px;width:calc(var(--ce-face-size)*4 + 15px);height:calc(var(--ce-face-size)*3 + 10px);flex:none;}
@@ -71,8 +74,8 @@
 #cube-explorer-page [hidden]{display:none!important;}
 #cube-explorer-page .sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;}
 @media(prefers-reduced-motion:reduce){.ce-palette button{animation:none;}.ce-original-arrow{transition:none;}}
-@media(min-width:769px) and (max-height:820px){:is(.ce-workspace,.ce-visual-card)>.card{padding:12px;}.ce-control-card{gap:7px;}.ce-solver-section{padding-top:7px;gap:5px;}#ce-algorithm{margin:5px 0 7px;}.ce-actions>.ce-button{padding:6px 10px;}.ce-history-item{padding-block:8px;}.ce-history-alg{margin:2px 0;}.ce-visual-card{gap:12px;}}
-@media(max-width:768px){#cube-explorer-page{padding:85px 14px 24px!important;}.ce-workspace{grid-template-columns:minmax(0,1fr);height:auto;min-height:0;gap:16px;}:is(.ce-workspace,.ce-visual-card)>.card{padding:16px;}.ce-visual-card{height:620px;gap:16px;}#ce-model{min-height:0;}.ce-control-card{gap:14px;}.ce-solver-section{flex:none;}.ce-history-panel{flex:none;}.ce-history-wrap{height:330px;flex:none;}.ce-history-top{gap:8px;flex-wrap:wrap;}.ce-depth-control{gap:7px;}.ce-history-actions{gap:11px;}.ce-actions{gap:7px;}.ce-button{padding:8px 10px;}}
+@media(min-width:769px) and (max-height:820px){.ce-control-card{gap:7px;}.ce-solver-section{padding-top:7px;gap:5px;}#ce-algorithm{margin:5px 0 7px;}.ce-actions>.ce-button{padding:6px 10px;}.ce-history-item{padding-block:8px;}.ce-history-alg{margin:2px 0;}.ce-visual-card{gap:12px;}}
+@media(max-width:768px){#cube-explorer-page{padding:85px 14px 24px!important;}.ce-workspace{grid-template-columns:minmax(0,1fr);height:auto;min-height:0;gap:16px;}.ce-visual-card{height:620px;gap:16px;}#ce-model{min-height:0;}.ce-control-card{gap:14px;}.ce-solver-section{flex:none;}.ce-history-panel{flex:none;}.ce-history-wrap{height:330px;flex:none;}.ce-history-top{gap:8px;flex-wrap:wrap;}.ce-depth-control{gap:7px;}.ce-history-actions{gap:11px;}.ce-actions{gap:7px;}.ce-button{padding:8px 10px;}}
 
 
 /* Match the global navigation's usable width, with equal vertical gutters. */

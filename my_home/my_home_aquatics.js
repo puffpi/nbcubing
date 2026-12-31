@@ -3,7 +3,7 @@
 
     // Ribbon grass, broad rosettes and little whorls of milfoil. Only the
     // prototypes carry vertices. Seeded placements all share three batches.
-    window.createMyHomeAquatics = (THREE,scene,terrain,valley,noise,uniforms) => {
+    window.createMyHomeAquatics = (THREE,scene,terrain,valley,noise,uniforms,basin) => {
         const {water,river,boardwalk,bridges,spring,fountain,ranch}=terrain;
         const {sin,cos,PI,min,max}=Math;
         const root=new THREE.Group();
@@ -13,11 +13,26 @@
         material.onBeforeCompile = shader=>{
             shader.uniforms.plantTime=uniforms.rippleTime;
             shader.uniforms.plantClimate=uniforms.climate;
-            shader.vertexShader='uniform float plantTime; uniform vec2 plantClimate;\n'+shader.vertexShader.replace(
+            shader.uniforms.basin=basin.state;
+            shader.vertexShader=basin.glsl+'uniform float plantTime; uniform vec2 plantClimate; varying float wilt;\n'+shader.vertexShader.replace(
                 '#include <begin_vertex>', `#include <begin_vertex>
                 vec3 base = instanceMatrix[3].xyz;
+                float loss = 1.-basin.w;
+                float dryBed = smoothstep(-.05,.28,base.y+.15-basinLevel(base.z));
+                if (base.y>1.55 || base.z< -36.) {
+                    dryBed = base.z< -29.43 || base.y<2.1 ? 1.-springStrength() : 0.;
+                    if (base.z >= -29.43 && base.y>2.1) loss = 0.;
+                }
+                // Only bend the leaves. Roots stay attached to the same bed vertex.
+                wilt = clamp(max(dryBed * (1.-smoothstep(.85,1.,basin.x)),loss*(.68+.32*dryBed)),0.,1.);
+                transformed.y *= 1.-.72*wilt*min(1.,position.y*1.35);
+                transformed.x += .44*wilt*position.y*position.y;
                 float flow = sin(1.84*plantTime+1.54*base.x+2.46*base.z+position.y);
-                transformed.xz += (.068*position.y*position.y*(1.-plantClimate.y))*vec2(flow,.64*flow+.56);`);
+                transformed.xz += (.068*position.y*position.y*(1.-plantClimate.y)*(1.-wilt))*vec2(flow,.64*flow+.56);`);
+            shader.fragmentShader='varying float wilt;\n'+shader.fragmentShader.replace(
+                '#include <color_fragment>', `#include <color_fragment>
+                float leafLight = dot(diffuseColor.rgb, vec3(.24,.59,.17));
+                diffuseColor.rgb = mix(diffuseColor.rgb,vec3(.49,.24,.072)*(.48+leafLight*1.6),wilt);`);
         };
         function prototype(kind) {
             const xyz=[],colors=[],faces=[];
@@ -146,7 +161,7 @@
         });
         scene.add(root);
         return frustum=>{
-            root.visible=uniforms.climate.value.y<.99;
+            root.visible=uniforms.climate.value.y<.99 || basin.state.value.x<.999;
             if(root.visible) for(const batch of root.children) batch.visible=frustum.intersectsBox(batch.userData.bounds);
         };
     };

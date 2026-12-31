@@ -39,7 +39,7 @@ async function forumIdentity(after = () => forumEl('forum-comment-body').focus({
     try { return await forumAuthPromise; } finally { forumAuthPromise = null; }
 }
 function forumSaveNickname(nickname) {
-    if (!uiSettings.username) { saveUsername(nickname); const input = forumEl('setting-username'); if (input) input.value = nickname; }
+    if (!uiSettings.username) saveUsername(nickname).catch(error => console.warn('昵称同步失败', error));
 }
 // Deduplicate IDs and traverse each node once, including malformed/orphaned trees.
 function forumCommentOrder(comments, hidden = new Set()) {
@@ -66,6 +66,7 @@ function forumPageChanged(pageId, previousPageId) {
     if (forumChannel && forumClient) { forumClient.removeChannel(forumChannel); forumChannel = null; forumChannelKey = ''; }
     closeForumModal();
     if (pageId !== 'forum-developer-page') {
+        if (typeof resetDeveloperCapacity === 'function') resetDeveloperCapacity();
         forumEl('forum-reports').replaceChildren();
         forumEl('forum-admin-status').textContent = '';
     }
@@ -591,6 +592,7 @@ function setForumDeveloperAccess(userId, allowed) {
 function syncForumDeveloperEntry(accessRevoked = false) {
     const allowedProfile = forumDeveloperProfileMatches();
     forumEl('forum-developer-entry').hidden = !(allowedProfile && forumDeveloperUserId === forumUser?.id);
+    if (forumEl('forum-developer-entry').hidden && typeof resetDeveloperCapacity === 'function') resetDeveloperCapacity();
     if ((!allowedProfile || accessRevoked) && forumEl('forum-developer-page').classList.contains('active')) {
         goBack();
     }

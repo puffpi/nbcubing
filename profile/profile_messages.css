@@ -315,11 +315,13 @@ html body > #profile-chat-person-page.page-container.active { padding-inline: 20
 }
 .profile-person-card {
     margin: 0 0 20px;
-    padding: 20px;
+    padding: var(--dialog-heading-inset);
     background: var(--scramble-glass-fill);
     border-color: var(--scramble-glass-border);
     backdrop-filter: blur(12px);
 }
+.profile-person-card:has(> .profile-person-identity) { padding: var(--large-title-inset); }
+#settings-profile-card { margin: 0 auto 20px; }
 .profile-person-card h2 { margin: 0 0 12px; font-size: 18px; }
 .profile-person-identity { display: flex; align-items: flex-start; gap: 12px; }
 .profile-person-identity img { width: 64px; height: 64px; border-radius: 12px; flex: 0 0 64px; }
@@ -350,10 +352,10 @@ html body > #profile-chat-person-page.page-container.active { padding-inline: 20
 
 .profile-chat-thread-status { margin: 12px 0; text-align: center; color: var(--text-main); }
 
-#profile-chat-person-page .profile-person-identity :is(strong,p,button) { font-size:15px; line-height:1.5; color:var(--text-main); }
-#profile-chat-person-page .profile-person-identity strong { font-size:20px; }
+:is(#profile-chat-person-page, #settings-page) .profile-person-identity :is(strong,p,button) { font-size:15px; line-height:1.5; color:var(--text-main); }
+:is(#profile-chat-person-page, #settings-page) .profile-person-identity strong { font-size:20px; }
 .profile-person-identity button { font:inherit; padding:0; border:none; background:none; box-shadow:none; cursor:pointer; transform:none; }
-#profile-chat-person-page .profile-person-card h2, #profile-contact-dialog h2 { font-size:17px; text-align:left; letter-spacing:normal; line-height:1.35; margin:0; }
+#profile-chat-person-page .profile-person-card h2, #profile-contact-dialog h2 { font-size:17px; text-align:left; letter-spacing:normal; line-height:1; margin:0; }
 #profile-chat-person-results { margin-top:20px; }
 .profile-monthly-row .cubing-icon { font-size:24px; margin-right:12px; color:var(--primary-color); vertical-align:middle; }
 .profile-monthly-row small { margin-left:10px; font:13.5px SFMono-Regular,Consolas,monospace; color:var(--text-main); }
@@ -383,9 +385,10 @@ html body > #profile-chat-page.page-container.active { animation: none !importan
 }
 
 .profile-person-identity { position:relative; }
-.profile-person-identity > div:not(.thread-actions) { min-width:0; overflow-wrap:anywhere; }
+/* Align the nickname and menu glyphs with the avatar, excluding line-box whitespace. */
+.profile-person-identity > div:not(.thread-actions) { margin-top:-5px; min-width:0; overflow-wrap:anywhere; }
 .profile-person-identity:has(.thread-actions) strong { display:block; padding-right:32px; }
-.thread-actions { position:absolute; top:0; right:0; z-index:2; }
+.thread-actions { position:absolute; top:-2px; right:-3px; z-index:2; }
 .thread-actions svg { display:block; width:24px; height:24px; stroke:currentColor; stroke-width:2; fill:currentColor; }
 .profile-person-identity .thread-clear:not([hidden]) {
     position:absolute; top:30px; right:0; display:flex; gap:8px; align-items:center;

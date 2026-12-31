@@ -288,14 +288,35 @@ function setRecordHistoryType(type) {
     generateRecords();
 }
 
-const ningboOverallAverage = {
-    rankSum: 5402,
-    nationalRank: 66,
-    continentalRank: 300,
-    worldRank: 1515,
-    competition: '2026WCA丽水魔方公开赛',
-    date: '2026-12-06'
+// 旧版离线数据没有综合纪录。首次收到每日更新的数据后，两处页面都读取同一份纪录快照。
+const initialOverallRecords = {
+    single: { id: '2018SUNK01', best: 5278, country_rank: 67, continent_rank: 267, world_rank: 1531,
+        comp_name: 'Vietnam Championship 2023', comp_date: '2023-07-16' },
+    average: { id: '2024GUOC01', best: 5402, country_rank: 66, continent_rank: 300, world_rank: 1515,
+        comp_name: '2026WCA丽水魔方公开赛', comp_date: '2026-12-06' }
 };
+
+function getNingboOverallRecords() {
+    return Object.entries(initialOverallRecords).flatMap(([type, baseline]) => {
+        const label = type === 'single' ? '单次' : '平均';
+        const holders = new Map();
+        let bestNR = baseline.country_rank;
+        const original = allCubersData.find(c => c?.person?.wca_id === baseline.id);
+        if (original) holders.set(baseline.id, { person: original.person, record: baseline, label });
+        for (const cuber of allCubersData) {
+            const record = cuber?.overall_records?.[type];
+            const nr = record?.country_rank;
+            const id = cuber?.person?.wca_id;
+            if (!id || !Number.isSafeInteger(nr) || nr < 1 || nr > bestNR) continue;
+            if (nr < bestNR) {
+                holders.clear();
+                bestNR = nr;
+            }
+            if (!holders.has(id)) holders.set(id, { person: cuber.person, record, label });
+        }
+        return [...holders.values()].sort((a, b) => a.record.comp_date.localeCompare(b.record.comp_date));
+    });
+}
 
 function generateRecords(animateRows = true) {
     if (enteringTables.has('records-page')) return;
@@ -385,46 +406,29 @@ function generateCurrentRecords(tbody) {
         });
     });
 
-    // 2. 👇 核心追加：全项目综合排名专属彩蛋 (补充了比赛名称与时间，去除了“全项”二字) 👇
-    const customTrSingle = document.createElement('tr');
-    customTrSingle.innerHTML = `
-        <td>
-            <div style="display:flex; justify-content:center; align-items:center; gap:5px;">
-                <span>全项目综合排名</span>
-            </div>
-        </td>
-        <td><span class="type-badge">单次</span></td>
-        <td class="clickable-name-cell">
-            <span class="clickable-name" onclick="showPerson('2018SUNK01')">孙凯霖（Kailin Sun）</span>
-        </td>
-        <td class="highlight-score">5278</td>
-        <td><span class="rank-top100">NR 67</span></td>
-        <td>AsR 267</td>
-        <td>WR 1531</td>
-        <td class="result-competition">
-            <div style="font-size: 13px; font-weight: bold; color: var(--text-main); white-space: nowrap;">${getChineseCompetitionName('Vietnam Championship 2023')}</div>
-            <div style="font-size: 12px; color: var(--text-muted); margin-top: 3px; white-space: nowrap;">2023-07-16</div>
-        </td>
-    `;
-    tbody.appendChild(customTrSingle);
-
-    const customTrAvg = document.createElement('tr');
-    customTrAvg.innerHTML = `
-        <td></td>
-        <td><span class="type-badge">平均</span></td>
-        <td class="clickable-name-cell">
-            <span class="clickable-name" onclick="showPerson('2024GUOC01')">郭畅（Chang Guo）</span>
-        </td>
-        <td class="highlight-score">${ningboOverallAverage.rankSum}</td>
-        <td><span class="rank-top100">NR ${ningboOverallAverage.nationalRank}</span></td>
-        <td>AsR ${ningboOverallAverage.continentalRank}</td>
-        <td>WR ${ningboOverallAverage.worldRank}</td>
-        <td class="result-competition">
-            <div style="font-size: 13px; font-weight: bold; color: var(--text-main); white-space: nowrap;">${ningboOverallAverage.competition}</div>
-            <div style="font-size: 12px; color: var(--text-muted); margin-top: 3px; white-space: nowrap;">${ningboOverallAverage.date}</div>
-        </td>
-    `;
-    tbody.appendChild(customTrAvg);
+    getNingboOverallRecords().forEach(({ record, person, label }, i) => {
+        const tr = document.createElement('tr');
+        tr.innerHTML = `
+            <td>${i === 0 ? '全项目综合排名' : ''}</td>
+            <td><span class="type-badge">${label}</span></td>
+            <td class="clickable-name-cell"><span class="clickable-name"></span></td>
+            <td class="highlight-score">${record.best}</td>
+            <td>${formatRank(record.country_rank, 'NR')}</td>
+            <td>${formatRank(record.continent_rank, getContinentRankPrefix(person.country_iso2))}</td>
+            <td>${formatRank(record.world_rank, 'WR')}</td>
+            <td class="result-competition">
+                <div style="font-size: 13px; font-weight: bold; color: var(--text-main); white-space: nowrap;"></div>
+                <div style="font-size: 12px; color: var(--text-muted); margin-top: 3px; white-space: nowrap;"></div>
+            </td>
+        `;
+        const name = tr.querySelector('.clickable-name');
+        name.textContent = formatName(person.name);
+        name.onclick = () => showPerson(person.wca_id);
+        const competition = tr.querySelector('.result-competition');
+        competition.firstElementChild.textContent = getChineseCompetitionName(record.comp_name);
+        competition.lastElementChild.textContent = record.comp_date;
+        tbody.appendChild(tr);
+    });
 }
 
 // 渲染时间轴破纪录历史

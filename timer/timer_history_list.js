@@ -250,6 +250,6 @@
 
         if (typeof ResizeObserver === 'function') new ResizeObserver(refresh).observe(list);
         else window.addEventListener('resize', refresh);
-        return { setRecords, refresh, openSort: sort.open };
+        return { setRecords, refresh, openSort: sort.open, resetSort: sort.reset };
     };
 })();

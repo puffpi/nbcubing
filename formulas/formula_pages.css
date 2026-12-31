@@ -124,9 +124,6 @@ body:has(.formula-page.active:not(#formula-favorites-page)) #formula-favorites-f
 .mobile-method-guide code { display: block; overflow-wrap: anywhere; font-size: 14px; }
 .mobile-method-guide .method-sources { margin-top: 20px; }
 
-.formula-page .formula-method-intro {
- padding: 20px;
-}
 .formula-page .formula-method-intro h3 {
  margin: 0 0 20px;
  text-align: left;

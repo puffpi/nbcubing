@@ -80,7 +80,7 @@
         if (!entry.scene) {
             showLoading();
             try {
-                await loadOptionalScript('my_home/my_home.js?v=2.35.0-g', () => !!entry.scene);
+                await loadOptionalScript('my_home/my_home.js?v=2.42.0-rewards1', () => !!entry.scene);
             } catch (error) {
                 if (current === visit && isOpen()) {
                     showLoading('暂时无法载入 3D 场景', true);

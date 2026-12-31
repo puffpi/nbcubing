@@ -8,7 +8,7 @@
     const root = document.documentElement;
     const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
     let currentFade, fallbackTimer;
-    siteTheme.transition = (commit, dark) => {
+    siteTheme.transition = commit => {
         if (document.hidden || reducedMotion.matches || root.classList.contains('site-starting')) {
             commit();
             return;
@@ -21,9 +21,8 @@
             fallbackTimer = setTimeout(() => root.classList.remove('theme-color-fade'), 500);
             return;
         }
-        // Both snapshots should show the selected label and hex value, without overlapping text.
+        // Keep the selected label identical in both snapshots.
         render();
-        window.dispatchEvent(new CustomEvent('site-theme-preview', {detail: {dark}}));
         root.classList.add('theme-switching');
         const fade = currentFade = document.startViewTransition(commit);
         // A new interaction should never have to wait for the old screenshot to disappear.

@@ -246,7 +246,9 @@ function parseTimerResultsFile(text, targetKey) {
             ...record,
             penalty: ['+2', 'DNF'].includes(record.penalty) ? record.penalty : '',
             scramble: typeof record.scramble === 'string' ? record.scramble : '',
-            timestamp: typeof record.timestamp === 'string' ? record.timestamp : ''
+            timestamp: typeof record.timestamp === 'string' ? record.timestamp :
+                (record.importSource === 'dc-timer' && Number.isFinite(record.timestamp)
+                    ? window.DcTimerImport?.solveDate?.(record)?.toISOString() || '' : '')
         }))];
     }));
 }

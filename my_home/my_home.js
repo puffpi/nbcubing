@@ -6,6 +6,7 @@
     const assetVersion = '1.75.38';
     const directory = new URL('.', document.currentScript.src);
     const assetUrl = (file, version = assetVersion) => new URL(`${file}?v=${version}`, directory).href;
+    const gpuWarmupFrames = 8;
     const overviewDistance = 188;
     const minimumZoom = .82;
     const overviewPose = { x: -.25, y: .15, z: -.3, angle: .51, tilt: .49 };
@@ -182,6 +183,7 @@
             this.color = new THREE.Color();
             this.frame = 0;
             this.gpuFrames = [];
+            this.gpuWarmupRemaining = gpuWarmupFrames;
             this.lastFrame = 0;
             this.sceneTime = 0;
             this.flowTime = 0;
@@ -192,7 +194,8 @@
             scene.fog = new THREE.Fog('#c1ddd2', 22, 112);
             this.overview = new THREE.OrthographicCamera(-30, 30, 26, -26, 0.1, 540);
             this.walkCamera = new THREE.PerspectiveCamera(67, 1, 0.09, 330);
-            this.weather = window.createMyHomeWeather(THREE, scene, this.terrain, this.coarsePointer.matches);
+            const basin = window.createMyHomeBasin(THREE, this.terrain.river);
+            this.weather = window.createMyHomeWeather(THREE, scene, this.terrain, this.coarsePointer.matches, basin);
             this.sky = window.createMyHomeSky(THREE, scene, this.weather.state);
             this.walkCamera.rotation.order = 'YXZ';
             this.tileGeometry = new THREE.BoxGeometry();
@@ -260,8 +263,9 @@
             this.canvas.tabIndex = 0;
             viewport.append(this.canvas);
             this.refreshTiles();
-            this.valley = window.createMyHomeValley(THREE, scene, this.terrain, sun, light, this.coarsePointer.matches, paths, this.weather.surface, this.weather.climate, railway, this.train);
-            this.water = window.createMyHomeWater(THREE, scene, this.terrain, noise, this.coarsePointer.matches, this.weather.climate, this.weather.state, this.valley);
+            this.valley = window.createMyHomeValley(THREE, scene, this.terrain, sun, light, this.coarsePointer.matches, paths, this.weather.surface, this.weather.climate, railway, this.train, basin);
+            this.water = window.createMyHomeWater(THREE, scene, this.terrain, noise, this.coarsePointer.matches, this.weather.climate, this.weather.state, this.valley, basin);
+            this.heat = window.createMyHomeHeat(THREE, scene, this.terrain, this.valley, basin, this.coarsePointer.matches);
             this.weather.coat(this.houseFar, true);
             for (const root of [this.landmarks.shop, this.ranch.root]) this.weather.coat(root);
             for (const root of [this.fields.root, this.worldTiles, this.landmarks.fountain.root, this.landmarks.pavilion, station, railway.root, this.train.root]) this.weather.coat(root, true);
@@ -274,7 +278,6 @@
                 invalidateShadows: () => { this.shadowPending = true; },
                 repaint: () => { this.environmentDirty = true; }
             });
-            this.updateAvatar = window.createMyHomeAvatar(THREE, scene, this.overview);
             this.controls = window.createMyHomeControls(page, () => this.clearInputs(), () => this.canWalk(), () => this.jump());
             this.bindEvents();
         }
@@ -834,7 +837,6 @@
         }
 
         finishCameraMove() {
-            this.cameraPath.end(this.cameraMove);
             this.cameraMove = null;
             delete page.dataset.cameraTransition;
         }
@@ -843,8 +845,8 @@
             if (this.view === view || this.cameraMove) return;
             if (!this.reducedMotion.matches) {
                 const time = performance.now();
-                const camera = this.updateCamera(time, true);
-                this.cameraMove = this.cameraPath.begin(time, camera);
+                this.updateCamera(time, true);
+                this.cameraMove = this.cameraPath.begin(time);
                 page.dataset.cameraTransition = 'true';
             }
             this.releaseMouse();
@@ -967,11 +969,14 @@
                 const { fence, submittedAt } = this.gpuFrames[0];
                 const result = gl.clientWaitSync(fence, 0, 0);
                 if (result === gl.TIMEOUT_EXPIRED) {
-                    if (performance.now() - submittedAt > 2000) {
+                    // Wait for the first shaders before queuing more frames.
+                    // Count completed frames because reduced motion may keep sceneTime at zero.
+                    const warmingUp = this.gpuWarmupRemaining > 0;
+                    if (performance.now() - submittedAt > (warmingUp ? 8500 : 2000)) {
                         this.stopRendering();
                         return false;
                     }
-                    return this.gpuFrames.length < (this.safeGraphics ? 1 : 3);
+                    return !warmingUp && this.gpuFrames.length < (this.safeGraphics ? 1 : 3);
                 }
                 gl.deleteSync(fence);
                 this.gpuFrames.shift();
@@ -979,6 +984,7 @@
                     this.stopRendering();
                     return false;
                 }
+                if (this.gpuWarmupRemaining > 0) this.gpuWarmupRemaining--;
             }
             return true;
         }
@@ -1040,7 +1046,6 @@
                 const steps = Math.max(1, Math.ceil(dt / .02));
                 for (let i = 0; i < steps; i++) this.move(dt / steps);
             }
-            const avatarMoving = this.updateAvatar(this.player, this.controls.avatar, dt, this.reducedMotion.matches);
             const camera = this.cameraForFrame = (dialogOpen && !this.cameraMove && this.cameraForFrame) || this.updateCamera(time);
             // Use the complete exterior throughout exploration and while changing
             // cameras. The small model is only needed for the distant map.
@@ -1061,9 +1066,14 @@
             this.valley.update(overhead > 0 || this.cameraMove ? null : this.tileFrustum,
                 camera.userData.focusOffset || 0);
             const shadowMap = this.renderer.shadowMap;
-            const shadowRefresh = shadowMap.enabled && this.shadowPending && roomForEffects &&
+            // Panning must not freeze the shadow of an orbiting sun. Pace the
+            // depth pass by actual frame pressure, independently of reflections.
+            const shadowAge = time - (this.lastShadowRefresh ?? -Infinity);
+            const busy = usingGpu || elapsed > Math.max(42, interval * 1.35);
+            const orbitInterval = busy ? Math.min(90, Math.max(1000 / 30, elapsed * 1.45)) : 1000 / 60;
+            const shadowRefresh = shadowMap.enabled && this.shadowPending && !dialogOpen &&
                 (!this.coarsePointer.matches || page.hasAttribute('data-scene-ready')) &&
-                (!this.lastShadowRefresh || time - this.lastShadowRefresh >= 850);
+                (this.daylight.movingSuns ? shadowAge + 1.2 >= orbitInterval : roomForEffects && shadowAge >= 850);
             shadowMap.needsUpdate = shadowRefresh;
             if (shadowRefresh) {
                 this.shadowPending = false;
@@ -1080,8 +1090,8 @@
             if (!dialogOpen && !this.reducedMotion.matches) {
                 this.sceneTime += dt;
                 // Integrate flow instead of rescaling the current phase. This also
-                // lets the wheel resume from its exact angle after a thaw.
-                this.flowTime += dt * (1 - this.weather.climate.value.y);
+                // lets the wheel restart at the same angle after a drought or thaw.
+                this.flowTime += dt * (1 - this.weather.climate.value.y) * this.weather.basin.spring;
                 if (!this.lastAnimation || this.sceneTime - this.lastAnimation >= 1 / 30) {
                     this.lastAnimation = this.sceneTime;
                     if (this.ranch.root.visible) this.ranch.animate(this.sceneTime);
@@ -1090,14 +1100,14 @@
                     this.clouds.update(this.sceneTime);
                 }
             }
+            this.heat.update(this.sceneTime, overhead, this.safeGraphics);
             this.weather.update(this.sceneTime, overhead, camera, this.orbitTarget, this.safeGraphics);
             this.water.update(this.renderer, camera, this.tileFrustum, time, this.flowTime,
                 overhead, !roomForEffects || this.safeGraphics);
             if (camera === this.walkCamera && !dialogOpen && !this.cameraMove) {
-                this.updateMirror?.(this.renderer, camera, this.tileFrustum, time, usingGpu || this.safeGraphics, avatarMoving);
+                this.updateMirror?.(this.renderer, camera, this.tileFrustum, time, usingGpu || this.safeGraphics);
             }
             this.renderer.render(this.scene, camera);
-            if (this.cameraMove?.short && !this.cameraMove.layer) this.cameraPath.capture(this.cameraMove);
             this.environmentDirty = false;
             if (this.renderer.capabilities.isWebGL2) {
                 const fence = this.gl.fenceSync(this.gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
@@ -1518,6 +1528,7 @@
                 this.contextLost = true;
                 this.contextLosses = (this.contextLosses || 0) + 1;
                 this.gpuFrames.length = 0;
+                this.gpuWarmupRemaining = gpuWarmupFrames;
                 this.pause();
                 page.setAttribute('data-render-paused', '');
                 if (page.classList.contains('active')) showLoading('正在恢复 3D 场景…');
@@ -1616,13 +1627,14 @@
         showLoading();
         const three = loadHomeScript(assetUrl('../vendor/three.min.js', 'r128'), () => !!window.THREE);
         const scripts = [
-            ['fields','Fields','grain1'], ['inventory','Inventory','spring2'], ['world', 'World','office1'], ['display','Display','lcd1'], ['ranch', 'Ranch','lcd1'], ['management', 'Management', 'meadow1'], ['landmarks','Landmarks','shopdoors2'],
-            ['camera','Camera','focus1'], ['mirror','Mirror','vanity3'], ['avatar','Avatar','academy1'], ['doors','Doors','hinge4'], ['station','Station','platform5'], ['railway','Railway','valley3'],
+            ['fields','Fields','grain1'], ['inventory','Inventory','spring2'], ['world', 'World','office1'], ['display','Display','lcd1'], ['ranch', 'Ranch','lcd1'], ['management', 'Management', 'rewards1'], ['landmarks','Landmarks','shopdoors2'],
+            ['camera','Camera','focus1'], ['mirror','Mirror','vanity5'], ['doors','Doors','hinge6'], ['station','Station','platform5'], ['railway','Railway','valley3'],
             ['train','Train','express10'], ['locomotive','Locomotive','express5'], ['train_cabins','TrainCabins','express3'],
+            ['basin', 'Basin', 'river1'], ['heat', 'Heat', 'plumes1'],
             ['daylight', 'Daylight', 'weather2'], ['weather', 'Weather', 'weather1'], ['three_body', 'ThreeBody', 'orbit3'],
-            ['sky', 'Sky', 'weather1'], ['valley', 'Valley', 'ice1'], ['paths','Paths','lake2'], ['water', 'Water', 'ice1'], ['aquatics','Aquatics','ice1'], ['spring','Spring','ice1'],
-            ['celestial', 'Celestial', 'orbit3'], ['clouds', 'Clouds', 'valley1'], ['controls', 'Controls', 'farm6']
-        ].map(([file, factory, version]) => loadHomeScript(assetUrl(`my_home_${file}.js`, version + '-2.35.0'),
+            ['sky', 'Sky', 'sky5'], ['valley', 'Valley', 'sand3'], ['paths','Paths','lake2'], ['water', 'Water', 'ice1'], ['aquatics','Aquatics','ice1'], ['spring','Spring','ice1'],
+            ['celestial', 'Celestial', 'orbit7'], ['clouds', 'Clouds', 'valley1'], ['controls', 'Controls', 'farm7']
+        ].map(([file, factory, version]) => loadHomeScript(assetUrl(`my_home_${file}.js`, version + '-2.40.0'),
             () => !!window[`createMyHome${factory}`]));
         const overview = Promise.all([three, fetchHouseData('my_home_house_overview.bin', 3000)])
             .then(([,buffer]) => isCurrent(current) ? loadModel(window.THREE, buffer) : null).catch(() => null);

@@ -106,12 +106,12 @@
         return { mesh, uniforms, count };
     }
 
-    window.createMyHomeWeather = (THREE, scene, terrain, touch) => {
+    window.createMyHomeWeather = (THREE, scene, terrain, touch, basin) => {
         // Cover, rain, snow. The second pair controls drying and freezing.
         const climate = { value: new THREE.Vector2() };
         const dryAir = new THREE.Color('#e8ad78');
         const dryGrass = new THREE.Color('#d69351');
-        let temperature = 16;
+        const scorched = ['#562c39','#ff9e52','#ff7042','#cf7446','#ffbe84','#d79b87','#b45d37'].map(tone => new THREE.Color(tone));
         const { smoothstep } = THREE.MathUtils;
         const state = { value: new THREE.Vector3() };
         const palettes = {
@@ -126,7 +126,18 @@
         const surface = { value: new THREE.Vector3() };
         const target = new THREE.Vector3();
         const tint = new THREE.Color();
+        let restoring = false;
         let precipitationField, mode, forecast, remaining = 0, fading = false;
+
+        // Once the visible effects have cleared, a cooling temperature alone
+        // must not keep the 3D scene rendering behind a settings card.
+        function hasAftereffects() {
+            const v = basin.state.value;
+            return climate.value.lengthSq() > 0 || v.x < 1 || v.y > 0 || v.z > 0 || v.w < 1;
+        }
+        function isFading() {
+            return fading || (restoring && hasAftereffects());
+        }
 
         function plan(type) {
             forecast = type;
@@ -168,6 +179,7 @@
                 // Outdoor surfaces below a roof use the same shelter map as falling particles.
                 if (outdoors) mat.defines = { ...mat.defines, OUTDOOR_SURFACE: 1 };
                 mat.onBeforeCompile = shader => {
+                    Object.assign(shader.uniforms, basin.lighting);
                     shader.uniforms.weather = surface;
                     shader.uniforms.roofs = roofs;
                     const common = 'varying vec4 catchment;\n';
@@ -185,7 +197,7 @@
                             catchment.w *= smoothstep(4.45,4.77,point.y);
                         #endif
                     `);
-                    shader.fragmentShader = common + 'uniform sampler2D roofs;\nuniform vec3 weather;\n' +
+                    shader.fragmentShader = common + 'uniform vec4 basin;\n' + basin.glow + 'uniform sampler2D roofs;\nuniform vec3 weather;\n' +
                         shader.fragmentShader.replace('#include <color_fragment>', `
                         #include <color_fragment>
                         float exposureMask = catchment.w;
@@ -200,6 +212,7 @@
                         #endif
                         diffuseColor.rgb *= 1. - .29 * exposureMask * weather.y;
                         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.82,.89,.99), .94 * exposureMask * weather.z);
+                        diffuseColor.rgb += vec3(.63,.154,.014)*localFire(catchment.xyz);
                     `);
                 };
             });
@@ -215,14 +228,14 @@
             if (precipitationField) precipitationField.mesh.visible = falling;
         }
         return {
-            state, surface, climate, coat,
+            state, surface, climate, coat, basin,
             set(type) {
                 if (type === mode) return;
+                if (mode === null) restoring = true;
                 mode = type;
-                climate.value.set(0, 0);
                 plan(type === 'random' ? nextForecast() : type);
             },
-            isFading: () => fading,
+            isFading,
             settle: accumulate,
             advance(seconds) {
                 if (mode === 'random') {
@@ -230,7 +243,14 @@
                     if (remaining <= 0) plan(nextForecast(forecast));
                 }
                 const air = state.value;
-                const changed = fading;
+                const changed = isFading();
+                if (restoring) {
+                    basin.recover(seconds);
+                    const land = climate.value;
+                    land.x = Math.max(0, land.x - seconds / 9);
+                    land.y = Math.max(0, land.y - seconds / 5);
+                    restoring = hasAftereffects() || basin.temperature !== 16;
+                }
                 if (fading) {
                     air.lerp(target, 1 - Math.exp(-seconds / (mode === 'random' ? 2.4 : .56)));
                     if (air.distanceToSquared(target) < .000004) {
@@ -242,14 +262,12 @@
                 accumulate(seconds);
                 return changed;
             },
-            // Artistic temperature in °C. Irradiance already includes distance
-            // squared attenuation and solar altitude. The 5 s thermal inertia
-            // keeps passing stars from causing abrupt freeze/thaw cycles.
+            // Irradiance includes solar altitude and inverse-square falloff.
             simulate(delta, irradiance, colors, twilight) {
                 mode = null;
+                restoring = false;
                 fading = false;
-                const equilibrium = -22 + 93 * (1 - Math.exp(-.76 * irradiance));
-                temperature += (equilibrium - temperature) * (1 - Math.exp(-delta / 5));
+                const temperature = basin.evolve(delta, irradiance);
                 const dry = smoothstep(temperature, 32, 62);
                 const snow = 1 - smoothstep(temperature, -6, 0);
                 const ice = 1 - smoothstep(temperature, -15, -6);
@@ -262,6 +280,10 @@
                 colors[3].lerp(dryAir, .36 * dry);
                 colors[6].lerp(dryGrass, .45 * dry);
                 colors[5].lerp(palettes.snow[6], snow * .21);
+                const fire = basin.state.value.z * twilight;
+                if (fire > 0) for (let i = 0; i < colors.length; i++) {
+                    colors[i].lerp(scorched[i], fire * (i < 4 ? .86 : .53));
+                }
                 return temperature;
             },
             light(colors, twilight) {

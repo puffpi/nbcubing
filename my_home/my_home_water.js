@@ -1,12 +1,12 @@
 (() => {
     'use strict';
 
-    window.createMyHomeWater = (THREE, scene, terrain, noise, coarse, climate, weather, valley) => {
+    window.createMyHomeWater = (THREE, scene, terrain, noise, coarse, climate, weather, valley, basin) => {
         const { water, lights, trees, river, lake, bridges, boardwalk, pavilion } = terrain;
         const level = river.level;
         const surfacePoints = [], streamBounds = new THREE.Box3();
         const point = new THREE.Vector3();
-        const depths = [], triangles = [];
+        const depths = [], bedHeights = [], triangles = [];
         function gridVertex(x, y, z, distance, i, j, stride = 3) {
             const v = depths.length;
             // Cull dry basin cells and leave the edge slightly under the bank.
@@ -18,6 +18,7 @@
             surfacePoints.push(x, y, z);
             if (y === level) streamBounds.expandByPoint(point.set(x, y, z));
             depths.push(distance);
+            bedHeights.push(y === level ? valley.bedAt(x,z) : 0);
         }
 
         // A ribbon follows the same profiles used to cut the valley floor.
@@ -167,7 +168,7 @@
         }
         const reflection = new THREE.WebGLRenderTarget(coarse ? 192 : 352, coarse ? 144 : 256);
         const uniforms = {
-            climate, weather, ripples: { value: rippleMap() },
+            climate, weather, basin: basin.state, ripples: { value: rippleMap() },
             impact: { value: new THREE.Vector2(...terrain.spring.impact) },
             rippleTime: { value: 0 }, reflection: { value: reflection.texture },
             reflectFrom: { value: new THREE.Matrix4() }, reflected: { value: 0 },
@@ -175,7 +176,11 @@
             darkness: { value: 0 }, eyeDirection: { value: new THREE.Vector3(0, -1, 0) },
             overview: { value: 0 }
         };
+        valley.bedGrain.value = uniforms.ripples.value;
         const vertexShader = `
+            ${basin.glsl}
+            attribute float bed;
+            varying float depthAboveBed;
             varying vec3 world;
             uniform mat4 reflectFrom;
             uniform vec2 impact, climate;
@@ -186,13 +191,19 @@
             void main() {
                 shore = bank;
                 world = position;
+                depthAboveBed = 1.;
                 // Wind-driven capillary swell. Pin the shoreline and shared
                 // inlet seam; constructed channels retain their exact lip height.
                 if (position.y < 2.) {
+                    float retreat = basinDrop(position.z);
+                    world.y -= retreat;
+                    depthAboveBed = world.y - bed;
+                    shore = mix(bank, depthAboveBed * 1.2, smoothstep(0., .12, retreat));
                     float lake = smoothstep(14.,20.,position.z);
                     float run = sin(dot(position.xz,vec2(.92,2.56))-1.93*rippleTime);
                     float crosswind = sin(dot(position.xz,vec2(2.09,-1.25))-.98*rippleTime);
-                    float mask = smoothstep(.01,.83,bank)*smoothstep(.0,.9,abs(position.z-14.));
+                    float mask = smoothstep(.01,.83,shore)*smoothstep(.0,.9,abs(position.z-14.));
+                    world.y += mask * basin.y * .042 * sin(14.*position.x + 11.*rippleTime) * sin(17.*position.z - 13.*rippleTime);
                     world.y += mask*(.014+.009*lake)*(run+.49*crosswind)*(1.-smoothstep(.12,.82,climate.y));
                 }
                 vec2 d = (position.xz-impact)*vec2(.612,1.64);
@@ -200,7 +211,7 @@
                 if (r < .97) {
                     float curl = sin(18.*r-5.6*rippleTime+sin(22.*d.x+3.*rippleTime));
                     float chop = sin(31.*d.x+5.*rippleTime)*sin(22.*d.y-4.*rippleTime);
-                    world.y += (.128+.036*curl+.051*chop)*(1.-smoothstep(.35,.97,r))*(1.-climate.y);
+                    world.y += springStrength()*(.128+.036*curl+.051*chop)*(1.-smoothstep(.35,.97,r))*(1.-climate.y);
                 }
                 mirrorUV = reflectFrom * vec4(world, 1.);
                 gl_Position = projectionMatrix * modelViewMatrix * vec4(world, 1.);
@@ -208,6 +219,8 @@
         const surfaceMaterial = new THREE.ShaderMaterial({
             uniforms, vertexShader, transparent: true, depthWrite: false, side: THREE.DoubleSide,
             fragmentShader: `
+                ${basin.glsl}
+                varying float depthAboveBed;
                 uniform float rippleTime, darkness, reflected, overview;
                 uniform vec3 skyTone, lightDirection, eyeDirection;
                 uniform sampler2D reflection;
@@ -224,6 +237,7 @@
                     bool channel = world.y > 2.;
                     bool branch = world.x > 7.74 && world.z < -29.43 && channel;
                     bool trough = world.y > 2.5 && !branch;
+                    if (!trough && (basin.x <= .001 || (basin.x < 1. && depthAboveBed <= 0.))) discard;
                     float sun = (1. - darkness) * (1. - .55 * weather.x) * (trough ? .61 : 1.);
                     float shallow = 1. - smoothstep(.02, channel ? .36 : 1.33, shore);
                     float tailrace = (1. - smoothstep(.7, 2.4, abs(xz.x + .53))) * (1. - smoothstep(.39, .62, abs(xz.y + 29.7)));
@@ -235,12 +249,12 @@
                     // Blend the samples, not the phases, so long sessions
                     // never stretch the transition at the edge of the wake.
                     // Vary the wavefront across long fetches without a second texture.
-                    float basin = smoothstep(14.,19.,world.z);
+                    float lakeWeight = smoothstep(14.,19.,world.z);
                     vec2 drift = vec2(0.);
-                    if (basin > 0.) {
+                    if (lakeWeight > 0.) {
                         drift = texture2D(ripples, xz * mat2(.019,.035,-.035,.019) + rippleTime * vec2(.006,-.009)).rg - .5;
                     }
-                    vec4 swell = texture2D(ripples, xz * .27 + .26 * basin * drift + rippleTime * vec2(.0243, -.0432));
+                    vec4 swell = texture2D(ripples, xz * .27 + .26 * lakeWeight * drift + rippleTime * vec2(.0243, -.0432));
                     if (channel && !trough) {
                         // Blend three moving samples at bends. The race travels
                         // west, the side runs south and both feeder sets inward.
@@ -259,7 +273,7 @@
                     vec4 chop = texture2D(ripples, xz.yx * vec2(.59, -.41) + (swell.rg - .5) * .055 - rippleTime * .039);
                     vec2 slope = (swell.rg - .5) * 1.62 + (chop.gr - .5) * .76;
                     float openLake = smoothstep(15.,22.,world.z) * smoothstep(.18,3.8,shore);
-                    slope = mix(slope, (.26 + .26*nearEye)*slope + .55*drift + .53*(chop.rg-.5), basin);
+                    slope = mix(slope, (.26 + .26*nearEye)*slope + .55*drift + .53*(chop.rg-.5), lakeWeight);
                     if (!channel) {
                         vec2 wave = texture2D(ripples,xz*vec2(.42,.87)+drift*.09+
                             vec2(.021,-.132)*rippleTime+.036*chop.rg).rg-.5;
@@ -284,10 +298,23 @@
                         drop = (1. - smoothstep(.0, .038, abs(wave))) * (1. - age) * weather.y * nearEye;
                         slope += offset * (drop * 13.);
                     }
+                    // Bubbles grow and burst at different phases instead of flashing together.
+                    float bubbles = 0.;
+                    if (!channel && basin.y > .001) {
+                        vec2 cell = xz * 3.45 + .15*drift;
+                        float seed = fract(sin(dot(floor(cell), vec2(41.31,73.47)))*3415.37);
+                        float age = fract(rippleTime*(1.38+seed*1.46)+seed*9.);
+                        vec2 q = fract(cell)-.5 + .26*(fract(vec2(seed*19.,seed*5.))-.5);
+                        float shell = length(q) - .345*age;
+                        float hot = basin.y * smoothstep(.03,.35,depthAboveBed);
+                        bubbles = (1.-smoothstep(.012,.118,abs(shell))) * hot * (1.-age*age);
+                        bubbles += hot * smoothstep(.46,.92,chop.b+.63*swell.b);
+                        slope += hot * (2.1*chop.rg-1.) + q*(bubbles*9.);
+                    }
                     vec3 n = normalize(vec3(slope.x, 10. - tailrace * 4., slope.y));
                     float fresnel = pow(1. - clamp(abs(dot(e, n)), 0., 1.), 3.);
                     float gloss = pow(clamp(dot(n, normalize(e + lightDirection)), 0., 1.), 108.);
-                    gloss *= 1. - basin * (.69 - .31 * nearEye);
+                    gloss *= 1. - lakeWeight * (.69 - .31 * nearEye);
 
                     // Project highlights and the pebble pattern below the
                     // surface, so their apparent position shifts with the eye.
@@ -311,6 +338,7 @@
                     vec2 edge = smoothstep(vec2(0.), vec2(.04), uv) * smoothstep(vec2(0.), vec2(.04), 1. - uv);
                     vec4 echo = texture2D(reflection, clamp(uv, 0., 1.));
                     float mirrorStrength = channel ? 0. : reflected * step(.0001, mirrorUV.w) * edge.x * edge.y * echo.a * (.48 + .31 * fresnel);
+                    mirrorStrength *= smoothstep(.82,1.,basin.x);
                     vec3 color = mix(shade, echo.rgb, mirrorStrength);
                     float alpha = clamp((channel ? .63 : .47) + .19 * openLake + fresnel * .32 + mirrorStrength * .19, 0., .94);
 
@@ -318,7 +346,7 @@
                     // wheel leaves stronger whitewater on its downstream side.
                     float rim = (channel ? .035 : .087) * (.84 + slope.x * .39);
                     float foam = (1. - smoothstep(.0, rim, shore)) * (.08 + .71 * chop.b + .45 * swell.r);
-                    foam += .27 * smoothstep(.34,.88,surge);
+                    foam += .27 * smoothstep(.34,.88,surge) + .93*bubbles;
                     vec2 churn = source * vec2(.55, 1.48);
                     float froth = 1. - smoothstep(.29,.91,length(churn)+.19*slope.x+.09*slope.y);
                     foam += froth * (.29+.45*swell.a+.30*chop.b);
@@ -344,6 +372,8 @@
                         color = mix(color, ice + (.13 + .07 * pane) * vein, frozen);
                         alpha = mix(alpha, .975, frozen);
                     }
+                    if (!trough) alpha *= channel ? springStrength() :
+                        mix(1.,smoothstep(0.,.085,depthAboveBed),smoothstep(0.,.04,1.-basin.x));
                     gl_FragColor = vec4(color, alpha);
                 }`
         });
@@ -362,7 +392,7 @@
                 gridVertex(x, 2.074, z, Math.sqrt(distance), i, j);
             }
         }
-        const spring = window.createMyHomeSpring(THREE, scene, terrain.spring, uniforms);
+        const spring = window.createMyHomeSpring(THREE, scene, terrain.spring, uniforms, basin);
         const {branch}=spring;
         const firstRaceTriangle=triangles.length;
         for (let i=0; i<branch.length; i++) {
@@ -371,6 +401,7 @@
                 const k=depths.length;
                 surfacePoints.push(...row[j]);
                 depths.push(j === 1 ? .26 : 0);
+                bedHeights.push(0);
                 if (i && j) triangles.push(k-4,k-1,k, k-4,k,k-3);
             }
         }
@@ -413,10 +444,11 @@
             gridVertex(stable.x + 4.5 + (i - 1) * .75, 2.596, stable.z + (j - 1) * .34,
                 i === 1 && j === 1 ? .34 : 0, i, j);
         }
-        const cullPlants=window.createMyHomeAquatics(THREE,scene,terrain,valley,noise,uniforms);
+        const cullPlants=window.createMyHomeAquatics(THREE,scene,terrain,valley,noise,uniforms,basin);
         const surfaceGeometry = new THREE.BufferGeometry();
         surfaceGeometry.setAttribute('position', new THREE.Float32BufferAttribute(surfacePoints, 3));
         surfaceGeometry.setAttribute('bank', new THREE.Float32BufferAttribute(depths, 1));
+        surfaceGeometry.setAttribute('bed', new THREE.Float32BufferAttribute(bedHeights, 1));
         surfaceGeometry.setIndex(triangles);
         const surface = new THREE.Mesh(surfaceGeometry, surfaceMaterial);
         surface.renderOrder = 1;
@@ -430,21 +462,25 @@
                 // above the deeper hollows. The valley still supplies the
                 // actual shore, deck and obstacle heights.
                 const frozen = climate.value.y >= .82;
-                if (frozen && z < -29.43 && x >= 7.7) {
+                if (frozen && basin.spring >= .45 && z < -29.43 && x >= 7.7) {
                     const slope=slopedHeight(x,z);
-                    if (Number.isFinite(slope)) return slope;
+                    if (Number.isFinite(slope)) {
+                        const fall = level - basin.level(z);
+                        return slope - fall * (1 - THREE.MathUtils.smoothstep(slope,level,3.01));
+                    }
                 }
                 if (z >= river.start && z < lake.south &&
                     (z < lake.north ? x>4 && x<20 : x>lake.west && x<lake.east)) {
                     const bed = valley.bedAt(x,z);
-                    if (bed < level) return frozen ? level : .77;
+                    const line = basin.level(z);
+                    if (bed < line && basin.state.value.x > .001) return frozen ? line : line - .75;
                 }
                 const pool=terrain.fountain;
                 const r2=(x-pool.x)**2+(z-pool.z)**2;
                 if(r2<2.02**2) return r2>1.38**2 ? 2.754 : frozen ? 2.552 : 2.51;
                 const dx=Math.abs(x-stable.x-4.5), dz=Math.abs(z-stable.z);
                 if(dx<1.12 && dz<.69) return dx>.75 || dz>.34 ? 2.665 : frozen ? 2.596 : 2.58;
-                if (!frozen) return -Infinity;
+                if (!frozen || basin.spring < .45) return -Infinity;
                 if (z <= -21 && z >= -30.34 && Math.abs(x) <= 7.74 &&
                     cells.some(([a,b,c,d]) => x>=a && x<=c && z>=b && z<=d)) return 2.074;
                 return -Infinity;
@@ -461,7 +497,7 @@
                 uniforms.overview.value = overhead;
                 camera.getWorldDirection(uniforms.eyeDirection.value);
                 // Reuse the last projected reflection during touch drags while ripples keep moving.
-                if (climate.value.y >= .99 || touchCameraMoving || time < nextReflection || !frustum.intersectsBox(streamBounds) || camera.position.y <= level) return;
+                if (basin.state.value.x < .82 || climate.value.y >= .99 || touchCameraMoving || time < nextReflection || !frustum.intersectsBox(streamBounds) || camera.position.y <= level) return;
                 nextView.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
                 if (uniforms.reflected.value && nextView.equals(uniforms.reflectFrom.value) &&
                     Math.abs(uniforms.darkness.value - reflectedDarkness) < .04) return;

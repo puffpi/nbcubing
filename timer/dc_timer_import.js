@@ -40,6 +40,41 @@
         if (!Number.isSafeInteger(milliseconds) || milliseconds < 0) throw invalidRow(lineNumber);
         return milliseconds;
     }
+    // Require a date and a clock on the same solve. File headers, comments and
+    // file modification times must never stand in for a solve's timestamp.
+    const clock = /(\d{4})[-/](\d{1,2})[-/](\d{1,2})[ T](\d{1,2}):(\d{2})(?::(\d{2})(?:\.\d{1,3})?)?(Z|[+-]\d{2}:\d{2})?/;
+    const leadingClock = new RegExp('^(' + clock.source + ')(?=\\s|$)');
+    const trailingClock = new RegExp('\\s(' + clock.source + ')$');
+
+    function readClock(value) {
+        if (typeof value !== 'string' && typeof value !== 'number') return null;
+        const text = String(value).trim();
+        if (/^(?:[1-9]\d{9}|[1-9]\d{12})$/.test(text)) {
+            return new Date(Number(text) * (text.length === 10 ? 1000 : 1));
+        }
+        const parts = text.match(clock);
+        if (!parts || parts[0] !== text) return null;
+        const [year, month, day, hour, minute, second] = parts.slice(1, 7).map(value => Number(value || 0));
+        if (month < 1 || month > 12 || day < 1 || day > new Date(year, month, 0).getDate() ||
+            hour > 23 || minute > 59 || second > 59) return null;
+        const date = parts[7] ? new Date(text.replaceAll('/', '-').replace(' ', 'T'))
+            : new Date(year, month - 1, day, hour, minute, second);
+        return Number.isFinite(+date) ? date : null;
+    }
+
+    function rowClock(moves) {
+        if (typeof moves !== 'string' || !moves.includes(':')) return null;
+        const match = moves.match(leadingClock) || moves.match(trailingClock);
+        return match && readClock(match[1]) ? match : null;
+    }
+
+    function solveDate(record) {
+        // Older TXT imports left an inline timestamp attached to the scramble.
+        return readClock(record.timestamp) || readClock(record.time) ||
+            (record.date && record.time ? readClock(record.date + ' ' + record.time) : null) ||
+            readClock(rowClock(record.scramble)?.[1]);
+    }
+
     function makeState(text) {
         if (typeof text !== 'string') throw new DcTimerImportError('请选择 DC Timer 导出的文本文件。');
         if (!text.trim()) throw new DcTimerImportError('文件内容为空。', 'EMPTY_FILE');
@@ -71,7 +106,9 @@
             if (end < 0) throw invalidRow(lineNumber);
             scramble = scramble.slice(end + 1).trim();
         }
-        state.records.push({ rawMs, penalty, timestamp: '', scramble: scramble.replace(/\s+/g, ' '), importSource: 'dc-timer' });
+        const stamp = rowClock(scramble);
+        if (stamp) scramble = scramble.slice(0, stamp.index) + scramble.slice(stamp.index + stamp[0].length);
+        state.records.push({ rawMs, penalty, timestamp: stamp?.[1] || '', scramble: scramble.trim().replace(/\s+/g, ' '), importSource: 'dc-timer' });
     }
     function finish(state) {
         if (!state.records.length) throw new DcTimerImportError('文件中没有可导入的详细成绩。', 'EMPTY_RECORDS');
@@ -158,7 +195,7 @@
                     while (statement.step()) {
                         const [rowId,rawMs,resp,resd,scr,time,note] = statement.get();
                         if (!Number.isSafeInteger(rawMs) || rawMs < 0 || rawMs > 2147483647 || ![0,1].includes(resp) || ![0,1].includes(resd)) throw new DcTimerImportError('分组「'+label+'」中有无法识别的成绩（编号 '+rowId+'），本次未写入任何数据。');
-                        records.push({rawMs,penalty:resd===0?'DNF':resp===1?'+2':'',scramble:typeof scr==='string'?scr:'',timestamp:typeof time==='string'?time:'',...(note?{note:String(note)}:{}),importSource:'dc-timer'});
+                        records.push({rawMs,penalty:resd===0?'DNF':resp===1?'+2':'',scramble:typeof scr==='string'?scr:'',timestamp:typeof time==='string'?time:(readClock(time)?.toISOString() || ''),...(note?{note:String(note)}:{}),importSource:'dc-timer'});
                         imported++;
                     }
                 } finally { statement.free(); }
@@ -180,7 +217,7 @@
     function runWorker(message, options = {}, transfer = []) {
         return new Promise((resolve,reject)=>{
             if (typeof Worker==='undefined') { reject(new DcTimerImportError('当前浏览器不支持后台数据库导入，请使用新版浏览器。')); return; }
-            const worker = new Worker(new URL('timer/dc_timer_import.js?v=1.48.2',document.baseURI));
+            const worker = new Worker(new URL('timer/dc_timer_import.js?v=2.37.0-dates1',document.baseURI));
             let timer,watch;
             const finish = (error,value) => { clearTimeout(timer);clearInterval(watch);worker.terminate();error?reject(error):resolve(value); };
             timer=setTimeout(()=>finish(new DcTimerImportError('数据库处理超时，请检查文件后重试。')),90000);
@@ -200,7 +237,7 @@
         const bytes=await file.slice(0,16).arrayBuffer();return new TextDecoder().decode(bytes)==='SQLite format 3\u0000';
     }
     const encodeConfig = (config,options={}) => runWorker({action:'encode',config},options);
-    return Object.freeze({ DcTimerImportError, parseDcTimerText, parseDcTimerTextAsync, decodeDcTimerBytes, readDcTimerFile,parseDcTimerDatabase,readDatabase,isDatabase,encodeConfig,EVENT_TYPES });
+    return Object.freeze({ DcTimerImportError, solveDate, parseDcTimerText, parseDcTimerTextAsync, decodeDcTimerBytes, readDcTimerFile,parseDcTimerDatabase,readDatabase,isDatabase,encodeConfig,EVENT_TYPES });
 });
 
 // The same file is the dedicated worker entry; SQLite/WASM is loaded only here.

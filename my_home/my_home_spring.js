@@ -78,7 +78,7 @@
 
     // One continuous sheet. A curved lip before each drop and a narrow,
     // faster chute below it keep the current connected around the bends.
-    window.createMyHomeSpring = (THREE, scene, spring, uniforms) => {
+    window.createMyHomeSpring = (THREE, scene, spring, uniforms, basin) => {
         const { start, sections, impact } = spring;
         const vertices = [], flow = [], indices = [];
         const across = 28, steps = 8;
@@ -123,16 +123,19 @@
         const material = new THREE.ShaderMaterial({
             uniforms, side: THREE.DoubleSide, transparent: true, depthWrite: false,
             vertexShader: `
+                ${basin.glsl}
                 attribute vec4 flow;
                 varying vec4 course;
                 varying vec3 world, surfaceNormal;
                 void main(){
                     course=flow;
                     world=position;
+                    world.y-=basinDrop(position.z)*(1.-smoothstep(1.52,3.01,flow.w));
                     surfaceNormal=normal;
-                    gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
+                    gl_Position=projectionMatrix*modelViewMatrix*vec4(world,1.);
                 }`,
             fragmentShader: `
+                ${basin.glsl}
                 uniform sampler2D ripples;
                 uniform float rippleTime, darkness;
                 uniform vec2 climate;
@@ -179,7 +182,7 @@
                     float veil=1.-fringe*(.54+.44*a.g);
                     float alpha=mix((.74+.21*white)*veil,.97,frozen);
                     tint=mix(tint,vec3(.87,.97,1.) * lighting * (.77+.28*a.g),1.-smoothstep(1.58,1.92,course.w));
-                    gl_FragColor=vec4(tint,alpha*landing);
+                    gl_FragColor=vec4(tint,alpha*landing*springStrength());
                 }`
         });
         const water = new THREE.Mesh(geometry, material);

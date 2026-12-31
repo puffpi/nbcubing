@@ -198,11 +198,17 @@
             return { body, head, legs };
         }
 
-        const flock = site.pens.flatMap(({ kind, animals }, speciesIndex) =>
-            animals.slice(0, window.MyHomeFeed.visibleAnimalLimit).map(([x, z], index) => ({
-                kind, index, x, z, phase: speciesIndex * .26 + index * .37,
+        // Keep the four resting spots out of the eight named, walking slots.
+        // Both sets share the same geometry and draw batches.
+        const { visibleAnimalLimit, visibleDeadLimit } = window.MyHomeFeed;
+        const flock = site.pens.flatMap(({ kind, animals, fallen }, speciesIndex) => {
+            const make = dead => ([x,z,yaw],index) => ({
+                kind, index, x, z, dead, yaw, phase: speciesIndex * .26 + index * .37,
                 ...(kind === 'chicken' ? chicken() : kind === 'horse' ? horse() : quadruped(kind))
-            })));
+            });
+            return animals.slice(0,visibleAnimalLimit).map(make(false))
+                .concat(fallen.slice(0,visibleDeadLimit).map(make(true)));
+        });
         for (const { body, head, legs, kind } of flock) {
             if(body.tail) mergeJoint(body.tail,'tail');
             const horse=kind==='horse', bird=kind==='chicken';
@@ -469,35 +475,42 @@
             feed.visible = state.feed > 0;
             display.set(number);
             for (const animal of flock) {
-                const alive = ledger.living(state, animal.kind);
-                animal.body.visible = animal.index < alive + state.dead[animal.kind];
-                animal.dead = animal.index >= alive;
-                tag(animal,animal.dead?'':state.names[animal.kind][animal.index]);
+                animal.crowded = state.dead[animal.kind] > 0;
+                const population = animal.dead ? state.dead[animal.kind] : ledger.living(state, animal.kind);
+                animal.body.visible = animal.index < population;
+                if (!animal.dead) tag(animal, state.names[animal.kind][animal.index]);
             }
         }
 
+        // The body origin is at hoof height. Compensate for the pivot when
+        // lying on one side, and keep the head, eyes and tail completely still.
+        for (const {body,head,legs,kind,x,z,yaw,dead} of flock) {
+            if (!dead) continue;
+            const bird = kind === 'chicken', horse = kind === 'horse';
+            const center = bird ? .49 : horse ? 1 : .72;
+            const side = bird ? .25 : horse ? .37 : kind === 'pig' ? .36 : .39;
+            body.position.set(x + center*Math.cos(yaw), 2 + side, z - center*Math.sin(yaw));
+            body.rotation.set(0,yaw,Math.PI/2);
+            head.eyes.scale.y = .08;
+            head.rotation.x = .42;
+            legs.forEach((leg,index) => { leg.rotation.x = index%2 ? .26 : -.43; });
+        }
+
         function animate(time) {
-            for (const { body, head, legs, kind, x, z, phase, dead } of flock) {
-                if (!body.visible) continue;
+            for (const { body, head, legs, kind, x, z, phase, dead, crowded } of flock) {
+                if (!body.visible || dead) continue;
                 const t=time+phase*27;
                 const blink=t%(3.6+phase);
-                head.eyes.scale.y=dead ? .09:Math.min(1,.08+Math.abs(blink-.12)*11);
+                head.eyes.scale.y=Math.min(1,.08+Math.abs(blink-.12)*11);
                 const glance=.012*Math.sin(t*2.3)*Math.max(0,Math.cos(t*.83));
                 if(kind==='horse') head.eyes.position.z=.66+glance;
                 else head.eyes.position.x=glance;
                 if(body.tail) body.tail.rotation.z=.57*Math.sin(t*6)*Math.pow(Math.max(0,Math.cos(t*.95)),3);
-                if (dead) {
-                    body.position.set(x, kind === 'chicken' ? 2.27 : 2.36, z);
-                    body.rotation.set(0, phase * 5, Math.PI / 2);
-                    head.rotation.x = .42;
-                    legs.forEach((leg, index) => { leg.rotation.x = index % 2 ? .26 : -.43; });
-                    continue;
-                }
                 const period = kind === 'horse' ? 19 + phase*2 : kind === 'sheep' ? 17 : kind === 'pig' ? 15 : 12;
                 const cycle = (time / period + phase) % 1;
                 const path = Math.min(cycle / .65, 1) * Math.PI * 2 + phase * 5.6;
                 const walking = cycle < .65;
-                const stride = kind === 'horse' ? 1.52 : 1;
+                const stride = (kind === 'horse' ? 1.52 : 1) * (crowded ? .48 : 1);
                 body.position.set(x + Math.cos(path) * .28 * stride, 2, z + Math.sin(path) * .35 * stride);
                 body.rotation.set(0, Math.atan2(-Math.sin(path) * .82, Math.cos(path) * 1.1), 0);
                 const feeding = Math.sin(Math.PI * Math.max(0, (cycle - .65) / .35));

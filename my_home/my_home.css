@@ -840,7 +840,8 @@ body.my-home-open > .global-nav-header { visibility: hidden; }
         height: clamp(272px, 82vmin, 360px);
         max-height: calc(100vmin - 24px - var(--my-home-safe-top) - var(--my-home-safe-bottom));
     }
-    #my-home-page dialog.my-home-funds[open]{max-height:80vmin;overflow-y:auto}
+    #my-home-page dialog.my-home-funds[open] {max-height:min(80vmin,calc(100vmin - 24px - var(--my-home-safe-top) - var(--my-home-safe-bottom)));padding:10px 16px}
+    #my-home-page .my-home-funds p {margin-block:8px}
     #my-home-page dialog:is(.my-home-shop,.my-home-farm)[open] {max-height:calc(100vmin - 28px);padding:10px 16px}
     #my-home-page .my-home-help .my-home-management-row {padding:3px 0;min-height:0}
     #my-home-page .my-home-help .my-home-management-row :is(span,strong){line-height:18px;font-size:13px}
@@ -855,7 +856,14 @@ body.my-home-open > .global-nav-header { visibility: hidden; }
     #my-home-page .my-home-time-picker .inline-picker-menu button { padding-block: 3px; }
 }
 
-#my-home-page dialog.my-home-farm[open] {overflow:hidden}
+#my-home-page dialog.my-home-farm[open] {overflow-x:hidden;overflow-y:auto}
+@media (max-height:349px),(max-width:349px) {
+    #my-home-page dialog.my-home-farm[open] {padding-block:8px}
+    #my-home-page .my-home-farm .my-home-farm-status {margin-block:0}
+    #my-home-page .my-home-farm .my-home-feeder-balance {margin-block:4px;padding-block:3px}
+    #my-home-page .my-home-farm .my-home-management-row {padding-block:2px}
+    #my-home-page .my-home-farm .farm-pages {margin-top:3px}
+}
 
 #my-home-page dialog.my-home-shop[open] {width:min(450px,calc(100% - 40px));height:min(310px,calc(100% - 40px));max-height:calc(100% - 40px);padding:16px;box-sizing:border-box}
 #my-home-page[data-rotated] dialog.my-home-shop[open] {width:min(450px,calc(100dvh - 40px));height:min(310px,calc(100dvw - 40px));max-height:calc(100dvw - 40px)}
@@ -866,8 +874,6 @@ body.my-home-open > .global-nav-header { visibility: hidden; }
 #my-home-page .my-home-shop [data-my-home-shop]{display:block}
 #my-home-page .my-home-shop .my-home-management-row {gap:16px;border:0}
 #my-home-page .my-home-shop .shop-next {margin:12px 0 0}
-#my-home-page .farm-pages {display:flex;align-items:center;justify-content:space-between;width:102px;margin:8px 0 0 auto;border:1px solid var(--my-home-divider);border-radius:9px;font-size:13px}
-#my-home-page .farm-pages button {background:none;border:0;color:inherit;font-size:20px;line-height:28px;width:30px;padding:0}
 #my-home-page .my-home-money-rules,#my-home-page .my-home-farm .my-home-management-list {row-gap:0}
 #my-home-page .my-home-money-rules > div {padding-block:6px}
 #my-home-page .my-home-farm .my-home-management-row {padding-block:8px}
@@ -878,7 +884,7 @@ body.my-home-open > .global-nav-header { visibility: hidden; }
 
 @media(max-width:599px),(max-height:599px){#my-home-page .my-home-settings-row{padding-block:5px}}
 
-#my-home-page .my-home-farm [data-my-home-pens] {align-content:start;box-sizing:border-box}
+#my-home-page .my-home-farm [data-my-home-pens], #my-home-page .my-home-money-rules {align-content:start;box-sizing:border-box}
 
 /* Stable dimensions across selection, purchase, planting and sale. */
 #my-home-page dialog.my-home-harvest[open],

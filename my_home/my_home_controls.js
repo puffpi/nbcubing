@@ -4,8 +4,7 @@
     const storageKey = 'nbMyHomeControlsV1';
     const options = {
         movement: [['direction', '方向键'], ['joystick', '摇杆']],
-        fps: [[30, '30'], [60, '60'], [120, '120']],
-        avatar: [['male', '男'], ['female', '女']]
+        fps: [[30, '30'], [60, '60'], [120, '120']]
     };
 
     window.createMyHomeControls = (page, resetInputs, canMove, jump) => {
@@ -15,8 +14,7 @@
             movement: saved?.movement === 'joystick' ? 'joystick' : 'direction',
             size: Number.isInteger(saved?.size) ? Math.min(76,Math.max(36,saved.size)) : null,
             swap: saved?.swap === true,
-            fps: options.fps.some(([value]) => value === saved?.fps) ? saved.fps : 60,
-            avatar: saved?.avatar === 'female' ? 'female' : 'male'
+            fps: options.fps.some(([value]) => value === saved?.fps) ? saved.fps : 60
         };
         const dialog = page.querySelector('.my-home-settings');
         const pickers = [...dialog.querySelectorAll('[data-home-option]')];
@@ -150,7 +148,6 @@
         return {
             direction,
             get fps() { return preferences.fps; },
-            get avatar() { return preferences.avatar; },
             clear() {
                 pointers.clear();
                 updateDirection();

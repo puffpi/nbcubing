@@ -449,7 +449,7 @@
     box-sizing: border-box;
     width: 100%;
     margin: 0 auto;
-    padding: 20px;
+    padding: var(--dialog-heading-inset);
     border: 1px solid var(--scramble-glass-border);
     border-radius: 16px;
     background: var(--scramble-glass-fill);
@@ -466,7 +466,7 @@
 }
 
 #mobile-home-summary h2, #mobile-home-summary h3 { margin: 0; font-size: 17px; text-align: start; }
-#mobile-home-summary header { align-items: start; }
+#mobile-home-summary header h2 { line-height: 1; }
 
 
 .mobile-enter-home[hidden] { display: none; }
@@ -821,7 +821,6 @@
         background: transparent; min-width: 0; overflow: hidden;
     }
     #search-page.active { min-height: calc(100dvh - 64px); }
-    #search-page.active .player-directory { padding-inline: 15px; padding-bottom: 20px; }
     #monthly-timer-page.active .page-header { display: none; }
     #monthly-timer-page.active .timer-layout { flex-direction: column; }
     #monthly-timer-page.active .timer-main #monthly-timer-title {

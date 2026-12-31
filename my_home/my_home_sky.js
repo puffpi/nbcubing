@@ -73,7 +73,7 @@
             rotation: { value: new THREE.Matrix3() },
             starRotation: { value: new THREE.Matrix3() },
             lens: { value: new THREE.Vector2() },
-            skyOverview: { value: 0 },
+            arcScale: { value: new THREE.Vector2(1, 1) },
             rise: { value: 0 },
             zenith: { value: new THREE.Color('#3d8089') },
             horizon: { value: new THREE.Color('#b0d5c7') },
@@ -94,13 +94,13 @@
                 uniform sampler2D surfaceMap;
                 uniform mat3 rotation, starRotation;
                 uniform vec2 lens;
-                uniform float skyOverview;
+                uniform vec2 arcScale;
                 uniform vec3 zenith, horizon, celestial, dusk, weather;
                 uniform float rise, night, moon, discBrightness;
                 varying vec2 frame;
                 ${celestialModes.fragmentShader}
 
-                // Both star layers and the dust share one rotating celestial frame.
+                // Both star layers and the dust share one celestial frame.
                 // Equal-area projection puts its only singularity below the ground.
                 vec3 starField(vec2 grid, float density, bool fine) {
                     vec2 dx = dFdx(grid), dy = dFdy(grid);
@@ -182,17 +182,39 @@
                     return mix(sky, tint, density * smoothstep(0., .45, cover) * (.76 + .21 * cover));
                 }
 
+                // One sky direction per pixel. In the black-hole sky sweep
+                // equal arcs across the entire star field, so the outer parts
+                // of the view do not magnify, bank or rise on a horizontal turn.
+                vec3 skyRay(vec2 plane) {
+                    if (celestialMode != 1) return normalize(rotation * vec3(plane, -1.));
+                    vec3 right = rotation[0];
+                    vec3 forward = vec3(right.z, 0., -right.x);
+                    vec2 angle = plane * arcScale;
+                    vec2 s = sin(angle), c = cos(angle);
+                    vec2 pitch = vec2(rotation[1].y, -rotation[2].y);
+                    vec2 latitude = mat2(c.y,s.y,-s.y,c.y) * pitch;
+                    vec3 around = forward * c.x + right * s.x;
+                    vec3 panorama = around * latitude.x + vec3(0., latitude.y, 0.);
+                    // Avoid a mirrored band of stars if a row crosses a pole.
+                    if (latitude.x > .5) return panorama;
+                    vec3 polar = normalize(rotation * vec3(plane, -1.));
+                    return normalize(mix(polar, panorama, smoothstep(.05, .5, latitude.x)));
+                }
+
                 void main() {
-                    vec3 ray = normalize(rotation * vec3(frame * lens + vec2(0., rise), -1.));
+                    vec2 plane = frame * lens + vec2(0., rise);
+                    vec3 ray = skyRay(plane);
                     float height = ray.y;
                     vec3 sky = mix(horizon, zenith, smoothstep(-.52, .76, height));
-                    bool seeBlackHole = celestialMode == 1 && dot(ray, blackHoleDirection) > .81;
+                    bool space = celestialMode == 1;
+                    float facing = dot(ray, celestial);
+                    bool seeBlackHole = space && facing > .77;
                     vec2 blackHolePoint = seeBlackHole ? blackHolePlane(ray) : vec2(0.);
+                    seeBlackHole = seeBlackHole && dot(blackHolePoint, blackHolePoint) < 4.2 * 4.2;
                     if (night > .001 && height > -.20) {
                         vec3 starRay = seeBlackHole ? lensStars(ray, blackHolePoint) : ray;
                         vec3 axis = starRotation * starRay;
                         vec2 panorama = axis.xz * inversesqrt(max(.08, 1. + axis.y));
-                        bool space = celestialMode == 1;
                         float visible = night * smoothstep(-.17, .20, height);
                         float clusters = 0.;
                         vec3 galaxy = vec3(0.);
@@ -252,13 +274,24 @@
             align(camera, aspect, overview, time) {
                 uniforms.rotation.value.setFromMatrix4(camera.matrixWorld);
                 uniforms.skyTime.value = time;
-                if (uniforms.night.value > .001) {
-                    // sceneTime already pauses with prefers-reduced-motion and open dialogs.
+                const eyeField = camera.userData.eyeField ?? (camera.isPerspectiveCamera ? 1 / camera.projectionMatrix.elements[5] : .66);
+                const field = THREE.MathUtils.lerp(eyeField, .96, overview);
+                if (uniforms.celestialMode.value === 1) {
+                    // Fix the star map to the same world bearings as the disc.
+                    // Twinkling and accretion still run on skyTime.
+                    uniforms.starRotation.value.setFromMatrix4(galactic);
+                    // Use the actual camera half-angles, not the tangent lengths of
+                    // its image plane. Convert the horizontal arc to longitude at
+                    // the disc's elevation. All sky detail shares the same bearing.
+                    const longitude = Math.hypot(uniforms.celestial.value.x, uniforms.celestial.value.z);
+                    const width = field * aspect;
+                    const halfYaw = Math.min(Math.PI / 2, Math.atan(width) / Math.max(.01, longitude));
+                    const scale = uniforms.arcScale.value.set(halfYaw / width, Math.atan(field) / field);
+                    uniforms.holeRadius.value.copy(scale).multiplyScalar(THREE.MathUtils.lerp(.160, .138, overview));
+                } else if (uniforms.night.value > .001) {
                     spin.makeRotationAxis(spinAxis, time * .00135).premultiply(galactic);
                     uniforms.starRotation.value.setFromMatrix4(spin);
                 }
-                uniforms.skyOverview.value = overview;
-                const field = .66 + overview * .30;
                 uniforms.lens.value.set(field * aspect, field);
                 uniforms.rise.value = overview * .34;
             }

@@ -12,6 +12,8 @@ import urllib.request
 import zipfile
 from datetime import datetime
 
+from overall_records import refresh_all_rankings
+
 try:
     import requests
 except ImportError:
@@ -1016,6 +1018,7 @@ def update_wca_data():
             # 8. 输出两个 JSON
             # ------------------------------------------------
 
+            refresh_all_rankings(all_cubers_data, OUTPUT_WCA)
             print("\n[8/8] 写入 JSON 文件...")
 
             atomic_write_json(

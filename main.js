@@ -217,8 +217,10 @@ async function accountServiceFetch(input, options = {}) {
         const timer = setTimeout(() => { timedOut = true; controller.abort(); }, 30000);
         try {
             // A safe read can fall back to WebView fetch if the native transport fails.
+            // The Android account bridge only carries text. Keep Storage blobs and FormData binary.
             const nativeFetch = typeof window !== 'undefined' && window.nbAppAccountFetch;
-            const transport = nativeFetch && attempt !== 1 ? nativeFetch : fetch;
+            const transport = nativeFetch && attempt !== 1 && !String(input?.url || input).startsWith(SUPABASE_URL + '/storage/v1/')
+                ? nativeFetch : fetch;
             const response = await transport(input, { ...options, signal: controller.signal });
             if (attempt + 1 < attempts && [502,503,504,544].includes(response.status)) {
                 if(response.body)await response.body.cancel().catch(()=>{});
@@ -624,6 +626,7 @@ function showPage(pageId, restoreTable = false) {
     if (enteringPage && previousPage?.id === 'person-page') previousPage.querySelector('.chat-profile-loading')?.remove();
     if (enteringPage && previousPage?.id === 'monthly-timer-page') timerDiagramJobs.get('monthly-scramble-display')?.controller.abort();
     if (enteringPage && previousPage?.id === 'timer-page') {
+        timerHistoryList.resetSort();
         closeTimerEventPopup(undefined, true);
         document.getElementById('timer-more-dropdown').style.display = 'none';
         document.getElementById('timer-group-stats-popup').style.display = 'none';
@@ -759,7 +762,12 @@ function featureStyle(path) {
     });
 }
 function loadHomeLedger() {
-    return loadOptionalScript('my_home/my_home_feed.js?v=2.35.0', () => !!window.MyHomeFeed);
+    // The outside summary can be the first place an upgraded wallet is seen.
+    if (!window.TimerRewards.read()?.expandedRewardsSettled) loadTimerData();
+    return Promise.all([
+        loadOptionalScript('my_home/my_home_feed.js?v=2.44.0-backpay1', () => !!window.MyHomeFeed),
+        timerRewardsReady
+    ]);
 }
 
 async function openMyHome() {
@@ -767,9 +775,9 @@ async function openMyHome() {
     const destination = ++routeRevision;
     try {
         await Promise.all([
-            featureStyle('my_home/my_home.css?v=2.35.0-d'),
+            featureStyle('my_home/my_home.css?v=2.42.0-rewards1'),
             loadHomeLedger(),
-            loadOptionalScript('my_home/my_home_entry.js?v=2.35.0-g', () => !!window.MyHomeEntry?.open)
+            loadOptionalScript('my_home/my_home_entry.js?v=2.42.0-rewards1', () => !!window.MyHomeEntry?.open)
         ]);
         if (destination === routeRevision) window.MyHomeEntry.open();
     } catch (error) {
@@ -782,7 +790,7 @@ async function openDiscovery(kind, options = {}) {
     const destination = ++routeRevision;
     try {
         await Promise.all([
-            featureStyle('analysis/analysis.css?v=2.23.0-picker2'),
+            featureStyle('analysis/analysis.css?v=2.44.0-insets1'),
             loadOptionalScript('analysis/analysis_sources.js?v=2.23.0-pb1', () => !!window.AnalysisSources),
             loadOptionalScript('analysis/personal_best.js?v=2.23.0-pb1', () => !!window.PersonalBest),
             loadOptionalScript('analysis/analysis.js?v=2.23.0-picker2', () => !!window.Discovery)
@@ -802,7 +810,7 @@ function openTimerAnalysis(){
 async function openCubeExplorer() {
     navigateTo('cube-explorer-page', true);
     try {
-        await Promise.all([featureStyle('cube_explorer/cube_explorer.css?v=2.18.0'),loadOptionalScript('cube_explorer/cube_explorer.js?v=2.15.0', () => !!window.CubeExplorer)]);
+        await Promise.all([featureStyle('cube_explorer/cube_explorer.css?v=2.44.0-insets1'),loadOptionalScript('cube_explorer/cube_explorer.js?v=2.15.0', () => !!window.CubeExplorer)]);
         if (document.getElementById('cube-explorer-page').classList.contains('active')) window.CubeExplorer.enter();
     } catch (error) {
         const message = '工具暂时无法加载，请重新打开后重试。';
@@ -1306,6 +1314,7 @@ function renderPersonPage(cuber, preserveScroll = false) {
     // 计算并渲染高阶健康指数
     // ============================================
     const bigCubeCard = document.getElementById('big-cube-index-card');
+    window.renderProfileOverall?.(bigCubeCard.parentElement, cuber.person, bigCubeCard);
     const bigCubeTbody = document.getElementById('big-cube-tbody');
     bigCubeTbody.innerHTML = '';
 
@@ -2219,11 +2228,17 @@ function confirmTimerClear() {
 }
 
 function timerRecordDateLabel(record, includeHardwareSource = true) {
-    const timestamp = record.timestamp || '';
+    let timestamp = record.timestamp || '';
     let source = '';
     if (record.monthlyRoundId) source = '巅峰月赛';
     else if (record.challengeSource) source = 'Challenge';
-    else if (record.importSource === 'dc-timer') source = 'DC Timer 导入';
+    else if (record.importSource === 'dc-timer') {
+        source = 'DC Timer 导入';
+        if (window.DcTimerImport?.solveDate) {
+            const date = DcTimerImport.solveDate(record);
+            timestamp = date ? getNowFormatted(date) : '';
+        }
+    }
     else if (includeHardwareSource && record.hardwareTimerSource === 'gan') source = 'GAN 星环计时器 · 拍表';
     else if (includeHardwareSource && record.hardwareTimerSource === 'adapter') source = '蓝牙连接 · 拍表';
     return source ? [source, timestamp].filter(Boolean).join(' | ') : timestamp;
@@ -3944,6 +3959,7 @@ document.addEventListener('keyup', (e) => {
 
 // ================= 本地数据持久化引擎 =================
 let timerDataLoaded=false;
+let timerRewardsReady;
 let timerMonthlyRoundIds = new Set();
 function loadTimerData(force=false,settingsOnly=false) {
     if(timerDataLoaded&&!force)return;
@@ -3973,6 +3989,12 @@ function loadTimerData(force=false,settingsOnly=false) {
             }
         }
     } catch (e) { timerDataLoaded=false;console.warn("读取本地历史数据失败", e); }
+
+    // Never settle from startup's settings-only read or unreadable history.
+    if (timerDataLoaded && !settingsOnly) {
+        timerRewardsReady = window.TimerRewards.settleHistory(timerHistoryData)
+            ?.catch(error => console.warn('历史练习奖励补发失败', error));
+    }
 
     try {
         options = JSON.parse(localStorage.getItem('nbTimerOptions') || 'null');
@@ -4017,7 +4039,8 @@ function saveTimerDataSync() {
 // ================= 新增：界面设置交互引擎 =================
 function saveOptionalEmail(value) {
     uiSettings.optionalEmail = value;
-    saveTimerData();
+    queueTimerOptionSave();
+    syncAccountSettings();
 }
 
 // Keep switch changes off the full appearance / font refresh path.
@@ -4044,8 +4067,7 @@ function syncTimerTimingControls() {
 }
 
 function applyUiSettings() {
-    const optionalEmail = document.getElementById('setting-email');
-    if (optionalEmail) optionalEmail.value = uiSettings.optionalEmail || '';
+    if (typeof syncAccountSettings === 'function') syncAccountSettings();
     syncInspectionVoiceRate();
     syncNbStartDelay();
     applyTimerBackground();syncTimerFontColor();
@@ -4113,12 +4135,6 @@ function applyUiSettings() {
     for (const monthPeriod of document.querySelectorAll('[data-modern-month-period]')) monthPeriod.textContent=getCurrentMonthKey().replace('-', ' / ');
 
     // --- 👇直接在这里追加：读取并显示用户名和 WCA ID ---
-    let userEl = document.getElementById('setting-username');
-    if (userEl) userEl.value = uiSettings.username || '';
-
-    let wcaEl = document.getElementById('setting-wcaid');
-    if (wcaEl) wcaEl.textContent = uiSettings.wcaId || '未登录';
-
     // 👇 核心新增：渲染每次成绩确认开关 👇
     applyTimerShowPb();
 }
@@ -4395,10 +4411,12 @@ function openModernTimer(mode){
 }
 
 // ================= 用户名与 WCA ID 保存引擎 =================
-function saveUsername(val) {
-    uiSettings.username = val.trim();
+async function saveUsername(val) {
+    const nickname = val.trim();
+    uiSettings.username = accountProfile ? await updateAccountNickname(nickname) : nickname;
     queueTimerOptionSave();
-    if (typeof updateAccountNickname === 'function') updateAccountNickname(val);
+    syncAccountSettings();
+    window.dispatchEvent(new Event('account-nickname-changed'));
 }
 
 function saveWcaId(val) {
@@ -5762,30 +5780,22 @@ function renderHomeRecords() {
         }
     });
 
-    // 👇 核心新增：在最底部追加“全项目综合排名”专属彩蛋 👇
-    const customHtml = `
-        <div class="mini-record-row">
+    getNingboOverallRecords().forEach(({ record, person, label }, i) => {
+        const item = document.createElement('div');
+        item.className = 'mini-record-row';
+        item.innerHTML = `
             <div style="display: flex; align-items: center; gap: 12px; font-size: 14px; font-weight: 600; color: var(--text-main);">
-                <div style="font-size: 12px; font-weight: 900; color: var(--primary-color); width: 18px; display: flex; justify-content: center; white-space: nowrap;">全项</div>
-                <span style="font-size: 12px; width: 26px;">单次</span>
-                <span>孙凯霖（Kailin Sun）</span>
+                <span style="font-size: 12px; font-weight: 900; color: var(--primary-color); width: 18px; display: flex; justify-content: center; white-space: nowrap;">${i === 0 ? '全项' : ''}</span>
+                <span style="font-size: 12px; width: 26px;">${label}</span>
+                <span></span>
             </div>
             <div style="font-family: 'SFMono-Regular', Consolas, monospace; font-size: 15px; font-weight: bold; color: var(--primary-color);">
-                NR67
+                NR${record.country_rank}
             </div>
-        </div>
-        <div class="mini-record-row">
-            <div style="display: flex; align-items: center; gap: 12px; font-size: 14px; font-weight: 600; color: var(--text-main);">
-                <span style="width: 18px; display: inline-block;"></span>
-                <span style="font-size: 12px; width: 26px;">平均</span>
-                <span>郭畅（Chang Guo）</span>
-            </div>
-            <div style="font-family: 'SFMono-Regular', Consolas, monospace; font-size: 15px; font-weight: bold; color: var(--primary-color);">
-                NR${ningboOverallAverage.nationalRank}
-            </div>
-        </div>
-    `;
-    list.insertAdjacentHTML('beforeend', customHtml);
+        `;
+        item.firstElementChild.lastElementChild.textContent = formatName(person.name);
+        list.appendChild(item);
+    });
 }
 
 window.addEventListener('resize',()=>{if(!timerDailyExit&&!document.getElementById('timer-daily-overlay')?.hidden&&timerDailyStats.date)renderTimerDailyStats(false);});
@@ -5804,7 +5814,7 @@ function applyTimerBackground() {
         page.style.setProperty('--timer-background-opacity', opacity / 100);
         page.style.setProperty('--timer-background-blur', blur + 'px');
     }
-    if (uiSettings.timerAutoContrast) requestAnimationFrame(adaptTimerTextToBackground);
+    queueTimerContrastUpdate();
 
     const blurPercent = Math.round(Math.sqrt(blur / 30) * 100);
     document.getElementById('timer-background-blur').value = blurPercent;
@@ -5874,52 +5884,138 @@ function syncTimerBackgroundSwatch() {
 }
 
 function resetTimerBackgroundColor() {
-    delete uiSettings.timerBackgroundColor;
+    // Explicitly override the saved session color when nbTimerOptions is merged on reload.
+    uiSettings.timerBackgroundColor = null;
     applyTimerBackground();
     queueTimerOptionSave();
 }
 
-let timerContrastTask=0;
-let timerDecodedBackground=null,timerDecodedBackgroundSource=null;
-async function adaptTimerTextToBackground() {
- const root=document.documentElement;
- const task=++timerContrastTask,page=document.getElementById('timer-page'),base=getComputedStyle(root);
- const hasBackground=!!(uiSettings.timerBackgroundColor||(uiSettings.timerBackgroundEnabled&&timerBackgroundImage));
- if(!hasBackground||(uiSettings.timerBackgroundOpacity??100)===0){clearTimerBackgroundContrast();return;}
+let timerContrastTask = 0, timerContrastFrame = 0;
+let timerDecodedBackground = null, timerDecodedBackgroundSource = null;
 
- page.style.setProperty('--timer-control-main',base.getPropertyValue('--text-main'));
- page.style.setProperty('--timer-control-muted',base.getPropertyValue('--text-muted'));
- const canvas=document.createElement('canvas');canvas.width=64;canvas.height=64;const ctx=canvas.getContext('2d',{willReadFrequently:true});
- ctx.fillStyle=base.getPropertyValue('--bg-color');ctx.fillRect(0,0,64,64);ctx.globalAlpha=(uiSettings.timerBackgroundOpacity??100)/100;
- if(uiSettings.timerBackgroundColor){ctx.fillStyle=uiSettings.timerBackgroundColor;ctx.fillRect(0,0,64,64);}
- if(uiSettings.timerBackgroundEnabled&&timerBackgroundImage){const source=timerBackgroundImage;if(timerDecodedBackgroundSource!==source){timerDecodedBackgroundSource=source;const image=new Image();image.src=source;timerDecodedBackground=image.decode().then(()=>image);}const img=await timerDecodedBackground;if(task!==timerContrastTask)return;const scale=Math.max(64/img.width,64/img.height),w=img.width*scale,h=img.height*scale;ctx.drawImage(img,(64-w)/2,(64-h)/2,w,h);}
- const data=ctx.getImageData(0,0,64,64).data;
- const luminance=rgb=>rgb.map(v=>{v/=255;return v<=.04045?v/12.92:((v+.055)/1.055)**2.4;}).reduce((sum,v,i)=>sum+v*[.2126,.7152,.0722][i],0);
- const contrast=(a,b)=>(Math.max(a,b)+.05)/(Math.min(a,b)+.05);
- const defaultMain=base.getPropertyValue('--text-main').trim(),defaultMuted=base.getPropertyValue('--text-muted').trim();
- const parseHex=hex=>[0,1,2].map(i=>parseInt(hex.replace('#','').slice(i*2,i*2+2),16));
- const pixels=[];for(let i=0;i<data.length;i+=4)pixels.push(luminance([data[i],data[i+1],data[i+2]]));
- const score=hex=>{const l=luminance(parseHex(hex)),ratios=pixels.map(p=>contrast(p,l)).sort((a,b)=>a-b);return ratios[Math.floor(ratios.length*.15)];};
- // Preserve the existing palette whenever it is already readable.
- const main=score(defaultMain)>=4.5?defaultMain:score('#ffffff')>score('#17212f')?'#ffffff':'#17212f';
- const muted=main===defaultMain?defaultMuted:main==='#ffffff'?'#ffffff':'#17212f';
- const overlay=score(main)<4.5?(main==='#ffffff'?'rgba(0,0,0,.38)':'rgba(255,255,255,.22)'):'transparent';
- for(const surface of document.querySelectorAll('#timer-page, #monthly-timer-page')) {
-     surface.style.setProperty('--timer-contrast-overlay',overlay);
-     surface.style.setProperty('--timer-adaptive-main',main);
- }
- page.style.setProperty('--timer-adaptive-muted',muted);
- if(!uiSettings.timerAutoContrast&&!Object.prototype.hasOwnProperty.call(uiSettings,'timerFontBeforeAdapt'))uiSettings.timerFontBeforeAdapt=uiSettings.timerFontColor||null;
- uiSettings.timerFontColor=main;syncTimerFontColor();page.classList.add('timer-auto-contrast');uiSettings.timerAutoContrast=true;syncTimerContrastButton();queueTimerOptionSave();
+function queueTimerContrastUpdate() {
+    if (!uiSettings.timerAutoContrast || timerContrastFrame) return;
+    ++timerContrastTask;
+    timerContrastFrame = requestAnimationFrame(() => {
+        timerContrastFrame = 0;
+        if (uiSettings.timerAutoContrast) adaptTimerTextToBackground();
+    });
 }
+
+// Match the centered cover crop. On touch devices the image spans the full page,
+// including when the settings tab hides the actual clock.
+function timerBackgroundPixels(page, base, image, opacity) {
+    const canvas = document.createElement('canvas');
+    const size = image ? 64 : 1;
+    canvas.width = canvas.height = size;
+    const ctx = canvas.getContext('2d', {willReadFrequently:true});
+    ctx.fillStyle = base.getPropertyValue('--bg-color');
+    ctx.fillRect(0, 0, size, size);
+    ctx.globalAlpha = opacity;
+    if (image) {
+        const area = timerTouchLayout.matches ? page : document.getElementById('timer-tab-main');
+        const width = area.clientWidth || innerWidth, height = area.clientHeight || innerHeight;
+        const scale = Math.max(width / image.naturalWidth, height / image.naturalHeight);
+        const w = width / scale, h = height / scale;
+        ctx.drawImage(image, (image.naturalWidth-w)/2, (image.naturalHeight-h)/2, w, h, 0, 0, size, size);
+    } else if (uiSettings.timerBackgroundColor) {
+        ctx.fillStyle = uiSettings.timerBackgroundColor;
+        ctx.fillRect(0, 0, size, size);
+    }
+    return ctx.getImageData(0, 0, size, size).data;
+}
+
+async function adaptTimerTextToBackground() {
+    const task = ++timerContrastTask;
+    const page = document.getElementById('timer-page');
+    const root = document.documentElement;
+    const base = getComputedStyle(root);
+    const opacity = Number.isFinite(uiSettings.timerBackgroundOpacity) ? uiSettings.timerBackgroundOpacity / 100 : 1;
+    const source = opacity > 0 && uiSettings.timerBackgroundEnabled && timerBackgroundImage;
+    let image;
+    if (source) {
+        if (timerDecodedBackgroundSource !== source) {
+            timerDecodedBackgroundSource = source;
+            const img = new Image();
+            img.src = source;
+            timerDecodedBackground = img.decode().then(() => img).catch(() => null);
+        }
+        image = await timerDecodedBackground;
+        if (task !== timerContrastTask) return;
+    }
+
+    // Turning an image off (or its opacity down to zero) exposes the timer's own
+    // base color. Recompute for it instead of retaining the last photo's text.
+    const data = timerBackgroundPixels(page, base, image, opacity);
+    const luminance = (r,g,b) => .2126*linear(r) + .7152*linear(g) + .0722*linear(b);
+    function linear(value) {
+        const v = value / 255;
+        return v <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4;
+    }
+    const pixels = new Float64Array(data.length / 4);
+    for (let i=0; i<data.length; i+=4) pixels[i/4] = luminance(data[i], data[i+1], data[i+2]);
+    const ratios = new Float64Array(pixels.length);
+    function score(hex) {
+        const value = parseInt(hex.slice(1),16);
+        const l = luminance(value >> 16, (value >> 8) & 255, value & 255);
+        for (let i=0; i<pixels.length; i++) {
+            ratios[i] = (Math.max(l,pixels[i]) + .05) / (Math.min(l,pixels[i]) + .05);
+        }
+        return ratios.sort()[Math.floor(ratios.length * .15)];
+    }
+
+    const normal = base.getPropertyValue('--text-main').trim();
+    const muted = base.getPropertyValue('--text-muted').trim();
+    // The default dark theme uses gray. Explicit adaptation uses white on dark surfaces.
+    const white = '#ffffff', ink = '#17212f';
+    let main = root.dataset.theme === 'dark' ? white : normal;
+    let quality = score(main);
+    if (quality < 4.5) {
+        const lightScore = main === white ? quality : score(white);
+        const darkScore = score(ink);
+        main = lightScore > darkScore ? white : ink;
+        quality = Math.max(lightScore, darkScore);
+    }
+    const overlay = quality >= 4.5 ? 'transparent' : main === white ? 'rgba(0,0,0,.38)' : 'rgba(255,255,255,.22)';
+    for (const surface of document.querySelectorAll('#timer-page, #monthly-timer-page')) {
+        surface.style.setProperty('--timer-contrast-overlay', overlay);
+        surface.style.setProperty('--timer-adaptive-main', main);
+    }
+    page.style.setProperty('--timer-control-main', normal);
+    page.style.setProperty('--timer-control-muted', muted);
+    page.style.setProperty('--timer-adaptive-muted', main === normal ? muted : main);
+    const changed = !uiSettings.timerAutoContrast || uiSettings.timerFontColor !== main;
+    if (!uiSettings.timerAutoContrast) uiSettings.timerFontBeforeAdapt = uiSettings.timerFontColor || null;
+    uiSettings.timerAutoContrast = true;
+    uiSettings.timerFontColor = main;
+    page.classList.add('timer-auto-contrast');
+    syncTimerFontColor();
+    syncTimerContrastButton();
+    if (changed) queueTimerOptionSave();
+}
+
 function clearTimerBackgroundContrast() {
-    document.getElementById('timer-page').classList.remove('timer-auto-contrast');
+    ++timerContrastTask;
+    cancelAnimationFrame(timerContrastFrame);
+    timerContrastFrame = 0;
+    const page = document.getElementById('timer-page');
+    page.classList.remove('timer-auto-contrast');
+    for (const key of ['--timer-adaptive-muted','--timer-control-main','--timer-control-muted']) page.style.removeProperty(key);
     for (const surface of document.querySelectorAll('#timer-page, #monthly-timer-page')) {
         surface.style.removeProperty('--timer-contrast-overlay');
         surface.style.removeProperty('--timer-adaptive-main');
     }
 }
-function resetTimerTextContrast(){delete uiSettings.timerFontBeforeAdapt;delete uiSettings.timerFontColor;syncTimerFontColor();++timerContrastTask;clearTimerBackgroundContrast();delete uiSettings.timerAutoContrast;syncTimerContrastButton();queueTimerOptionSave();}
+
+function resetTimerTextContrast() {
+    uiSettings.timerFontBeforeAdapt = null;
+    uiSettings.timerFontColor = null;
+    uiSettings.timerAutoContrast = false;
+    clearTimerBackgroundContrast();
+    syncTimerFontColor();
+    syncTimerContrastButton();
+    queueTimerOptionSave();
+}
 
 function saveTimerProject(mode,event,smartEvent) {
  try{localStorage.setItem('nbTimerLastProject',JSON.stringify({mode,event,smartEvent,ftoPractice,ftoOrientations}));}catch(e){}
@@ -6084,11 +6180,16 @@ addEventListener('pagehide',()=>{if(timerStoragePending){++timerStorageRevision;
 window.addEventListener('site-theme-change', () => {
     syncTimerFontColor();
     syncTimerBackgroundSwatch();
-    if (uiSettings.timerAutoContrast) adaptTimerTextToBackground();
+    queueTimerContrastUpdate();
+});
+window.addEventListener('resize', () => {
+    if (uiSettings.timerBackgroundEnabled && document.getElementById('timer-page').classList.contains('active')) {
+        queueTimerContrastUpdate();
+    }
 });
 function timerFontDefault(){return uiSettings.timerFontColor||getComputedStyle(document.documentElement).getPropertyValue('--text-main').trim()||'#334155';}
 function syncTimerFontColor(){const p=document.getElementById('timer-page');if(!p)return;const c=timerFontDefault();p.style.setProperty('--timer-font-color',c);p.classList.toggle('timer-manual-color',!!uiSettings.timerFontColor);const f=document.getElementById('color-font-hex');if(f)f.value=c.toUpperCase();const b=document.getElementById('color-font-display');if(b)b.style.background=c;}
-function setTimerFontColor(c){if(!/^#[0-9a-f]{6}$/i.test(c))return;++timerContrastTask;delete uiSettings.timerFontBeforeAdapt;delete uiSettings.timerAutoContrast;uiSettings.timerFontColor=c;clearTimerBackgroundContrast();syncTimerFontColor();syncTimerContrastButton();document.getElementById('custom-color-btn-text').textContent=c.toUpperCase();document.getElementById('native-color-picker').value=c;queueTimerOptionSave();}
+function setTimerFontColor(c){if(!/^#[0-9a-f]{6}$/i.test(c))return;uiSettings.timerFontBeforeAdapt=null;uiSettings.timerAutoContrast=false;uiSettings.timerFontColor=c;clearTimerBackgroundContrast();syncTimerFontColor();syncTimerContrastButton();document.getElementById('custom-color-btn-text').textContent=c.toUpperCase();document.getElementById('native-color-picker').value=c;queueTimerOptionSave();}
 document.querySelectorAll('#sidebar-view-settings input[type=range]').forEach(input => {
     const relativeDrag = input.hasAttribute('data-relative-drag');
     let gesture;
